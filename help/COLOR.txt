@@ -1,0 +1,9 @@
+COLOR - screen colors
+---------------------
+COLOR fore [back [border]]
+
+Colors 0 to 15. The border shows in
+modes of 32 columns or less.
+
+COLOR 15 4
+COLOR 10

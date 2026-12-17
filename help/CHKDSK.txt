@@ -1,0 +1,15 @@
+CHKDSK - checks a disk
+----------------------
+CHKDSK d: [/F]
+
+Checks the FAT12 or FAT16 file system
+of the drive: bad cluster numbers,
+cross linked files, bad entries,
+different FAT copies, lost clusters
+(each lost chain becomes free space
+or a file FILE0000.CHK...). Then the
+use of the space.
+/F   writes the corrections; without
+     it nothing is written
+
+CHKDSK B: /F

@@ -1,0 +1,26 @@
+EDLIN - the line editor
+-----------------------
+EDLIN file [/B]
+
+/B   loads up to the physical end of
+     the file (^Z included)
+Commands (* is the prompt), several
+on a line with ;:
+[l]          edits the line
+[n]A         appends n lines
+[l],[l],l[,n]C  copies before line l
+[l][,l]D     deletes
+E            saves and ends (.BAK)
+[l]I         inserts (CTRL+C ends)
+[l][,l]L     lists
+[l],[l],lM   moves before line l
+[l][,l]P     lists a page
+Q            quits without saving
+[l][,l][?]Rold^Znew  replaces
+[l][,l][?]Stext      searches
+[l]Tfile     merges a file
+[n]W         writes n lines
+A line: n, . (current), # (end), +n,
+-n. ^V before a letter: CTRL+letter.
+
+EDLIN LETTER.TXT

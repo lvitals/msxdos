@@ -1,0 +1,22 @@
+BOOTKEYS - inverted boot keys
+-----------------------------
+BOOTKEYS [keys]
+
+The keys whose meaning is inverted at
+every boot, kept in the persistent
+storage: an inverted key acts as
+pressed when it is not.
+keys  the sum of 2 4 8 16 32 64 128
+      for the keys 1 to 7, &H1000 for
+      SHIFT, &H2000 for CTRL
+-1    none set: those of the ROM
+-2    or none: shows the state
+DOSBOOT /p does the same.
+
+BOOTKEYS 4
+
+A command of the kernel (CALL in
+BASIC). The arguments may be written
+as in BASIC, in parentheses, or after
+blanks: numbers as they are, words as
+strings ("A:"). Not in batch files.

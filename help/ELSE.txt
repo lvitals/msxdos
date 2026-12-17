@@ -1,0 +1,8 @@
+ELSE - see IFF
+--------------
+ELSE [command]
+
+Inverts the command mode of the IFF
+level (at level 0 it does nothing),
+then runs the command, if any. HELP
+IFF.

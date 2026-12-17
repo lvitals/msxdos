@@ -1,0 +1,24 @@
+  A:¥>dir/w c:                  
+   Volume in drive C: has no na 
+  me                            
+   Directory of C:¥             
+                                
+  COMMAND .COM                  
+   71K in 1 file   4193408K fre 
+  e                             
+  A:¥>dir/w d:                  
+   Volume in drive D: has no na 
+  me                            
+   Directory of D:¥             
+                                
+  COMMAND .COM    CONFIG  .SYS  
+   71K in 2 files 4193344K free 
+                                
+  A:¥>type d:config.sys         
+  DEVICE=SUNRISE.DRV            
+                                
+  A:¥>                          
+                                
+                                
+                                
+                                

@@ -1,0 +1,23 @@
+ATTRIB - file attributes
+------------------------
+ATTRIB [+|-R|H|A] [/S] [/H] [/P]
+       [compound-filespec]
+
++R -R   read only / read-write
++H -H   hidden / not hidden
++A -A   archived / not archived
+(none)  lists the files with their
+        attributes (default: all)
+/S      subdirectories too
+/H      hidden and system files too
+/P      pauses at each screen
+
+The archive bit is set when a file is
+written (see XCOPY /A /M). Errors show
+the name and go on. S (system) is
+not set: IO.SYS and MSXDOS.SYS would
+not boot.
+
+ATTRIB +R FILE1
+ATTRIB *.COM /S
+ATTRIB -A /H \DIR1+\DIR2

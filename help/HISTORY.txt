@@ -1,0 +1,12 @@
+HISTORY - the command history
+-----------------------------
+HISTORY [size] [/D] [/P]
+
+(none)   lists the commands entered
+size     128 to 4095 bytes (clears it)
+/D       clears it (as Ctrl+DEL)
+/P       pauses at each screen
+
+Kept in the shell RAM segment
+(SHELLRAM OFF: not available). HELP
+EDITING: the keys that recall them.

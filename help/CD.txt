@@ -1,0 +1,4 @@
+CD - changes or shows the directory
+-----------------------------------
+CD is the short form of CHDIR: see
+HELP CHDIR.

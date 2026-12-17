@@ -1,0 +1,14 @@
+EXIT - leaves the shell
+-----------------------
+EXIT [number]
+
+Ends this COMMAND.COM with the error
+code (default 0) and gives it to what
+started it. From the first shell, the
+system loads COMMAND.COM again, with
+the environment back to its defaults.
+A second shell (COMMAND typed) goes
+back to the first. HELP COMMAND.
+
+EXIT
+EXIT 40

@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>ver
+  MSX-DOS System Information
+
+  Hardware:
+    MSX    : MSX1
+    CPU    : Z80
+
+  Operating System:
+    Kernel : Not available
+    DOS API: MSX-DOS 1
+    Shell  : 3.0 beta 2
+
+  TYPE COMMAND.COM for more details
+  A:\>dir msxdos.sys
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  MSXDOS   SYS      112K 01-01-80
+   112K in 1 file   517K free
+  A:\>.
+
+

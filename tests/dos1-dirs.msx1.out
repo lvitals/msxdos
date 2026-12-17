@@ -1,0 +1,25 @@
+mode 0
+  A:\>dir t /w
+   Volume in drive A: is MSXDOS
+   Directory of A:\T
+
+  .               ..
+  u               AUTOEXEC.BAT
+   42 bytes in 4 files    388K free
+  A:\>dir t\u /w
+   Volume in drive A: is MSXDOS
+   Directory of A:\T\U
+
+  .               ..
+  IO      .SYS    MSXDOS  .SYS
+  CONFIG  .SYS
+   124K in 5 files        388K free
+  A:\>rd t /s
+  A:\>path + a:\tools
+  A:\>path - a:\bin
+  A:\>path
+  PATH=a:\tools
+  A:\>vol test
+  A:\>vol
+   Volume in drive A: is TEST
+  A:\>.

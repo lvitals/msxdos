@@ -1,0 +1,3 @@
+REM The install floppy of msxdos: the drivers of the disk interfaces
+DEVICE=SDMAPPER.DRV
+DEVICE=SUNRISE.DRV

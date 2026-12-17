@@ -1,0 +1,31 @@
+BATCH - batch files
+-------------------
+A .BAT or .BTM file is a list of
+commands, run line by line as if
+typed. A .BTM is read whole into
+memory (16K at most) and can use
+GOTO, GOSUB, RETURN and END; labels
+are lines that start with ~.
+
+%0 is the name of the file, %1 to %n
+its arguments, %& (or %1&) all of
+them, %2& from the 2nd; %% is one %.
+SHIFT moves them. SET ECHO ON shows
+each line before it runs. Ctrl+STOP
+asks 'Terminate batch file (Y/N)?'.
+
+A batch file that runs another one
+does not come back to it (chaining);
+COMMAND file.BAT does (nesting).
+
+At the first start AUTOEXEC.BTM, else
+AUTOEXEC.BAT, of the boot drive runs,
+with %1 the boot drive; REBOOT.BAT
+runs when the system starts again
+(after BASIC). The kernel commands
+(FDISK, MAPDRVL...) cannot run in a
+batch file.
+
+  ECHO Arguments: %&
+  RAMDISK 300
+  PATH %1\TOOLS H:\

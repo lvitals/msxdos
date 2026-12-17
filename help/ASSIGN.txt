@@ -1,0 +1,12 @@
+ASSIGN - drive letter assignments
+---------------------------------
+ASSIGN [d: [d:]]
+
+(none)   cancels all assignments
+d:       shows where d: goes
+d1: d2:  what goes to d1: goes to
+         d2: from now on
+
+ASSIGN A: B:
+ASSIGN A:
+A:=B:

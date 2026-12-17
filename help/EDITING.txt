@@ -1,0 +1,32 @@
+EDITING - editing command lines
+-------------------------------
+Left Right    move the cursor
+CTRL+Left     to the start / end
+ / Right
+SHIFT+Left    a word back / ahead
+ / Right
+BS            deletes to the left
+DEL           deletes at the cursor
+INS           insert mode (the
+              BUFINSERT item: start
+              in it)
+HOME          to the start
+ESC, SELECT   clears the line
+ CTRL+X
+SHIFT+DEL     clears to the end
+Up / Down     the previous / next
+              command (HISTORY)
+CTRL+DEL      clears the history
+CTRL+INS      into the history, not
+              run
+TAB           completes a file name;
+              again: the next one
+              (the TABORDER item)
+CTRL+TAB      adds +next name
+^             separates commands
+CTRL+P / N    printer echo on / off
+CTRL+S        stops the output
+CTRL+C        break (CTRL+STOP too)
+
+SET EXPAND OFF: only the editing of
+the kernel (no history, TAB...).

@@ -1,0 +1,9 @@
+FREE - disk space
+-----------------
+FREE [d:]
+
+The volume name, the total, used and
+free space of the drive. With RALLOC
+zero allocation, a note instead.
+
+FREE A:

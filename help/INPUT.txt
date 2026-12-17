@@ -1,0 +1,9 @@
+INPUT - reads a line
+--------------------
+INPUT [text] %%name
+
+Shows the text and reads a line, with
+the editing keys, into the item name
+(two % before it).
+
+INPUT Your name: %%NAME

@@ -1,0 +1,14 @@
+# FDISK in banks 5 and 3 of the kernel (kernel/fdisk/fdisk_mem.h). The
+# image: from 0, the part of bank 5, linked at 4140h up to the bank
+# switching code at 7FD0h; from 4000h, the part that bank 3 keeps at 4140h
+# and that runs copied to 8020h. The variables in page 2, after it, in the
+# program area of BASIC.
+MEMORY
+{
+	ROM 0x4140 0x3E90
+	RAM 0x9520 0x2AE0
+}
+LOAD ROM
+FILL 0xFF
+IMAGE 0x5500
+SEGMENT 0x4000 0x8020 0x1500 fdisk2.o libc.o asmcall.o

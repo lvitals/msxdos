@@ -1,0 +1,15 @@
+FIXDISK - fixes old disks
+-------------------------
+FIXDISK d: [/S|/B]
+
+Rewrites the disk parameters of the
+boot sector, which MSX-DOS 1 disks
+may have wrong; the files stay.
+/S   a whole MSX-DOS 2 boot sector,
+     with a volume id (UNDEL works);
+     the disk no longer boots other
+     systems. FAT12 only.
+/B   a PC style boot sector
+It asks before writing.
+
+FIXDISK B: /S

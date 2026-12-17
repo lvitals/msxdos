@@ -1,0 +1,11 @@
+CURDRV - the current drive
+--------------------------
+CURDRV
+
+Shows the current drive.
+
+A command of the kernel (CALL in
+BASIC). The arguments may be written
+as in BASIC, in parentheses, or after
+blanks: numbers as they are, words as
+strings ("A:"). Not in batch files.

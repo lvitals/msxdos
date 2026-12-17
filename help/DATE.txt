@@ -1,0 +1,17 @@
+DATE - date
+-----------
+DATE [date]
+
+(none)  shows the date and asks for a
+        new one (RETURN: no change)
+date    up to 3 numbers separated by
+        space , - . / or :; missing
+        ones stay. Two-digit years:
+        80-99 are 19xx, else 20xx.
+
+The order is that of the DATE item
+(SET DATE=DD-MM-YY), which DIR uses
+too.
+
+DATE 2026-10-19
+DATE - - 20

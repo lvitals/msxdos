@@ -1,0 +1,2 @@
+@ECHO OFF
+PATH + %_BOOT%:\TOOLS

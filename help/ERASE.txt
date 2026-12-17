@@ -1,0 +1,17 @@
+ERASE - deletes files
+---------------------
+ERASE [/S] [/H] [/P]
+      compound-filespec
+DEL ... and ERA ... are the same.
+
+/H   hidden and system files too
+/S   subdirectories too (DOS 1 mode)
+/P   pauses at each screen
+
+*.* asks 'Delete all files (Y/N)?'.
+Errors (read only file...) show the
+name and go on. UNDEL can recover the
+files if nothing was written since.
+
+DEL FILE1.BAK
+DEL B:\UTIL\*.COM+B:\UTIL\*.BAT

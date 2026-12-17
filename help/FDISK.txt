@@ -1,0 +1,37 @@
+FDISK - partitions a disk
+-------------------------
+FDISK
+
+Choose the driver (1-9), then the
+device. In its menu:
+S  shows the partitions
+D  deletes all the partitions
+T  file system of new ones: FAT12
+   (up to 32M) or FAT16 (up to 4G);
+   FAT16 by default above 32M
+A  adds one partition, of all the
+   free space (the most the file
+   system allows)
+P  adds a partition of a size, in MB
+   or in KB with K after it
+U  undoes the last one added
+F  formats the device without
+   partitions (devices up to 32M)
+W  writes the partitions (each new
+   one formatted): ALL THE DATA OF
+   THE DEVICE IS LOST
+ESC  back; from the first menu, out
+
+Nothing is written until W. The first
+partition is primary and active, the
+others go in an extended partition
+(only primary ones start the system).
+Reset after writing, so that the
+drives see the new partitions; INSTALL
+maps its own drive itself.
+
+A command of the kernel (CALL in
+BASIC). The arguments may be written
+as in BASIC, in parentheses, or after
+blanks: numbers as they are, words as
+strings ("A:"). Not in batch files.

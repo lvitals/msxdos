@@ -1,0 +1,25 @@
+mode 0
+
+  Drive B: is assigned to:
+  Legacy MSX-DOS driver on slot 3-1
+  Relative unit 1
+
+  Drive C: is assigned to:
+  SD Mapper v1.0.7 on slot 3-2:13
+  Device 1
+
+  Drive D: is assigned to:
+  SD Mapper v1.0.7 on slot 3-2:13
+  Device 2
+
+  C:\>copy command.com d:
+  C:\>dir/w d:
+   Volume in drive D: is CARD2
+   Directory of D:\
+
+  HELLO   .TXT    COMMAND .COM
+   71K in 2 files 32612K free
+  C:\>type d:hello.txt
+  Hello from the IDE disk
+
+  C:\>.

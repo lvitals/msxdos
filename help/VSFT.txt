@@ -1,0 +1,9 @@
+VSFT - fixes a volume size
+--------------------------
+VSFT d: [FIX]
+
+Checks the cluster count of the
+volume; if it is over the limits,
+FIX makes the volume smaller in the
+boot sector. Run it without FIX
+first.

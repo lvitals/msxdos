@@ -1,0 +1,17 @@
+RAMDISK - the RAM disk, drive H:
+--------------------------------
+RAMDISK [[=] size[K]] [/D]
+
+(none)   shows its size
+size     creates it, up to size K
+         (in steps of 16K; smaller if
+         memory is short); 0 removes
+/D       removes the old one without
+         asking
+
+A new one asks 'Destroy all data on
+RAM disk (Y/N)?'. Its data is lost on
+a reset or power off.
+
+RAMDISK 300
+RAMDISK 0 /D

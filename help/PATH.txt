@@ -1,0 +1,18 @@
+PATH - program search path
+--------------------------
+PATH [[+|-] [d:]path [[d:]path...]]
+
+(none)   shows it
+paths    sets it
++ paths  adds them at the end
+- paths  removes them
+
+Where commands not in the current
+directory are looked for (.COM, .BAT,
+.BTM, executable extensions), left to
+right. Full paths with the drive are
+best. Kept in the PATH item (255
+characters at most).
+
+PATH A:\TOOLS H:\
+PATH +A:\BAT

@@ -1,0 +1,3 @@
+ERA - deletes files
+-------------------
+ERA is ERASE: see HELP ERASE.

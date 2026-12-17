@@ -1,0 +1,39 @@
+# The kernel: banks 0 to 6, 16 KB each, each one seen
+# at 4000h. Every bank starts with the header and ends with the bank
+# switching code at 7FD0h. After the header come the routines of the
+# compiler (rt), 64 bytes, and then the modules of the bank, in the order of
+# the link; banks 1, 4 and 6 start with their jump table, at 4140h.
+# Bank 2 has no rt, because what it holds starts at 4100h: it is the code
+# that runs in RAM, in page 0, copied from 4100h on (so it is linked at
+# 0000h). Bank 0 has the driver glue at 7700h and COMMON_INIT at 7ED0h.
+# Banks 5 and 3 hold FDISK, linked by itself (kernel/fdisk, fdisk.mem):
+# its main part from 4140h of bank 5, after the header and rt; in bank 3,
+# from 4140h, its second part, which the routine at 4100h copies to page 2.
+# Bank 0 is the first region.
+MEMORY
+{
+	ROM 0x4000 0x3700
+	RAM 0xC000 0x0100
+}
+LOAD ROM
+FILL 0xFF
+IMAGE 0x1C000
+SEGMENT 0x03700 0x7700 0x7D0 b0_drv.o
+SEGMENT 0x03FD0 0x7FD0 0x30 chgbnk0.o
+SEGMENT 0x03ED0 0x7ED0 0x100 b0_commoninit.o
+SEGMENT 0x04000 0x4000 0x3FD0 head1.o rt1.o b1_jump.o b1_dosinit.o b1_kinit1.o b1_hooks.o b1_callhelp.o b1_mapinit.o b1_msg.o
+SEGMENT 0x07FD0 0x7FD0 0x30 chgbnk1.o
+SEGMENT 0x08000 0x4000 0x100 head2.o
+SEGMENT 0x08100 0x0000 0x3ED0 b2_kinit.o b2_char.o b2_dev.o b2_kbios.o b2_misc.o b2_seg.o b2_path.o b2_find.o b2_dir.o b2_handles.o b2_del.o b2_rw.o b2_files.o b2_buf.o b2_fat.o b2_val.o b2_err.o
+SEGMENT 0x0BFD0 0x7FD0 0x30 chgbnk2.o
+SEGMENT 0x0C000 0x4000 0x100 head3.o
+SEGMENT 0x0C100 0x4100 0x40 b3_fdisk2.o
+RAW 0x0C140 build/kernel/fdisk3.bin
+SEGMENT 0x0FFD0 0x7FD0 0x30 chgbnk3.o
+SEGMENT 0x10000 0x4000 0x3FD0 head4.o rt4.o b4_jump.o b4_env.o b4_cpm.o b4_partit.o b4_time.o b4_seg.o b4_misc.o
+SEGMENT 0x13FD0 0x7FD0 0x30 chgbnk4.o
+SEGMENT 0x14000 0x4000 0x140 head5.o rt5.o
+RAW 0x14140 build/kernel/fdisk5.bin
+SEGMENT 0x17FD0 0x7FD0 0x30 chgbnk5.o
+SEGMENT 0x18000 0x4000 0x3FD0 head6.o rt6.o b6_jump.o b6_ghost.o b6_format.o b6_dskfmt.o b6_upb.o b6_lnedit.o b6_bootmsg.o b6_idrvauto.o b6_pstor.o b6_download.o
+SEGMENT 0x1BFD0 0x7FD0 0x30 chgbnk6.o

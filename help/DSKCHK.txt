@@ -1,0 +1,8 @@
+DSKCHK - disk change check
+--------------------------
+DSKCHK [ON|OFF]
+
+ON (default): the boot sector is read
+again to see if the disk was changed,
+so a wrong disk is not written. OFF
+may be faster on some interfaces.

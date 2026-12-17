@@ -1,0 +1,10 @@
+MKDIR - creates a directory
+---------------------------
+MKDIR [d:]path
+MD [d:]path
+
+The last name of the path is the new
+directory. ATDIR hides it.
+
+MD UTIL
+MD A:\UTIL\RAM

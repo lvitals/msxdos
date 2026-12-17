@@ -1,0 +1,25 @@
+mode 0
+  B       .BAK
+   132 bytes in 1 file   513K free
+  A:\>dir *.bak /w /h
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  A       .BAK    B       .BAK
+   222 bytes in 2 files   513K free
+  A:\>del *.bak /h
+  A.BAK -- Read only file
+  A:\>dir *.bak /w /h
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  A       .BAK
+   90 bytes in 1 file   514K free
+  A:\>copy autoexec.bat c.txt
+  A:\>dir c.txt
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  C        TXT        42 01-01-80
+   42 bytes in 1 file   513K free
+  A:\>.

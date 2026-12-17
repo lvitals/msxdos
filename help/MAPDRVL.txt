@@ -1,0 +1,18 @@
+MAPDRVL - maps a drive and locks it
+-----------------------------------
+MAPDRVL d: part [device [slot
+        [segment]]]
+MAPDRVL d: file [flags]
+
+As MAPDRV /L. part: 1 and up, 0 the
+whole device, -1 unmaps, -2 automatic,
+-3 keeps the partition. flags 1: read
+only. Not in DOS 1 mode.
+
+MAPDRVL C: 1
+
+A command of the kernel (CALL in
+BASIC). The arguments may be written
+as in BASIC, in parentheses, or after
+blanks: numbers as they are, words as
+strings ("A:"). Not in batch files.

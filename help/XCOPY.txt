@@ -1,0 +1,25 @@
+XCOPY - copies directory trees
+------------------------------
+XCOPY source [dest] [options]
+
+source  a file, directory or pattern
+dest    default: the current dir; may
+        rename (as COPY)
+/S   subdirectories too
+/E   keeps empty directories
+/H   hidden files and directories
+/P   asks for each file
+/W   waits for a key first
+/T   the current date and time
+/A   only files with the archive bit
+/M   as /A, then clears it (backups)
+/V   verifies the writes
+When the file exists:
+/DW overwrite (default)  /DK skip
+/DN newer  /DO older  /DS smaller
+/DB bigger  /DD if sizes differ
+/DP asks
+System files are not copied.
+
+XCOPY B:\ /S
+XCOPY *.* B: /H/S/M

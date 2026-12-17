@@ -1,0 +1,24 @@
+FORMAT - formats a disk
+-----------------------
+FORMAT [d: [option [/X]]]
+FORMAT [d: [/Q [/X]]]
+
+d:      the drive (asked if missing)
+option  the format, as the disk ROM
+        lists it (1 side, 2 sides...)
+/Q      quick: only the FAT and the
+        root are cleared; the disk
+        must be formatted already
+/X      no warning before it starts
+
+All its data is lost. Refused for a
+drive not mapped, the RAM disk or a
+disk image; a device that is not a
+floppy asks 'Are you sure?' too.
+To boot from the disk, copy IO.SYS,
+MSXDOS.SYS and COMMAND.COM to it, or
+use INSTALL. FDISK partitions disks.
+
+FORMAT B:
+FORMAT B: 2 /X
+FORMAT C: /Q

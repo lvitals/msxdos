@@ -1,0 +1,31 @@
+MAPDRV - maps a drive
+---------------------
+MAPDRV [/L] d: part|D|U|S [device
+       [slot[-subslot][:segment]]]
+MAPDRV d: [/]file [/RO]
+
+part   the partition: 1 and up, 0 the
+       whole device (no partitions)
+D      the mapping of the boot time
+U      unmapped
+S      the device, its partition
+       found at each access
+device 1 to 255
+slot   0-3 and the subslot; 0 alone:
+       the primary controller; the
+       segment of a RAM driver
+/L     locks the drive after it
+file   a disk image file, mounted
+       on the drive; / before a name
+       that starts with a digit
+/RO    read only
+
+Without slot: the driver of the
+drive; without device: its device.
+Also MAPDRV.COM (TOOLS) and CALL
+MAPDRV.
+
+MAPDRV C: 2
+MAPDRV /L E: 1 2 3-2
+MAPDRV D: GAMES.DSK /RO
+MAPDRV G: U

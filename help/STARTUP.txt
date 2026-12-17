@@ -1,0 +1,18 @@
+STARTUP - how the system starts
+-------------------------------
+The boot sector of a floppy loads
+IO.SYS; the firmware of an SD Mapper
+or Sunrise IDE loads it from the
+active partition of a card or disk.
+IO.SYS loads the kernel and
+MSXDOS.SYS, then COMMAND.COM.
+At the first start: CONFIG.SYS (HELP
+CONFIG), then AUTOEXEC.BTM or
+AUTOEXEC.BAT; later starts (CALL
+SYSTEM from BASIC): REBOOT.BAT.
+With 64K and no mapper the floppy
+starts in MSX-DOS 1 mode, with fewer
+commands.
+Keys held at boot: ESC skips the
+firmware of the interface; DOSBOOT
+and BOOTKEYS set others.

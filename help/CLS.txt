@@ -1,0 +1,3 @@
+CLS - clears the screen
+-----------------------
+CLS

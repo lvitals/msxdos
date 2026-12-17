@@ -1,0 +1,18 @@
+HELP - this help
+----------------
+HELP [subject]
+
+(none)    the index
+subject   a command or a topic
+
+The texts are in the file HELP.LIB of
+the directory of the HELP item
+(default: HELP of the boot drive). A
+subject not there is looked for as
+subject.HLP in that directory, so new
+help files can be added.
+HELP shows 40 columns: a narrower
+screen becomes 40 columns. It pauses
+at each screen.
+
+HELP COPY

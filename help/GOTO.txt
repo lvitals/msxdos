@@ -1,0 +1,11 @@
+GOTO - jumps in a .BTM batch file
+---------------------------------
+GOTO ~label
+
+Goes on after the line ~label. Only
+in .BTM files; a label not found
+ends the batch file.
+
+  ~LOOP
+  ECHO again
+  GOTO ~LOOP

@@ -1,0 +1,5 @@
+REM - a comment
+---------------
+REM [text]
+
+Does nothing: for batch files.

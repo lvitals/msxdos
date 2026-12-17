@@ -1,0 +1,7 @@
+DELALL - empties a drive
+------------------------
+DELALL d:
+
+Deletes all the files and directories
+by clearing the FAT and the root: it
+cannot be undone (no UNDEL).

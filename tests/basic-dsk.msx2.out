@@ -1,0 +1,25 @@
+mode 0
+  MSX BASIC version 2.1
+  Copyright 1986 by Microsoft
+
+  MSXDOS 3.0 BASIC
+  Ok
+  files
+  A:\
+  IO      .SYS MSXDOS  .SYS
+  COMMAND .COM AUTOEXEC.BAT
+  TOOLS        HELP
+  Ok
+  .
+
+
+
+
+
+
+
+
+
+
+
+  color  auto   goto   list   run

@@ -1,0 +1,35 @@
+FUNCS - variables and functions
+-------------------------------
+Used as %name% in commands.
+_BOOT _DISK  boot / current drive
+_CWD _CWDS   current dir (S: \ end)
+_CWP _CWPS   the same, no drive
+_DATE _DATEF date (F: 4-digit year)
+_TIME _DOW   time, day of the week
+_ERROR       code of the last error
+_CPU _MSXVER Z80/R800, MSX type
+_COLUMN _ROW cursor; _COLUMNS _ROWS
+_FG _BG      colors
+_DRIVEMAP    drives, bits H to A
+_DIRBUFFER   the dir of CD -
+_DOSVER      version of the shell
+_SHELL       shell level
+_FNEXT _FILECOUNT  see @FFIRST
+
+Functions, %@NAME[args]%:
+@ALIAS[n] @ASCII[c] @CHAR[n]
+@ATTRIB[file,NRHSDA] 1 if it has
+@DISKFREE[d:,b|k|m] @DISKTOTAL[..]
+@DISKUSED[..] @READY[d:] @LABEL[d:]
+@DRIVE[f] @PATH[f] @NAME[f] @EXT[f]
+@FILE[f] @FULL[f] @NEWNAME[f1,f2]
+@FFIRST[f] @FILEATTR[f]
+@FILEDATE[f] @FILETIME[f]
+@FILESIZE[f,b|k|m] @FILETOTAL[b|k|m]
+@PARSE[f] 8 bits of the parse
+@HEX[n] @LEN[s] @UPPER[s] @LOWER[s]
+@LEFT[s,n] @RIGHT[s,n]
+@MID[s,start,len] @INSTR[n,s1,s2]
+@STRING[n,s]
+
+ECHO %@DISKFREE[%_DISK%:,K]%K

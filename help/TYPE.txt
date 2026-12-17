@@ -1,0 +1,15 @@
+TYPE - shows files
+------------------
+TYPE [/S] [/H] [/P] [/B]
+     compound-filespec | device
+
+Up to Ctrl+Z, control characters as
+^X. The name before each file when
+there are several.
+/B   binary: all of it, as it is
+/H   hidden and system files too
+/S   subdirectories too (DOS 1 mode)
+/P   pauses at each screen
+
+TYPE AUTOEXEC.BAT
+TYPE *.BAT/P

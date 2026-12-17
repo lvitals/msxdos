@@ -1,0 +1,9 @@
+PUSHD - saves the directory, changes
+------------------------------------
+PUSHD [d:][path]
+
+Saves the current drive and directory
+(in the PUSHD item), then changes to
+the ones given. POPD comes back.
+
+PUSHD A:\DIR2

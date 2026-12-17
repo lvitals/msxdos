@@ -1,0 +1,43 @@
+SYNTAX - notation of the help
+-----------------------------
+UPPER CASE  a word typed as it is,
+            in upper or lower case.
+lower case  a value to give there.
+[ ]         optional: not typed.
+a|b         one of a and b.
+
+d:        a drive, A: to H:. Without
+          it, the current drive.
+path      directories separated by
+          \ (the yen sign on Japanese
+          machines). \ first: from
+          the root. .. the parent,
+          . the current directory.
+filename  name[.ext]: up to 8 and 3
+          characters. * and ? are
+          wildcards (ambiguous name).
+          Not allowed in names:
+          space : ; . , = + \ < > |
+          / " ' ^ [ ]
+filespec  [d:][path][filename]; the
+          name is *.* when missing.
+compound-filespec
+          filespec[+filespec...]:
+          the files of all of them.
+          /H after one of them
+          applies to it only.
+volname   up to 11 characters.
+device    CON (screen/keyboard), NUL
+          (nothing), AUX (serial),
+          LST or PRN (printer); no
+          colon after the name.
+          COPY CON FILE: type lines,
+          end with Ctrl+Z.
+number    0-255 or 0-65535.
+
+Common options:
+/H  hidden and system files too
+/S  subdirectories too (DIR, ATTRIB;
+    in the DOS 1 mode all that take
+    a filespec)
+/P  pauses at each screen

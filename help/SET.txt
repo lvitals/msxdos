@@ -1,0 +1,16 @@
+SET - environment items
+-----------------------
+SET [/P] [name [=] [value]]
+
+(none)    lists all the items
+name      shows its value
+name=val  sets it
+name=     removes it
+/P        pauses at each screen
+
+Their memory is shared with the disk
+buffers. HELP ENV: the items of the
+system.
+
+SET TEMP=H:\
+SET ECHO ON

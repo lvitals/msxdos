@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  A:\>mem
+  Slot     Total Reserved     Free
+  ----     ----- --------     ----
+
+   1-3      512K     224K     288K
+
+  Total:    512K     224K     288K
+
+  TPA end address: BF06h
+  TPA size: 47K
+  A:\>.
+
+
+
+
+
+
+
+
+
+
+

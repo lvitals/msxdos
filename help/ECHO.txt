@@ -1,0 +1,8 @@
+ECHO - prints a text
+--------------------
+ECHO [text]
+
+Prints the text and a new line (only
+a new line without text). Not the
+ECHO item, which shows the lines of a
+batch file (SET ECHO ON).

@@ -1,0 +1,9 @@
+MEM - memory, compact
+---------------------
+MEM
+
+For each mapper: slot, total,
+reserved and free memory; the totals;
+the RAM disk; the end and the size of
+the TPA (the memory of programs).
+32 columns wide. MEMORY: in detail.

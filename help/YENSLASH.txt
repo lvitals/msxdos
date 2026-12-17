@@ -1,0 +1,15 @@
+YENSLASH - yen sign as backslash
+--------------------------------
+YENSLASH [ON|OFF [/T]]
+
+(none)   shows the state
+ON       character 92 is shown as a
+         backslash (SCREEN 0 and 1),
+         again before each prompt
+OFF      the yen (or won) sign again
+/T       not saved in the YENSLASH
+         item: only until the shell
+         starts again
+
+For Japanese and Korean machines. No
+effect while the Kanji driver runs.

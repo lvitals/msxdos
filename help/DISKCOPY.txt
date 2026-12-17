@@ -1,0 +1,19 @@
+DISKCOPY - copies a whole disk
+------------------------------
+DISKCOPY src: [dest:] [/X] [/S]
+
+dest  default: the current drive;
+      the same drive copies in
+      passes, asking to swap disks
+/S    copies the boot sector too
+      (else the target keeps its own)
+/X    no prompts before and after
+
+Both disks must have the same format.
+Floppies and disk images (MAPDRV) of
+the same size: image to floppy and
+back. Not partitions or the RAM disk.
+
+DISKCOPY A: B:
+MAPDRV E: GAME.DSK
+DISKCOPY E: A:

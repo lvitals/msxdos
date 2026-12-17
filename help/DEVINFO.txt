@@ -1,0 +1,15 @@
+DEVINFO - devices of a driver
+-----------------------------
+DEVINFO slot[-subslot][:segment]
+DEVINFO 0
+
+For each device of the driver: its
+number, names, serial number, type,
+capacity and flags (removable, read
+only, floppy). slot 0 to 3 (and the
+subslot), :segment for a driver in
+RAM; 0: the primary controller.
+DEVINFO.COM (TOOLS) does the same.
+
+DEVINFO 2
+DEVINFO 3-2:13

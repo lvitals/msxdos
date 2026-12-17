@@ -1,0 +1,360 @@
+#include "kernel.h"
+
+__asm
+	.globl	TRYBOOT, READ_BOOT_SEC, TRY_MSX_DOS, SBDAVEC, BOOT_BDOS
+	.text
+/* This is the code which attempts to boot up MSX-DOS 2.0.  It has two  entry */
+/* points, "TRYBOOT" which is called at the first automatic attempt to boot up, */
+/* and "REBOOT" which is called on subsequent attempts (presumably as a  result */
+/* of  the "SYSTEM" command from Disk BASIC).  "TRYBOOT" first attempts to read */
+/* a  boot  sector and if successful, calls it with carry clear to start up any */
+/* MSX environment application which the disk may contain. */
+
+/* Entry:  B = boot drive. */
+/* HL = null terminated command line pointer. */
+
+TRYBOOT:
+	ld	b,a
+	ld	a,(CUR_DRV)	/* Save default drive for */
+	push	af	/* restoring afterwards. */
+	push	bc
+	push	hl	/* Save command pointer */
+
+	ld	a,(MASTER_SLOT)	/* A kernel loaded into RAM depends on */
+	bit	6,a	/* the resident part of the system file */
+	jr	nz,tryboot_doshim	/* that loaded it, above HIMSAV: the */
+	ld	hl,(HIMSAV)	/* file goes back where it was. */
+	ld	(DOSHIM),hl	/* Space for MSX-DOS2.SYS starts */
+tryboot_doshim:	/* at this address. */
+
+	di
+	ld	a,(P0_64K)	/* Page basic 64K of RAM in as */
+	call	PUT_P0	/* the initial TPA for MSX-DOS. */
+	ld	a,(MASTER_SLOT)	/* A kernel loaded into RAM runs */
+	bit	6,a	/* from page 1: its TPA segment goes */
+	jr	nz,tryboot_ram_p1	/* there when MSXDOS.SYS starts. */
+	ld	a,(P1_64K)
+	call	PUT_P1
+tryboot_ram_p1:
+	ld	a,(P2_64K)
+	call	PUT_P2
+
+	ld	a,(RAMAD3)
+	ld	h,0x80	/* Enable RAM slot in page-2 */
+	call	ENASLT
+	call	P0_RAM	/* Enable RAM slot in page-0 */
+	di	/* (the slot calls may enable them, and */
+		/* 0038h is about to be zeroed) */
+	ld	hl,0	/* Zero the bottom 256 bytes */
+zero_p0_loop:
+	ld	(hl),h	/* of the TPA RAM area. */
+	inc	l
+	jr	nz,zero_p0_loop
+
+	ld	hl,JUMP_TABLE	/* Loop to set up the jumps */
+jump_tab_loop:
+	ld	e,(hl)	/* in the page-0 TPA segment. */
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	a,d
+	or	e
+	jr	z,jump_tab_done
+	ld	a,0xC3
+	ld	(de),a
+	inc	de
+	ldi
+	ldi
+	jr	jump_tab_loop
+jump_tab_done:
+
+	call	GET_P2	/* Page the kernel code segment */
+	ex	af,af	/* into page-2 and copy the */
+	ld	a,(CODE_SEG)	/* secondary slot switching */
+	call	PUT_P2	/* from there into the correct */
+	ld	hl,SSLOT+0x8000	/* place in the page-0 TPA */
+	ld	de,SSLOT	/* segment. */
+	ld	bc,SSLSZ
+	ldir
+	ex	af,af	/* Put page-2 TPA segment */
+	call	PUT_P2	/* back in. */
+	ei
+
+	pop	hl
+	ld	de,0x81
+	ld	b,0xFF	/* Copy the command pointed to */
+setup_cmd_loop:
+	ld	a,(hl)	/* by HL to the buffer at */
+	ld	(de),a	/* 80h, putting a length */
+	inc	hl	/* byte at the start. */
+	inc	de
+	inc	b
+	or	a
+	jr	nz,setup_cmd_loop
+	ld	a,b
+	ld	(0x80),a
+
+	pop	af	/* If a boot drive was specified */
+	or	a	/* in register A then try that */
+	call	nz,TRY_MSX_DOS	/* one. */
+
+	pop	af	/* If that drive failed then */
+	call	TRY_MSX_DOS	/* try default drive. */
+	ret
+
+READ_BOOT_SEC:
+
+/* This routine attempts to read the boot  sector  into  memory  at  address */
+/* 0C000h.  The sector is actually read into the $SECBUF buffer and only copied */
+/* to 0C000h if successful, and only the first 100h bytes  of  the  sector  are */
+/* copied  because  the  stack  may  be at 0C200h and it is not very helpful to */
+/* over-write this. */
+
+/* Each drive in turn is tried for reading the boot sector,  with  an  error */
+/* routine  defined  to abort any disk errors back to this routine.  If no boot */
+/* sector could be read then this routine returns A=0, otherwise it returns the */
+/* logical drive number in A.  Also the default drive will be set to this drive */
+/* number. */
+
+/* Entry:     None */
+/* Returns:   A = drive number for boot sector, 0 => none. */
+/* Corrupts:  AF,BC,DE,HL */
+
+	call	SET_BOOT_VECTORS
+
+	ld	de,(D_SECBUF)	/* Set the DTA address ready */
+	ld	c,_SETDTA	/* for reading the boot */
+	call	BOOT_BDOS	/* sector in. */
+
+	ld	c,1	/* Start at drive "A:" */
+	ld	b,MAX_UNITS	/* Try all drives */
+try_boot_loop:
+	push	bc
+	ld	a,c
+	dec	a	/* Adjust drive for 0=A: */
+	ld	b,1	/* Attempt to read the */
+	ld	de,0	/* boot sector in. */
+	ld	hl,0
+	ld	c,_RDDRV
+	call	PPAT1
+	call	BOOT_BDOS
+	call	PPAT2
+	pop	bc	/* Jump if we managed to */
+	jr	nz,try_boot_next	/* read the boot sector OK */
+	ld	hl,(D_SECBUF)	/* and the first byte of it has */
+	ld	a,(hl)	/* an 8086 jump instruction. */
+	or	0xEB ^ 0xE9
+	cp	0xEB
+	jr	z,read_boot_ok
+try_boot_next:
+	inc	c
+	djnz	try_boot_loop	/* Loop to try next drive and */
+	xor	a	/* return with A=0 if we */
+	ret	/* have tried them all. */
+
+read_boot_ok:
+	ld	a,c	/* Set current drive to the */
+	ld	(CUR_DRV),a	/* one we loaded from. */
+
+	ld	hl,(D_SECBUF)	/* Copy the first 100h bytes */
+	ld	de,0xC000	/* of the sector to 0C000h */
+	ld	bc,0x100	/* ready for executing it. */
+	ldir
+	or	a
+	ret
+
+PPAT1:
+	push	hl
+	ld	l,0xC3	/* JP */
+	ld	(H_PROMPT),hl
+	ld	hl,PCODE1
+	ld	(H_PROMPT+1),hl
+	pop	hl
+	ret
+PCODE1:
+	ex	(sp),hl
+	ld	hl,H_PROMPT
+	.db	0x36	/* MVI M */
+	.db	0xC9	/* RET */
+	pop	hl
+	ret
+PPAT2:
+	push	af
+	push	hl
+	ld	hl,H_PROMPT
+	ld	a,(hl)
+	.db	0xFE	/* CPI */
+	.db	0xC9	/* RET */
+	jr	nz,PP30
+	.db	0x36	/* MVI M */
+	.db	0xC3	/* JMP */
+	push	hl
+	push	de
+	push	bc
+	ld	hl,DRVTBL
+	ld	a,(TARGET)
+	ld	b,a
+	xor	a
+PP10:
+	add	a,(hl)
+	cp	b
+	jr	nc,PP20
+	inc	hl
+	inc	hl
+	jr	PP10
+PP20:
+	sub	(hl)
+
+	ld	l,a
+	ld	h,1
+	ld	de,0
+	ld	c,_RDABS
+	call	BOOT_BDOS
+
+	pop	bc
+	pop	de
+	pop	hl
+PP30:
+	.db	0x36	/* MVI M */
+	.db	0xC9	/* RET */
+	inc	hl
+	.db	0x36	/* MVI M */
+	.db	0xC9	/* RET */
+	inc	hl
+	.db	0x36	/* MVI M */
+	.db	0xC9	/* RET */
+	pop	hl
+	pop	af
+	ret
+
+TRY_MSX_DOS:
+
+/* This routine attempts to  load  the  "MSXDOS.SYS"  file  from  the  drive */
+/* specified  in  register  A, and if successful starts it up, with the default */
+/* drive set to this drive number.  If the load  is  not  successful  then  the */
+/* routine  returns  if it is the first attempt to boot (NOTFIRST=0), otherwise */
+/* it prints up an error, prompts the user and then tries again. */
+
+/* Entry:     A = Logical drive number */
+/* Returns:   None */
+/* Corrupts:  AF,BC,DE,HL */
+
+	ld	(CUR_DRV),a	/* Setup default drive. */
+
+NOBOOT:
+	call	SET_BOOT_VECTORS
+
+	ld	b,0	/* Unassign all drives (does */
+	ld	d,b	/* not waste very much time) */
+	ld	c,_ASSIGN
+	call	BOOT_BDOS
+
+	ld	d,a
+	call	TO_BASIC_REQUIRED
+	ld	a,d
+	jr	z,msxdos_fail
+
+retry_dos:
+retry_dos_go:
+	call	OPEN_MSXDOS_SYS	/* Try to open "IO.SYS" on the */
+	jr	z,msxdos_bootok	/* default drive. */
+
+retry_dos2:
+	ld	de,OLD_BOOT_NAME	/* Fallback to the bootstrap name */
+	xor	a
+	ld	c,_OPEN
+	call	BOOT_BDOS
+	jr	nz,msxdos_fail	/* Jump if file not found */
+
+msxdos_bootok:
+	ld	de,0x100
+	ld	hl,0x3F00	/* Try to read the file in at */
+	ld	c,_READ	/* 100h up to the top of */
+	push	bc	/* page-0. */
+	call	BOOT_BDOS
+	pop	bc
+	push	af
+	ld	c,_CLOSE
+	call	BOOT_BDOS	/* Close the file handle */
+	pop	af
+	jr	nz,msxdos_fail	/* Jump if the read was no good */
+
+	ld	a,(CUR_DRV)	/* Record the drive in case */
+	ld	(BOOT_DRV),a	/* we ever need to reboot. */
+	ld	a,0xC3
+	ld	(D_DOSON),a	/* Activate these routines. */
+	ld	(D_DOSOFF),a
+	ld	(MM_P1_COPY),a
+
+	ld	a,(MASTER_SLOT)
+	bit	6,a
+	jp	z,0x100	/* Start up MSXDOS.SYS */
+	ld	hl,P0_64K	/* The TPA is the basic 64k again: */
+	ld	de,P0_TPA	/* KBDOS may have seen a bank of the */
+	ld	bc,4	/* kernel in page 1 as the caller's. */
+	ldir
+	ld	hl,0x100	/* From RAM, through ENASLT of the */
+	push	hl	/* plain RAM slot, which puts the TPA */
+	ld	a,(RAMAD1)	/* back in page 1 in place of the */
+	ld	h,0x40	/* kernel and returns to 100h, from */
+	jp	0x24	/* page 3. */
+
+msxdos_fail:
+	ret
+
+OLD_BOOT_NAME:
+	.ascii	"\\IO.SYS"
+	.db	0
+
+/* Originally, the abort vector was set pointing to BOOT_BREAKVECT whenever */
+/* MSXDOS.SYS was about to be loaded. If the user pressed CTRL+STOP at this time, */
+/* the abort routine kicked in and it tried to read the address at BOOT_BREAK */
+/* and execute it - but since the user paging had been restored before that, */
+/* a random value was being read instead, and thus random code was executed */
+/* and the computer crashed. */
+
+/* Solution: since this default abort routine is just one byte (a RET), */
+/* just store it at an unused place in page 3 and point to it instead. */
+
+SBDAVEC:
+SET_BOOT_VECTORS:
+	ld	hl,BOOT_DISKVECT
+	ld	(DISKVECT),hl
+	ld	a,0xC9
+	ld	(RAM_ABORT),a
+	ld	hl,RAM_ABORT
+	ld	(RAM_ABORT+1),hl
+	ld	hl,RAM_ABORT+1
+	ld	(BREAKVECT),hl
+	ret
+
+BOOT_BDOS:
+	call	BDOS	/* Routine for calling BDOS. */
+	cp	E_ABORT
+	jr	nz,not_abort_err	/* If we have an aborted disk */
+	ld	a,b	/* error then return the */
+not_abort_err:
+	or	a	/* original error code in A. */
+	ret
+
+BOOT_DISK:
+	ld	c,2	/* During boot, always abort */
+	ret	/* and return the error code of */
+/* disk errors. */
+
+BOOT_DISKVECT:
+	.dw	BOOT_DISK	/* Pointer to disk error routine */
+/* for booting. */
+__endasm;
+
+/* The jumps of page 0 of the TPA: where each one is and where it goes,
+ * in page 3; a zero ends the list */
+static const unsigned short JUMP_TABLE[] = {
+	RDSLT, D_RDSLT,
+	WRSLT, D_WRSLT,
+	CALSLT, D_CALSLT,
+	ENASLT, D_ENASLT,
+	CALLF, D_CALLF,
+	INTRPT, D_IRQ,
+	0
+};

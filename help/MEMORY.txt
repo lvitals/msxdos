@@ -1,0 +1,10 @@
+MEMORY - memory, in detail
+--------------------------
+MEMORY [/K] [/P]
+
+Each mapper: total, free, used by the
+system and by programs; the TPA; the
+history, alias and variable areas of
+the shell RAM segment.
+/K   in kilobytes
+/P   pauses at each screen

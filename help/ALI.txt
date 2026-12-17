@@ -1,0 +1,26 @@
+ALI - aliases, executable extensions
+------------------------------------
+An alias is a command name with a
+value that replaces it when typed
+(ALIAS sets them). Arguments after it
+are dropped unless the value has:
+%1..%n  that argument
+%&      all of them, %2& from the 2nd
+@ before a command skips the aliases;
+SET ALIAS OFF turns them all off.
+Values with % @ < > | ^ ' " go in
+quotes; ^ separates commands.
+
+ALIAS D = "DIR %1 /W"
+ALIAS DAL = 'DEL *.* ^ BEEP'
+@DIR
+
+An executable extension is an alias
+named . and an extension: typing a
+file with it runs the value with the
+file (with its path, found by PATH)
+and the arguments. .COM .BAT .BTM are
+fixed.
+
+ALIAS .TXT = A:\TED\TED
+INFO.TXT   runs A:\TED\TED INFO.TXT

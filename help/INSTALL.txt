@@ -1,0 +1,32 @@
+INSTALL - installs the system
+-----------------------------
+INSTALL [d:] [/Y]
+
+In 40 columns, in three steps (arrows
+and RETURN, or the number; ESC back):
+1. the unit: floppy drives and the
+   devices of the drivers (SD Mapper,
+   Sunrise IDE...), drive or not
+2. where: a unit without partitions
+   gets one partition of all of it,
+   FAT16 or FAT12, or FDISK opens on
+   it and ESC comes back here; on a
+   partitioned one, a primary FAT
+   partition, which is formatted and
+   becomes the active one; a floppy
+   only gets the files
+3. the summary, to confirm
+d:   that unit, from step 2
+/Y   with d:, nothing asked: one
+     FAT16 partition (4G at most)
+
+Copied from the boot drive: MSXDOS.SYS,
+IO.SYS, COMMAND.COM, the .DRV files,
+TOOLS and HELP; a CONFIG.SYS and an
+AUTOEXEC.BAT are created. Then a
+reset starts the system from the unit
+(the interface firmware). Not the
+unit the system runs on.
+
+INSTALL
+INSTALL C: /Y

@@ -1,0 +1,133 @@
+MSX-DOS HELP                    INDEX
+-------------------------------------
+HELP name shows the help of a command
+or of a topic. HELP HELP: the viewer.
+
+COMMANDS OF THE SHELL
+ALIAS .... aliases of commands
+ASSIGN ... drive letter assignments
+ATDIR .... hides/shows directories
+ATTRIB ... file attributes
+BASIC .... goes to MSX Disk BASIC
+BEEP ..... makes a beep
+BOOT ..... sets the boot drive
+BUFFERS .. number of disk buffers
+CD ....... see CHDIR
+CDD ...... changes drive and dir
+CDPATH ... search path of CD
+CHDIR .... changes/shows the dir
+CLS ...... clears the screen
+COLOR .... screen colors
+CONCAT ... joins files
+COPY ..... copies files
+CPU ...... CPU mode (turbo R)
+DATE ..... date
+DEL ...... see ERASE
+DEVINFO .. devices of a driver
+DIR ...... lists files
+DIRB ..... DIR with sizes in bytes
+DRIVERS .. the disk drivers
+DRVINFO .. what each drive is
+DSKCHK ... disk change check
+ECHO ..... prints a text
+ECHOS .... prints, no new line
+ELSE ..... see IFF
+END ...... ends a .BTM file
+ENDIFF ... see IFF
+ERA ...... see ERASE
+ERASE .... deletes files
+EXIT ..... leaves the shell
+FORMAT ... formats a disk
+FREE ..... disk space
+GOSUB .... calls a .BTM routine
+GOTO ..... jumps in a .BTM file
+HELP ..... this help
+HERTZ .... 50 or 60 Hz
+HISTORY .. command history
+IF ....... runs a command if true
+IFF ...... IF for a block
+INKEY .... reads a key
+INPUT .... reads a line
+LOCK ..... locks/unlocks a drive
+MAPDRV ... maps a drive
+MD ....... see MKDIR
+MEM ...... memory, compact
+MEMORY ... memory, in detail
+MKDIR .... creates a directory
+MODE ..... columns and rows
+MOVE ..... moves files
+MVDIR .... moves directories
+PATH ..... program search path
+PAUSE .... waits for a key
+POPD ..... back to a PUSHD dir
+PUSHD .... saves the dir, changes
+RALLOC ... reduced allocation mode
+RAMDISK .. the RAM disk (H:)
+RD ....... see RMDIR
+REM ...... a comment
+REN ...... see RENAME
+RENAME ... renames files
+RESET .... resets the computer
+RETURN ... ends a GOSUB routine
+RMDIR .... removes directories
+RNDIR .... renames directories
+SET ...... environment items
+SHELLRAM . RAM segment of the shell
+SHIFT .... shifts batch arguments
+THEN ..... see IF and IFF
+TIME ..... time
+TYPE ..... shows files
+VER ...... versions of the system
+VERIFY ... write verification
+VOL ...... volume name
+YENSLASH . yen sign as backslash
+Z80MODE .. Z80 mode of a driver
+
+COMMANDS OF THE KERNEL
+BOOTKEYS . inverted boot keys
+CURDRV ... the current drive
+EMUKILL .. ends disk emulation
+FDISK .... partitions a disk
+IDRIVER .. installs a RAM driver
+LOCKDRV .. locks a drive
+MAPDRVL .. MAPDRV, then LOCKDRV
+MSXDOS ... kernel version, CALLs
+SETSCREEN  screen at boot time
+UDRIVER .. removes a RAM driver
+
+PROGRAMS (TOOLS DIRECTORY)
+CHKDSK ... checks a disk
+CONCLUS .. is a file contiguous?
+DELALL ... empties a drive
+DISKCOPY . copies a whole disk
+DOSBOOT .. boot keys and kernels
+DRVROP ... loads/removes a driver
+DRVTEST .. tests a driver
+EDLIN .... the line editor
+EMUFILE .. disk image emulation
+EPTCFT ... extended partition code
+FASTOUT .. fast string output
+FIXDISK .. fixes old disks
+FSIZE .... sets a file size
+INSTALL .. installs the system
+KMODE .... Kanji screen mode
+SYSVER ... reported DOS version
+UNDEL .... recovers deleted files
+VSFT ..... fixes a volume size
+XCOPY .... copies directory trees
+XDIR ..... lists directory trees
+
+TOPICS
+ALI ...... aliases, extensions
+BATCH .... batch files
+CALLS .... BASIC CALL statements
+COMMAND .. the shell COMMAND.COM
+CONFIG ... CONFIG.SYS
+DISKS .... disks, SD and IDE
+EDITING .. editing command lines
+ENV ...... environment items
+ERRORS ... error messages
+FUNCS .... variables, functions
+IO ....... redirection and pipes
+STARTUP .. how the system starts
+SYNTAX ... notation of the help

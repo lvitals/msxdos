@@ -1,0 +1,104 @@
+name: build-and-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ALEF_REPO: https://github.com/lvitals/alef.git
+  FMSX_REPO: https://github.com/lvitals/fMSX.git
+  TOOLS: ${{ github.workspace }}/../tools
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Check out msxdos
+        uses: actions/checkout@v4
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison pkg-config libsdl2-dev zlib1g-dev
+
+      # The toolchain and the emulator are rebuilt only when their
+      # repositories get a new commit.
+      - name: Resolve toolchain revisions
+        id: rev
+        run: |
+          echo "alef=$(git ls-remote "$ALEF_REPO" HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
+          echo "fmsx=$(git ls-remote "$FMSX_REPO" HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache toolchain
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.TOOLS }}
+          key: tools-${{ runner.os }}-alef-${{ steps.rev.outputs.alef }}-fmsx-${{ steps.rev.outputs.fmsx }}
+
+      - name: Build and install alefc
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 "$ALEF_REPO" "$RUNNER_TEMP/alef"
+          make -C "$RUNNER_TEMP/alef" -j"$(nproc)" PREFIX="$TOOLS"
+          make -C "$RUNNER_TEMP/alef" install PREFIX="$TOOLS"
+
+      - name: Build and install fMSX (fork)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 "$FMSX_REPO" "$RUNNER_TEMP/fMSX"
+          make -C "$RUNNER_TEMP/fMSX" -j"$(nproc)" PREFIX="$TOOLS"
+          make -C "$RUNNER_TEMP/fMSX" install PREFIX="$TOOLS"
+
+      - name: Add toolchain to PATH
+        run: |
+          echo "$TOOLS/bin" >> "$GITHUB_PATH"
+
+      - name: Show tool versions
+        run: |
+          alefc --version
+          command -v fmsx
+
+      - name: Build
+        run: make -j"$(nproc)"
+
+      # The openMSX tier needs the FS-A1FX and FS-A1ST system ROMs, which
+      # cannot be distributed: it is skipped here. The core and hardware tiers run
+      # in the fMSX fork. -k reports every failing test, not only the first.
+      - name: Test (core)
+        run: make -k test-core
+
+      - name: Test (hardware, SD Mapper and Sunrise IDE)
+        if: success() || failure()
+        run: make -k test-hw
+
+      - name: Upload test screens
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-screens
+          path: |
+            build/tests/*.scr
+            build/tests/*.prn
+          if-no-files-found: ignore
+
+      - name: Upload disk images and firmware
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msxdos-build
+          path: |
+            build/msxdos.dsk
+            build/install.dsk
+            build/drivers/*.DRV
+            build/firmware/*.ROM
+            build/updater/SDMUPD.COM

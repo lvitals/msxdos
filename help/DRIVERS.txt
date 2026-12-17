@@ -1,0 +1,13 @@
+DRIVERS - the disk drivers
+--------------------------
+DRIVERS
+
+Each driver: name and version (or
+'Legacy MSX-DOS driver' for a disk
+ROM), slot (:segment when in RAM) and
+the drives it got at boot. Also
+DRIVERS.COM (TOOLS) and CALL DRIVERS.
+
+DRIVERS
+SD Mapper v1.0.7 on slot 3-2:13
+Boot drives: 2, C: to D:

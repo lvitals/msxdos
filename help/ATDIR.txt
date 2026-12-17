@@ -1,0 +1,15 @@
+ATDIR - hides or shows directories
+----------------------------------
+ATDIR +|-H [/H] [/P] compound-filespec
+
++H   the directories become hidden
+-H   no longer hidden (with /H)
+/H   includes hidden directories
+/P   pauses at each screen
+
+Their files are not changed. Errors
+show the name and go on. DIR /H shows
+the attributes.
+
+ATDIR +H DIR1
+ATDIR -H DIR1/H

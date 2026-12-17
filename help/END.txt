@@ -1,0 +1,6 @@
+END - ends a .BTM batch file
+----------------------------
+END
+
+Only in .BTM files. HELP BATCH, HELP
+GOSUB.

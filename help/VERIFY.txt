@@ -1,0 +1,6 @@
+VERIFY - write verification
+---------------------------
+VERIFY [ON|OFF]
+
+ON: each write is read back and
+compared (slower). Default OFF.

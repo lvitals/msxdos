@@ -1,0 +1,5 @@
+ECHOS - prints a text, no new line
+----------------------------------
+ECHOS [text]
+
+As ECHO, without the new line.

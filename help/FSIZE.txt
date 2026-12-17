@@ -1,0 +1,10 @@
+FSIZE - sets the size of a file
+-------------------------------
+FSIZE file [+]size[K|M]
+
+Creates the file, or changes its
+size; +size adds to it. K or M:
+kilobytes or megabytes. The new
+space has random data.
+
+FSIZE DISK.DSK 720K

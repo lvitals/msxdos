@@ -1,0 +1,13 @@
+XDIR - lists directory trees
+----------------------------
+XDIR [filespec] [/H] [/B]
+
+The files of the directory and of all
+its subdirectories, indented, with
+attributes and sizes, then the totals
+and the free space.
+/H   hidden files too
+/B   sizes in bytes (as DIRB)
+
+XDIR B:\DIR1
+XDIR \*.COM /H

@@ -1,0 +1,16 @@
+LOCK - locks or unlocks a drive
+-------------------------------
+LOCK [d: [ON|OFF]]
+
+(none)   the locked drives
+d:       its state
+ON|OFF   locks or unlocks it
+
+A locked drive is not checked for a
+disk change, which makes SD cards and
+the like faster as fixed disks. Do
+not change its medium. An aborted
+disk error unlocks it. Also LOCK.COM
+(TOOLS) and LOCKDRV.
+
+LOCK C: ON

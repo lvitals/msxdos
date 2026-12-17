@@ -1,0 +1,96 @@
+/* The commands of COMMAND.COM when the kernel is a DOS 1 one (an MSX
+ * with no memory mapper), or one that is not of this system: written in
+ * C, with their own FAT12 so that they have directories.
+ *
+ * A DOS 1 kernel runs with its ROM in page 1: nothing given to it may be
+ * at 4000h-7FFFh. The code is there; every buffer it hands to the
+ * kernel is in the work area (struct work), high in page 2, below
+ * MSXDOS.SYS. */
+#ifndef SH_H
+#define SH_H
+
+typedef unsigned char u8;
+typedef unsigned int u16;
+typedef unsigned long u32;
+
+#include "dos1work.h"
+
+extern struct work *w;
+
+/* bdos.c: the DOS through 0005h; A comes back, and HL in bdos_hl */
+u8 bdos(u8 fn, u16 de, u16 hl);
+u8 bdos2(u8 fn, u16 de, u16 hl, u8 b);
+extern u16 bdos_hl, bdos_de, bdos_bc;
+void putch(char c);
+void puts1(const char *s);
+void putnum(u32 v, u8 width);
+void crlf(void);
+u8 getkey(void);
+
+/* fs.c: FAT12 on the disk of the current drive */
+struct dirent {
+	u8 name[11];
+	u8 attr;
+	u8 rsv[10];
+	u16 time, date;
+	u16 cluster;
+	u32 size;
+};
+#define AttrDir		0x10
+#define AttrVol		0x08
+
+u8 fs_mount(void);
+u8 fs_drive(void);
+void fs_setdrive(u8 d);
+u8 fs_find(u16 dir, const u8 *name, struct dirent *e, u16 *sec, u16 *off);
+u8 fs_next(u16 dir, u16 *index, struct dirent *e);
+u8 fs_mkdir(u16 dir, const u8 *name);
+u8 fs_rmdir(u16 dir, const u8 *name);
+u8 fs_rename(u16 dir, const u8 *from, const u8 *to);
+u8 fs_delete(u16 dir, const u8 *name);
+u8 fs_create(u16 dir, const u8 *name, struct dirent *e, u16 *sec, u16 *off);
+u8 fs_read(u16 cluster, u16 n, u8 *buf);
+u16 fs_secof(u16 cluster);
+u16 fs_nextcl(u16 cluster);
+u16 fs_alloc(u16 after);
+u8 fs_freechain(u16 cluster);
+u8 fs_writesec(u16 sec, const u8 *buf);
+u8 fs_readsec(u16 sec, u8 *buf);
+u8 fs_flushfat(void);
+u8 fs_putent(u16 sec, u16 off, const struct dirent *e);
+u16 fs_spc(void);
+u16 fs_free(void);
+const char *fs_error(u8 e);
+enum { FsOk, FsNotFound, FsExists, FsFull, FsNotEmpty, FsNotDir, FsIsDir, FsDisk, FsBadName, FsFormat };
+
+u8 fs_use(u8 d);
+u8 fs_where(u16 dir, u16 index, u16 *sec, u16 *off);
+
+/* sh.c: the words of the command line, and what the commands share */
+extern char *arg[];
+extern u8 nargs;
+extern u8 tmp[11], tmp2[11];
+void err(u8 e);
+u8 eq(const char *a, const char *b);
+u8 need(u8 n);
+u16 walk(const char *p, char *newpath);
+u8 pathname(const char *s, u16 *dir, u8 *n);
+void two(u16 v);
+char *getenv1(const char *name);
+void setenv1(const char *name, const char *val);
+
+/* cmd1.c: the commands on files, with the options of the full COMMAND.COM */
+void c_dir(void), c_dirb(void), c_cd(void), c_cdd(void), c_md(void);
+void c_rd(void), c_ren(void), c_rndir(void), c_del(void), c_type(void);
+void c_copy(void), c_concat(void), c_move(void), c_mvdir(void);
+void c_attrib(void), c_atdir(void), c_vol(void), c_free(void);
+void c_path(void), c_cdpath(void), c_echos(void), c_beep(void);
+void c_date(void), c_time(void), c_pushd(void), c_popd(void), c_color(void);
+void nl(void);			/* a new line, paged by /P */
+void paged(u8 on);
+
+/* name.c */
+u8 tofcb(const char *s, u8 *name);	/* "NAME.EXT" to 8 + 3; 0 if bad */
+void showname(const u8 *name);
+
+#endif

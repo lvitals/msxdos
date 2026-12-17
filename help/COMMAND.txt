@@ -1,0 +1,17 @@
+COMMAND - the shell COMMAND.COM
+-------------------------------
+COMMAND [command]
+
+The shell is a program: typed, a
+second one starts, with the
+environment and aliases of the first;
+EXIT goes back. With a command, it
+runs it and goes back (to nest batch
+files: COMMAND FILE.BAT).
+After a program, the shell loads
+itself again from the file in the
+SHELL item (copy it to the RAM disk
+and SET SHELL=H:\COMMAND.COM to make
+that faster).
+It keeps a 16K RAM segment for the
+history and the aliases (SHELLRAM).

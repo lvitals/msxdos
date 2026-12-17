@@ -1,0 +1,24 @@
+  A:¥>dir/w c:                  
+   Volume in drive C: has no na 
+  me                            
+   Directory of C:¥             
+                                
+  CONFIG  .SYS    sub           
+   20 bytes in 2 files    32584 
+  K free                        
+  A:¥>dir/w c:sub               
+   Volume in drive C: has no na 
+  me                            
+   Directory of C:¥SUB          
+                                
+  .               ..            
+  COMMAND .COM                  
+   71K in 3 files 32584K free   
+  A:¥>type c:config.sys         
+  DEVICE=SUNRISE.DRV            
+                                
+  A:¥>                          
+                                
+                                
+                                
+                                

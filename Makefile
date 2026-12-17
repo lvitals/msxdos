@@ -1,0 +1,1335 @@
+# msxdos - MSX-DOS in C99 for alefc. Only make and alefc: the work with
+# files is done by dostool, written in C.
+#
+#   make         everything: tools, floppy and the kernel modules
+#   make utils   the tools in build/bin (dostool, mkdsk)
+#   make sys     build/io/IO.SYS and build/sys/MSXDOS.SYS
+#   make tools   the .COM tools (build/tools)
+#   make dsk     the floppy build/msxdos.dsk (boot sector, IO.SYS,
+#                MSXDOS.SYS, COMMAND.COM and DISKFILES)
+#   make img     the disk image build/msxdos.img (MBR and one FAT16
+#                partition of IMGSIZE MB with the system, the drivers and
+#                DISKFILES), to write to an SD card or an IDE disk
+#   make firmware  the boot firmware of the interfaces (build/firmware)
+#   make install   the install floppy build/install.dsk: the system,
+#                the drivers (CONFIG.SYS), INSTALL.COM and DISKFILES
+#   make check   compiles every kernel module
+#   make run     opens the floppy in fMSX or openMSX, whichever is
+#                installed (EMU=fmsx or EMU=openmsx; MSX=msx1 or msx2 in
+#                fMSX, OPENMSX_MACHINE and OPENMSX_EXT in openMSX)
+#   make test    the tests, in fMSX (MSX1 and MSX2): test-core, test-openmsx
+#                and test-hw (docs/en/testing.md)
+#   make clean   deletes build/
+#
+#   ALEFC        the alefc in use (default: the alefc on the PATH)
+#   DISKSIZE     720 (default) or 360
+#   IMGSIZE      the size of the disk image in MB (default: 128)
+#   SYSFILES     the system files of the floppy
+#   DISKFILES    extra files on the floppy (mkdsk arguments)
+#   FMSX         the fMSX executable (default: fmsx on the PATH)
+#   OPENMSX      the openMSX executable, and OPENMSX_ROMS where the ROMs of
+#                the FS-A1FX and the FS-A1ST are (default: ~/.openMSX's)
+
+ALEFC    ?= alefc
+BUILD     = build
+BIN       = $(BUILD)/bin
+
+DOSTOOL   = $(BIN)/dostool
+# the bootstrap dostool: built in the root, the only directory that exists
+# before anything can create another; it creates build/bin, copies itself
+# there and deletes itself
+DOSBOOT   = ./dostool.boot
+
+DISKSIZE ?= 720
+SYSFILES ?= $(BUILD)/io/IO.SYS $(BUILD)/sys/MSXDOS.SYS $(BUILD)/command/COMMAND.COM
+DISKFILES ?= -d TOOLS $(TOOLCOMS) $(CTOOLCOMS) $(BIGCOMS) -d HELP $(HELPLIB)
+# The help of the HELP command: one topic per file of help/, in a single
+# compressed HELP.LIB (dostool helplib), in the HELP directory of the disks
+HELPSRC   = $(wildcard help/*.txt)
+HELPLIB   = $(BUILD)/help/HELP.LIB
+# The disks with the TOOLS directory boot with an AUTOEXEC.BAT that puts it
+# on the PATH: on the floppy, A:\TOOLS (the DOS 1 mode does not expand
+# variables); on the disk image, the boot drive (%_BOOT%), which may be C:
+# or another one on an SD card or an IDE disk
+AUTOEXEC  = dsk/AUTOEXEC.BAT
+IMGAUTOEXEC = img/AUTOEXEC.BAT
+
+KB        = $(BUILD)/kernel
+KERNEL    = $(KB)/msxdos.base
+FMSX     ?= fmsx
+# openMSX, for the tests of the disk interfaces that fMSX lacks (see the
+# openMSX tests below)
+OPENMSX  ?= openmsx
+OPENMSX_ROMS ?= $(HOME)/.openMSX/share/systemroms
+OMSX      = $(BUILD)/openmsx
+OMSXROMS  = $(wildcard $(OPENMSX_ROMS)/fs-a1fx_*.rom)
+OMSXRUN   = OPENMSX_HOME=$(OMSX) $(DOSTOOL) run 300 $(OPENMSX) -machine msxdos_msx2p
+OMSXTESTS = $(if $(OMSXROMS),$(TB)/sunrise.ok $(TB)/sunrise-fdisk.ok $(TB)/sunrise-big.ok $(TB)/sunrise-boot.ok $(TB)/install-sunrise.ok)
+# the turbo R (stock FS-A1ST machine of openMSX), when its ROMs are found
+OMSXTRROMS = $(wildcard $(OPENMSX_ROMS)/fs-a1st_*.rom)
+OMSXTRTESTS = $(if $(OMSXTRROMS),$(TB)/turbor-1mb.ok)
+# the SD Mapper and the Sunrise IDE of fMSX exist only in the fork
+# (github.com/lvitals/fMSX: -sdmapper, -sdcard; -sunrise, -sunriserom, -hd),
+# the same one the other tests already need; FMSXSD= (empty) leaves these
+# tests out of make test
+FMSXSD   ?= $(FMSX)
+SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok)
+
+# the kernel: Z80, with no startup code and no library
+KFLAGS    = --target=z80-bare -nostartfiles -Ikernel -Iinclude
+BANKS     = 0 1 2 3 4 5 6
+KHDRS     = kernel/kernel.h kernel/const.h kernel/data.h kernel/kvar.h \
+            kernel/version.h kernel/sdk.h include/kernel_install.h \
+            kernel/memmodel.h kernel/kcore.h kernel/fdisk/fdisk_mem.h
+HEADS     = $(BANKS:%=$(KB)/head%.o)
+RTS       = $(BANKS:%=$(KB)/rt%.o)
+CHGBNKS   = $(BANKS:%=$(KB)/chgbnk%.o)
+
+# the modules of each bank, in the order they sit in it (the same list is
+# in kernel.mem); drv goes into bank 0, at 7700h
+B0MODS    = init dskbasic dosboot bdos ramdrv drv
+B1MODS    = jump dosinit kinit1 hooks callhelp mapinit msg
+B2MODS    = kinit char dev kbios misc seg path find dir handles del rw \
+            files buf fat val err
+B3MODS    = fdisk2
+B4MODS    = jump env cpm partit time seg misc
+B5MODS    =
+B6MODS    = jump ghost format dskfmt upb lnedit bootmsg idrvauto pstor download
+# banks 2 and 3 have no compiler routines: what they hold starts at 4100h
+# (the code that runs in RAM, and the copy of the second part of FDISK);
+# banks 3 and 5 hold FDISK, linked on its own (kernel/fdisk)
+NORT      = 2 3
+BANKOBJ   = $(KB)/head$(1).o $(if $(filter $(1),$(NORT)),,$(KB)/rt$(1).o) \
+            $(B$(1)MODS:%=$(KB)/b$(1)_%.o)
+KOBJS     = $(foreach b,$(BANKS),$(call BANKOBJ,$(b))) $(CHGBNKS) \
+            $(KB)/b0_commoninit.o
+
+.SECONDARY:
+
+.PHONY: all utils dsk sys command tools drivers img firmware updater install check test run run-fmsx run-openmsx run-none clean
+
+all: dsk drivers img firmware updater install check
+
+# Tools for this computer
+utils: $(DOSTOOL) $(BIN)/mkdsk
+
+$(DOSTOOL): utils/dostool.c
+	$(ALEFC) -o $(DOSBOOT) utils/dostool.c
+	$(DOSBOOT) mkdir $(BIN)
+	$(DOSBOOT) cp $(DOSBOOT) $@
+	$@ rm $(DOSBOOT)
+
+$(BIN)/mkdsk: utils/mkdsk.c $(DOSTOOL)
+	$(ALEFC) -o $@ utils/mkdsk.c
+
+# Boot sector, linked on its own at C000h
+$(BUILD)/boot/bootsect.bin: boot/bootsect.c $(DOSTOOL)
+	$(DOSTOOL) mkdir $(BUILD)/boot
+	$(ALEFC) --target=z80-bare -nostartfiles -c -o $(BUILD)/boot/bootsect.o boot/bootsect.c
+	$(ALEFC) --target=z80-bare -nostartfiles --org=0xC000 -Wl,-Map=$(BUILD)/boot/bootsect.map \
+	    -o $@ $(BUILD)/boot/bootsect.o
+	$(DOSTOOL) below $(BUILD)/boot/bootsect.map bs_first_end 0 0xC100 || { rm -f $@; exit 1; }
+
+# The code of the MBR of the disk images (SD, IDE), linked at C200h, where
+# it moves itself before loading the boot sector of the partition at C000h;
+# the build checks that it fits before the disk signature (440 bytes)
+MBR       = $(BUILD)/boot/mbr.bin
+$(MBR): boot/mbr.c $(DOSTOOL)
+	$(DOSTOOL) mkdir $(BUILD)/boot
+	$(ALEFC) --target=z80-bare -nostartfiles -c -o $(BUILD)/boot/mbr.o boot/mbr.c
+	$(ALEFC) --target=z80-bare -nostartfiles --org=0xC200 -o $@ $(BUILD)/boot/mbr.o
+	$(DOSTOOL) max 440 $@ || { rm -f $@; exit 1; }
+
+# The two, as C arrays, for INSTALL.COM, which writes them on the disk
+BOOTCODE  = $(BUILD)/boot/bootcode.h
+$(BOOTCODE): $(MBR) $(BUILD)/boot/bootsect.bin $(DOSTOOL)
+	$(DOSTOOL) cbytes mbr_code $(MBR) $(BUILD)/boot/mbr.h
+	$(DOSTOOL) cbytes boot_code $(BUILD)/boot/bootsect.bin $(BUILD)/boot/bootsect.h
+	$(DOSTOOL) cat -o $@ $(BUILD)/boot/mbr.h $(BUILD)/boot/bootsect.h
+
+# IO.SYS: the loader and the hardware layer, linked twice (the bytes that
+# differ are the high bytes of addresses), and the messages. Each of the
+# first two is a multiple of 256, so both copies start on a page.
+SFLAGS    = --target=z80-bare -nostartfiles -Ikernel -Iinclude -DNO_J_MSG
+SHDRS     = sys/sys.h kernel/const.h kernel/data.h kernel/sdk.h include/kernel_install.h
+IODIR     = $(BUILD)/io
+SYSDIR    = $(BUILD)/sys
+
+sys: $(IODIR)/IO.SYS $(SYSDIR)/MSXDOS.SYS
+
+$(IODIR)/reloc.o: sys/reloc.c $(SHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(IODIR)
+	$(ALEFC) $(SFLAGS) -c -o $@ sys/reloc.c
+
+$(IODIR)/overlay.o: sys/overlay.c $(SHDRS) kernel/kvar.h kernel/version.h $(DOSTOOL)
+	$(DOSTOOL) mkdir $(IODIR)
+	$(ALEFC) $(SFLAGS) -c -o $@ sys/overlay.c
+
+$(IODIR)/ref.o: sys/sys.c $(SHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(IODIR)
+	$(ALEFC) $(SFLAGS) -DCOPY=REF -c -o $@ sys/sys.c
+
+$(IODIR)/real.o: sys/sys.c $(SHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(IODIR)
+	$(ALEFC) $(SFLAGS) -DCOPY=REAL -c -o $@ sys/sys.c
+
+$(IODIR)/messages.o: sys/messages.c $(SHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(IODIR)
+	$(ALEFC) $(SFLAGS) -c -o $@ sys/messages.c
+
+$(IODIR)/IO.SYS: $(IODIR)/reloc.o $(IODIR)/overlay.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
+	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(IODIR)/overlay.o $(IODIR)/ref.o \
+	    $(IODIR)/real.o $(IODIR)/messages.o
+
+# The one kernel image: IO.SYS loads these banks from the disk and publishes
+# the kernel in RAM in place of the disk ROM's (with a mapper of 128 KiB or
+# more; on 64 KiB the disk stays in the DOS 1 mode).
+$(SYSDIR)/MSXDOS.SYS: $(KERNEL) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(SYSDIR)
+	$(DOSTOOL) cp $(KERNEL) $@
+
+# COMMAND.COM: the interpreter, a single unit (command.c includes the
+# modules in the order they sit in the file), linked at 0100h. The
+# variables come after the image, and ENVDATA, ENVNAME and the start of
+# XBUF1, which the shell uses with its segment in page 2 (aliases, file
+# searches), must be below 8000h: XBUF1 needs 66 bytes there (a path of 63
+# characters, ".*" and the null).  Past that, the shell writes into the
+# control words of its segment (with SHELLRAM, the boot hangs, or MEMORY
+# shows swap memory in use).  The build checks it (dostool below), and that
+# gives the maximum size of the code.
+CB        = $(BUILD)/command
+CFLAGS_C  = --target=z80-bare -nostartfiles -Icommand -Ikernel
+CSRC      = $(wildcard command/*.c) command/command.h kernel/sdk.h
+# the commands of the DOS 1 mode, in C (command/c), after the interpreter
+C1FLAGS   = --target=z80-bare -nostartfiles -Iinclude/libc -Iinclude -Icommand/c
+C1NAMES   = sh cmd1 fs name bdos config
+C1OBJS    = $(C1NAMES:%=$(CB)/c1_%.o) $(CB)/c1_libc.o
+# The DOS 1 part is linked on its own at 0100h and appended to the file:
+# START moves it down there on a DOS 1 kernel, and its warm start reads
+# only it again.  The full interpreter keeps CONFIG.SYS (config2), which
+# its variables overwrite once read.
+D1OBJS    = $(CB)/c1_sh.o $(CB)/c1_cmd1.o $(CB)/c1_fs.o $(CB)/c1_name.o $(CB)/c1_bdos.o $(CB)/c1_libc.o
+C2OBJS    = $(CB)/c1_config.o $(CB)/c1_bdos.o
+
+command: $(CB)/COMMAND.COM
+
+$(CB)/c1_libc.o: tools/clib/libc.c $(wildcard include/libc/*.h) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(CB)
+	$(ALEFC) $(C1FLAGS) -c -o $@ $<
+
+$(CB)/c1_%.o: command/c/%.c command/c/sh.h include/dos1work.h $(wildcard include/libc/*.h) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(CB)
+	$(ALEFC) $(C1FLAGS) -c -o $@ $<
+
+$(CB)/part-dos1.bin: $(D1OBJS) $(DOSTOOL)
+	$(ALEFC) $(C1FLAGS) --org=0x100 -Wl,-Map=$(CB)/part-dos1.map -o $@ $(D1OBJS)
+
+$(CB)/COMMAND.COM: $(CSRC) $(C1OBJS) $(CB)/part-dos1.bin $(DOSTOOL)
+	$(DOSTOOL) mkdir $(CB)
+	$(ALEFC) $(CFLAGS_C) -c -o $(CB)/command.o command/command.c
+	$(ALEFC) $(CFLAGS_C) --org=0x100 -Wl,-Map=$(CB)/command.map -o $(CB)/part-dos2.bin \
+	    $(CB)/command.o $(C2OBJS)
+	$(DOSTOOL) below $(CB)/command.map XBUF1 66 0x8000 || { rm -f $(CB)/part-dos2.bin; exit 1; }
+	$(DOSTOOL) cat -o $@ $(CB)/part-dos2.bin $(CB)/part-dos1.bin
+
+# .COM tools: each one is a .c of tools/, linked at 0100h with the
+# routines of tools/lib it calls
+XB        = $(BUILD)/tools
+XFLAGS    = --target=z80-bare -nostartfiles -Itools -Ikernel -DCOM_FILE
+XHDRS     = tools/tools.h kernel/sdk.h
+LIB_chkdsk = 
+LIB_conclus = 
+LIB_delall = chklet chk_msxdos extpar
+LIB_devinfo = byte2asc chk_msxdos extpar getslot prpad ext8 extnum
+LIB_drivers = chk_msxdos prpad prslot byte2asc
+LIB_drvinfo = byte2asc chk_msxdos prpad prslot
+LIB_fastout = chkonoff chk_msxdos extpar
+LIB_fixdisk = 
+LIB_kmode = 
+LIB_lock = chklet_noterm chkonoff chk_msxdos extpar
+LIB_mapdrv = chklet chk_msxdos ext8 extpar getslot extnum
+LIB_sysver = chk_msxdos extpar
+LIB_ralloc = chklet_noterm chkonoff chk_msxdos extpar
+LIB_undel = 
+LIB_z80mode = chkonoff chk_msxdos extpar getslot ext8 extnum
+TOOLNAMES = chkdsk conclus delall devinfo drivers drvinfo fastout fixdisk kmode lock mapdrv sysver ralloc undel z80mode
+uc        = $(subst a,A,$(subst b,B,$(subst c,C,$(subst d,D,$(subst e,E,$(subst f,F,$(subst g,G,$(subst h,H,$(subst i,I,$(subst j,J,$(subst k,K,$(subst l,L,$(subst m,M,$(subst n,N,$(subst o,O,$(subst p,P,$(subst q,Q,$(subst r,R,$(subst s,S,$(subst t,T,$(subst u,U,$(subst v,V,$(subst w,W,$(subst x,X,$(subst y,Y,$(subst z,Z,$(1)))))))))))))))))))))))))))
+TOOLCOMS  = $(foreach t,$(TOOLNAMES),$(XB)/$(call uc,$(t)).COM)
+
+tools: $(TOOLCOMS)
+
+$(XB)/lib_%.o: tools/lib/%.c $(XHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(XB)
+	$(ALEFC) $(XFLAGS) -c -o $@ $<
+
+$(XB)/%.o: tools/%.c $(XHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(XB)
+	$(ALEFC) $(XFLAGS) -c -o $@ $<
+
+define TOOLRULE
+$(XB)/$(call uc,$(1)).COM: $(XB)/$(1).o $$(LIB_$(1):%=$(XB)/lib_%.o)
+	$$(ALEFC) $$(XFLAGS) --org=0x100 -o $$@ $(XB)/$(1).o $$(LIB_$(1):%=$(XB)/lib_%.o)
+endef
+$(foreach t,$(TOOLNAMES),$(eval $(call TOOLRULE,$(t))))
+
+# .COM tools in C: each one is a .c of tools/c, linked at 0100h with the
+# startup (crt0, the first object) and the library of tools/clib
+YB        = $(BUILD)/tools/c
+YFLAGS    = --target=z80-bare -nostartfiles -Iinclude/libc -Iinclude
+YHDRS     = $(wildcard include/*.h include/libc/*.h)
+CTOOLNAMES = fsize eptcft vsft emufile dosboot drvrop drvtest install edlin
+CLIB      = asmcall printf libc strcmpi
+CLIB_emufile = persistent_storage
+CLIB_dosboot = persistent_storage
+CTOOLCOMS = $(foreach t,$(CTOOLNAMES),$(XB)/$(call uc,$(t)).COM)
+
+tools: $(CTOOLCOMS)
+
+$(YB)/lib_%.o: tools/clib/%.c $(YHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(YB)
+	$(ALEFC) $(YFLAGS) -c -o $@ $<
+
+$(YB)/%.o: tools/c/%.c $(YHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(YB)
+	$(ALEFC) $(YFLAGS) $(YFLAGS_$*) -c -o $@ $<
+
+# INSTALL.COM writes the code of the MBR and of the boot sector
+YFLAGS_install = -I$(BUILD)/boot
+$(YB)/install.o: $(BOOTCODE)
+
+define CTOOLRULE
+$(XB)/$(call uc,$(1)).COM: $(YB)/lib_crt0.o $(YB)/$(1).o $$(CLIB:%=$(YB)/lib_%.o) $$(CLIB_$(1):%=$(YB)/lib_%.o)
+	$$(ALEFC) $$(YFLAGS) --org=0x100 -o $$@ $(YB)/lib_crt0.o $(YB)/$(1).o \
+	    $$(CLIB:%=$(YB)/lib_%.o) $$(CLIB_$(1):%=$(YB)/lib_%.o)
+endef
+$(foreach t,$(CTOOLNAMES),$(eval $(call CTOOLRULE,$(t))))
+
+# the three that start with the help text (TYPE shows it): the first
+# object is the jump and the text (name_head), and their messages are apart
+BIGNAMES  = diskcopy xcopy xdir
+# on DOS 1, XDIR reads the disk with the DOS 1 mode code of COMMAND.COM
+YFLAGS_xdir = -Icommand/c
+BIGOBJS_xdir = $(CB)/c1_fs.o $(CB)/c1_name.o $(CB)/c1_bdos.o
+$(YB)/xdir.o: command/c/sh.h
+BIGCOMS   = $(foreach t,$(BIGNAMES),$(XB)/$(call uc,$(t)).COM)
+
+tools: $(BIGCOMS)
+
+define BIGRULE
+$(XB)/$(call uc,$(1)).COM: $(YB)/$(1)_head.o $(YB)/lib_crt0.o $(YB)/$(1).o $(YB)/$(1)_msgs.o $$(CLIB:%=$(YB)/lib_%.o) $$(BIGOBJS_$(1))
+	$$(ALEFC) $$(YFLAGS) --org=0x100 -o $$@ $(YB)/$(1)_head.o $(YB)/lib_crt0.o $(YB)/$(1).o \
+	    $(YB)/$(1)_msgs.o $$(CLIB:%=$(YB)/lib_%.o) $$(BIGOBJS_$(1))
+endef
+$(foreach t,$(BIGNAMES),$(eval $(call BIGRULE,$(t))))
+
+# Floppy
+dsk: $(BUILD)/msxdos.dsk
+
+$(HELPLIB): $(HELPSRC) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(BUILD)/help
+	$(DOSTOOL) helplib $@ $(HELPSRC)
+
+$(BUILD)/msxdos.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TOOLCOMS) $(CTOOLCOMS) $(BIGCOMS) $(HELPLIB) $(AUTOEXEC)
+	$(BIN)/mkdsk -o $@ -size $(DISKSIZE) -boot $(BUILD)/boot/bootsect.bin \
+	    -label MSXDOS $(SYSFILES) $(AUTOEXEC) $(DISKFILES)
+
+# Kernel: the seven banks in a single link, each one with its own header
+# and bank switch. Inside a bank the objects keep the order of the command
+# line: the headers come before any module.
+$(KB)/head%.o: kernel/head.c $(KHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(KB)
+	$(ALEFC) $(KFLAGS) -DBANK=$* -c -o $@ kernel/head.c
+
+$(KB)/rt%.o: kernel/rt.c $(KHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(KB)
+	$(ALEFC) $(KFLAGS) -DBANK=$* -c -o $@ kernel/rt.c
+
+$(KB)/chgbnk%.o: kernel/chgbnk.c $(KHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(KB)
+	$(ALEFC) $(KFLAGS) -c -o $@ kernel/chgbnk.c
+
+# the modules: kernel/bankN/name.c is the object bN_name.o, compiled with
+# BANK=N; drv, once for each bank it goes into
+define BANKRULE
+$(KB)/b$(1)_%.o: kernel/bank$(1)/%.c $$(KHDRS) $$(DOSTOOL)
+	$$(DOSTOOL) mkdir $$(KB)
+	$$(ALEFC) $$(KFLAGS) -DBANK=$(1) -c -o $$@ $$<
+
+$(KB)/b$(1)_drv.o: kernel/drv.c $$(KHDRS) $$(DOSTOOL)
+	$$(DOSTOOL) mkdir $$(KB)
+	$$(ALEFC) $$(KFLAGS) -DBANK=$(1) -c -o $$@ kernel/drv.c
+endef
+$(foreach b,$(BANKS),$(eval $(call BANKRULE,$(b))))
+
+# Banks 1, 4 and 6 reach the core (bank 2) only through kernel/kcore.h and
+# kernel/memmodel.h (docs/en/internals/kernel.md): no other name of a global of bank 2
+# may be left in them.
+XREFSRC   = $(wildcard kernel/bank1/*.c kernel/bank4/*.c kernel/bank6/*.c)
+
+# FDISK (kernel/fdisk, kernel bank 5): a program of its own,
+# in two parts (kernel/fdisk/fdisk_mem.h), which the link of the kernel puts
+# after the headers of banks 5 and 3 (RAW in kernel.mem)
+FB        = $(KB)/fdisk
+FFLAGS    = --target=z80-bare -nostartfiles -Iinclude/libc -Iinclude -Ikernel/fdisk
+FHDRS     = $(wildcard kernel/fdisk/*.h) $(YHDRS)
+FOBJS     = $(FB)/entry.o $(FB)/fdisk1.o $(FB)/fdisk2.o $(FB)/printf.o $(FB)/libc.o \
+            $(FB)/asmcall.o
+
+$(FB)/fdisk%.o: kernel/fdisk/fdisk.c kernel/fdisk/drivercall.c $(FHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(FB)
+	$(ALEFC) $(FFLAGS) -DFDISK_PART=$* -c -o $@ kernel/fdisk/fdisk.c
+
+$(FB)/entry.o: kernel/fdisk/entry.c $(DOSTOOL)
+	$(DOSTOOL) mkdir $(FB)
+	$(ALEFC) $(FFLAGS) -c -o $@ kernel/fdisk/entry.c
+
+$(FB)/printf.o: tools/clib/printf.c $(FHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(FB)
+	$(ALEFC) $(FFLAGS) -DPUTCHAR_CHPUT -c -o $@ tools/clib/printf.c
+
+$(FB)/%.o: tools/clib/%.c $(FHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(FB)
+	$(ALEFC) $(FFLAGS) -c -o $@ $<
+
+$(KB)/fdisk5.bin $(KB)/fdisk3.bin &: $(FOBJS) kernel/fdisk/fdisk.mem
+	$(ALEFC) $(FFLAGS) --script=kernel/fdisk/fdisk.mem -Wl,-Map=$(FB)/fdisk.map \
+	    -o $(FB)/fdisk.img $(FOBJS)
+	$(DOSTOOL) cut $(FB)/fdisk.img 0 0x3E90 $(KB)/fdisk5.bin
+	$(DOSTOOL) cut $(FB)/fdisk.img 0x4000 0x1500 $(KB)/fdisk3.bin
+
+$(KERNEL): $(KOBJS) $(KB)/fdisk5.bin $(KB)/fdisk3.bin kernel/kernel.mem $(DOSTOOL)
+	$(ALEFC) $(KFLAGS) --script=kernel/kernel.mem -Wl,-Map=$(KB)/msxdos.map \
+	    -o $@ $(KOBJS)
+	$(DOSTOOL) xref $(KB)/msxdos.map b2_ $(XREFSRC) || { rm -f $@; exit 1; }
+
+# `make check` compiles every module, also the ones no bank uses
+MODOBJ    = $(foreach b,$(BANKS),$(patsubst kernel/bank$(b)/%.c,$(KB)/b$(b)_%.o,$(wildcard kernel/bank$(b)/*.c)))
+
+check: $(MODOBJ) $(KB)/b0_drv.o $(KB)/structs.o
+
+$(KB)/structs.o: kernel/structs.c kernel/structs.h $(KHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(KB)
+	$(ALEFC) $(KFLAGS) -c -o $@ kernel/structs.c
+
+# .DRV drivers (V4b): each one is linked on its own at 4100h, where it sits
+# in the mapper segment that DEVICE= (or DRVROP) reserves for it
+DRVB      = $(BUILD)/drivers
+DFLAGS    = --target=z80-bare -nostartfiles -Iinclude
+DRVNAMES  = ramdisk sunrise sdmapper
+DRVS      = $(foreach d,$(DRVNAMES),$(DRVB)/$(call uc,$(d)).DRV)
+
+drivers: $(DRVS)
+
+# The disk image (V4/V4b): the same system as the floppy, in an active
+# FAT16 partition from sector 1, as FDISK makes it, and the drivers that the
+# boot firmware of each interface loads (IO.SYS attaches the boot partition
+# and the other device of the interface, with no CONFIG.SYS)
+IMGSIZE  ?= 128
+
+img: $(BUILD)/msxdos.img
+
+# The install floppy: the boot loads the drivers of the interfaces
+# (install/CONFIG.SYS) and INSTALL.COM installs the system on one of their
+# disks
+install: $(BUILD)/install.dsk
+
+$(BUILD)/install.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV install/CONFIG.SYS install/AUTOEXEC.BAT $(TOOLCOMS) $(CTOOLCOMS) $(BIGCOMS) $(HELPLIB)
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label INSTALL $(SYSFILES) \
+	    $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV install/CONFIG.SYS install/AUTOEXEC.BAT \
+	    $(XB)/INSTALL.COM $(DISKFILES)
+
+$(BUILD)/msxdos.img: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(MBR) $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(TOOLCOMS) $(CTOOLCOMS) $(BIGCOMS) $(HELPLIB) $(IMGAUTOEXEC)
+	$(BIN)/mkdsk -o $@ -part $(IMGSIZE) -boot $(BUILD)/boot/bootsect.bin -mbr $(MBR) -label MSXDOS $(SYSFILES) \
+	    $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(IMGAUTOEXEC) $(DISKFILES)
+
+# The flash writer of the SD Mapper (updater/): SDMUPD.COM writes
+# SDMAPPERv1.ROM or SDMAPPERv2.ROM (or the original firmware back) to the
+# flash of the V1 or the V2.  updater/flash.c, which reads and writes the
+# flash with pages 1 and 2 in the slot of the interface, is linked right
+# after the startup, in page 0
+UB        = $(BUILD)/updater
+
+updater: $(UB)/SDMUPD.COM
+
+$(UB)/%.o: updater/%.c $(YHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(UB)
+	$(ALEFC) $(YFLAGS) -c -o $@ $<
+
+$(UB)/SDMUPD.COM: $(YB)/lib_crt0.o $(UB)/flash.o $(UB)/sdmupd.o $(CLIB:%=$(YB)/lib_%.o)
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(UB)/flash.o $(UB)/sdmupd.o \
+	    $(CLIB:%=$(YB)/lib_%.o)
+
+# The boot firmware (V4b): what goes into the flash of the interface, the
+# core (firmware/core.c) and its hardware, linked at 4000h.  The SD Mapper's
+# is the 128 KB that SDMUPD.COM writes (the firmware in the first 16 KB
+# page, the rest FFh); the Sunrise IDE's, the 128 KB of its flash, and for
+# the clone (MSX_IDE_Clon_SUNRISE, which wires the flash data with the bit
+# order reversed) the same image as the writer writes it.
+FWB       = $(BUILD)/firmware
+FWFLAGS   = --target=z80-bare -nostartfiles -Ifirmware
+
+firmware: $(FWB)/SDMAPPERv1.ROM $(FWB)/SDMAPPERv2.ROM $(FWB)/SUNRISE.ROM $(FWB)/SUNRISE-CLONE.ROM
+
+$(FWB)/%.o: firmware/%.c firmware/firmware.h $(DOSTOOL)
+	$(DOSTOOL) mkdir $(FWB)
+	$(ALEFC) $(FWFLAGS) -c -o $@ $<
+
+$(FWB)/SDMAPPERv1.ROM: $(FWB)/core.o $(FWB)/sdmapper.o $(DOSTOOL)
+	$(ALEFC) $(FWFLAGS) --org=0x4000 -o $@ $(FWB)/core.o $(FWB)/sdmapper.o
+	$(DOSTOOL) pad $@ 131072 0xFF
+
+# The SD Mapper v2 (msxsdmapperv2): firmware/sdmapper.c with SDMV2, and the
+# 16 KB of the firmware in the eight pages of the 128 KB that are a half of
+# its flash (the SPI port is there with page 7 in 4000h-7FFFh)
+$(FWB)/sdmapperv2.o: firmware/sdmapper.c firmware/firmware.h $(DOSTOOL)
+	$(DOSTOOL) mkdir $(FWB)
+	$(ALEFC) $(FWFLAGS) -DSDMV2 -c -o $@ firmware/sdmapper.c
+
+$(FWB)/SDMAPPERv2.ROM: $(FWB)/core.o $(FWB)/sdmapperv2.o $(DOSTOOL)
+	$(ALEFC) $(FWFLAGS) --org=0x4000 -o $(FWB)/sdmapperv2.bin $(FWB)/core.o $(FWB)/sdmapperv2.o
+	$(DOSTOOL) pad $(FWB)/sdmapperv2.bin 16384 0xFF
+	$(DOSTOOL) cat -o $@ $(FWB)/sdmapperv2.bin $(FWB)/sdmapperv2.bin $(FWB)/sdmapperv2.bin $(FWB)/sdmapperv2.bin \
+	    $(FWB)/sdmapperv2.bin $(FWB)/sdmapperv2.bin $(FWB)/sdmapperv2.bin $(FWB)/sdmapperv2.bin
+
+# (the bank of the Sunrise flash after a reset is not known: the 16 KB of
+# the firmware are in all eight, and it selects bank 0 when it switches the
+# IDE registers)
+$(FWB)/SUNRISE.ROM: $(FWB)/core.o $(FWB)/sunrise.o $(DOSTOOL)
+	$(ALEFC) $(FWFLAGS) --org=0x4000 -o $(FWB)/sunrise.bin $(FWB)/core.o $(FWB)/sunrise.o
+	$(DOSTOOL) pad $(FWB)/sunrise.bin 16384 0xFF
+	$(DOSTOOL) cat -o $@ $(FWB)/sunrise.bin $(FWB)/sunrise.bin $(FWB)/sunrise.bin $(FWB)/sunrise.bin \
+	    $(FWB)/sunrise.bin $(FWB)/sunrise.bin $(FWB)/sunrise.bin $(FWB)/sunrise.bin
+
+$(FWB)/SUNRISE-CLONE.ROM: $(FWB)/SUNRISE.ROM $(DOSTOOL)
+	$(DOSTOOL) bitrev $(FWB)/SUNRISE.ROM $@
+
+$(DRVB)/%.o: drivers/%.c $(DOSTOOL)
+	$(DOSTOOL) mkdir $(DRVB)
+	$(ALEFC) $(DFLAGS) -c -o $@ $<
+
+define DRVRULE
+$(DRVB)/$(call uc,$(1)).DRV: $(DRVB)/$(1).o
+	$$(ALEFC) $$(DFLAGS) --org=0x4100 -o $$@ $$<
+endef
+$(foreach d,$(DRVNAMES),$(eval $(call DRVRULE,$(d))))
+
+# Tests: each one boots fMSX from the floppy, types commands and compares
+# the screen (or the printer) with the .out file of the test
+TB        = $(BUILD)/tests
+FMSXHEAD  = SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+            $(DOSTOOL) run 300 $(FMSX) -nosound -nosync
+
+# Booting from the floppy, the prompt comes DSKOFS frames after what the
+# key scripts count: none on the 64 KiB MSX1, where the floppy stays in the
+# DOS 1 mode of the Disk ROM, and 1100 with the 128 KiB of the default fMSX
+# MSX2, where IO.SYS installs the kernel. DSKRUN(frames,keys) is fMSX with
+# both shifted (dostool keys).
+, := ,
+DSKOFS_msx1 = 0
+DSKOFS_msx2 = 1100
+DSKRUN    = $(FMSXHEAD) -frames $$(($(1)+$(DSKOFS_$*))) -keys "`$(DOSTOOL) keys $(DSKOFS_$*) '$(2)'`"
+
+# The tests come in three tiers (docs/en/testing.md):
+#   test-core     only the fMSX on the PATH (FMSX): always run
+#   test-openmsx  openMSX with the FS-A1FX ROMs (OMSXTESTS), and with the
+#                 FS-A1ST ROMs (OMSXTRTESTS): each when its ROMs are found
+#   test-hw       the fMSX of the fork with the SD Mapper and the Sunrise IDE
+#                 (SDMTESTS): when FMSXSD is found
+# make test runs the three; an empty tier does nothing.
+CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/prog.msx2.ok \
+      $(TB)/dirs.msx1.ok $(TB)/dirs.msx2.ok $(TB)/batch.msx1.ok $(TB)/fat16.ok \
+      $(TB)/ram32.msx1.ok $(TB)/ram48.msx1.ok $(TB)/ram64.msx1.ok $(TB)/ram128.msx1.ok \
+      $(TB)/memory.msx1.ok $(TB)/memory.msx2.ok $(TB)/free510.msx1.ok $(TB)/free510.msx2.ok \
+      $(TB)/full.msx1.ok $(TB)/disk-only-boot.msx2.ok $(TB)/kernel-driver.msx2.ok \
+      $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
+      $(TB)/dos1-tools.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
+      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/device.msx2.ok \
+      $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok
+
+.PHONY: test-core test-openmsx test-hw
+test-core: $(CORETESTS)
+test-openmsx: $(OMSXTESTS) $(OMSXTRTESTS)
+test-hw: $(SDMTESTS)
+
+test: test-core test-openmsx test-hw
+
+# The distributable disk must boot with the disk ROM supplied by fMSX alone.
+# VER shows that the complete COMMAND.COM runs on the published kernel, not
+# on the bootstrap's.
+DISKONLYKEYS = 1800:v,1814:e,1828:r,1842:RETURN
+$(TB)/overlay-preflight.o: sys/overlay.c $(SHDRS) kernel/kvar.h kernel/version.h $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(SFLAGS) -DTEST_PREFLIGHT -c -o $@ sys/overlay.c
+
+$(TB)/IO.SYS: $(IODIR)/reloc.o $(TB)/overlay-preflight.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
+	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(TB)/overlay-preflight.o \
+	    $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
+
+$(TB)/disk-only.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(TB)/IO.SYS $(SYSDIR)/MSXDOS.SYS $(CB)/COMMAND.COM
+	$(BIN)/mkdsk -o $@ -size $(DISKSIZE) -boot $(BUILD)/boot/bootsect.bin \
+	    -label MSXDOS $(TB)/IO.SYS $(SYSDIR)/MSXDOS.SYS $(CB)/COMMAND.COM
+
+$(TB)/disk-only-boot.msx2.ok: $(TB)/disk-only.dsk tests/disk-only-boot.msx2.out tests/kernel-preflight.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/disk-only-boot.msx2.scr
+	$(DOSTOOL) rm $(TB)/kernel-preflight.prn
+	$(FMSXHEAD) -frames 2600 -ram 256k -printer $(TB)/kernel-preflight.prn -msx2 -diska $(TB)/disk-only.dsk \
+	    -keys '$(DISKONLYKEYS)' -dumpscreen $(TB)/disk-only-boot.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/disk-only-boot.msx2.scr tests/disk-only-boot.msx2.out
+	$(DOSTOOL) same $(TB)/kernel-preflight.prn tests/kernel-preflight.out
+	$(DOSTOOL) cp tests/disk-only-boot.msx2.out $@
+
+# A 128 KiB MSX1 behind a DOS 1 disk ROM, with the kernel in RAM: XDIR calls
+# EXTBIO with the stack in page 2 (the TPA ends below C000h), BASIC uses the
+# kernel's own hooks (FILES); the screen ends in BASIC (CALL SYSTEM, which
+# clears it, is basic-roundtrip's).
+BASICDSK1KEYS = 3400:c,3414:d,3428:SPACE,3442:t,3456:o,3470:o,3484:l,3498:s,3512:RETURN,4912:x,4926:d,4940:i,4954:r,4968:SPACE,4982:x,4996:d,5010:i,5024:r,5038:.,5052:c,5066:o,5080:m,5094:RETURN,6494:c,6508:d,6522:SPACE,6536:.,6550:.,6564:RETURN,7964:b,7978:a,7992:s,8006:i,8020:c,8034:RETURN,10400:f,10414:i,10428:l,10442:e,10456:s,10470:RETURN
+$(TB)/basic-dsk.msx1.ok: $(BUILD)/msxdos.dsk tests/basic-dsk.msx1.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/basic-dsk.msx1.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/basic-dsk1.dsk
+	$(FMSXHEAD) -frames 16000 -ram 128k -msx1 -keys '$(BASICDSK1KEYS)' -diska $(TB)/basic-dsk1.dsk \
+	    -dumpscreen $(TB)/basic-dsk.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/basic-dsk.msx1.scr tests/basic-dsk.msx1.out
+	$(DOSTOOL) cp tests/basic-dsk.msx1.out $@
+
+# The commands of the DOS 1 mode (64 KiB MSX1) with the options of the full
+# COMMAND.COM: wildcards, concatenation, the copy that keeps the date,
+# /W, /H, attributes, read-only files; then MD, MOVE, a tree removed with RD /S, PATH + and -, and VOL.
+# New files are only listed by /W, which shows no date: theirs is the
+# host's.
+DOS1KEYS_files = 1800:c,1814:o,1828:p,1842:y,1856:SPACE,1870:c,1884:o,1898:n,1912:f,1926:i,1940:g,1954:.,1968:s,1982:y,1996:s,2010:SPACE,2024:a,2038:.,2052:t,2066:x,2080:t,2094:RETURN,3094:c,3108:o,3122:p,3136:y,3150:SPACE,3164:a,3178:.,3192:t,3206:x,3220:t,3231:SHIFT*10,3234:=,3248:a,3262:u,3276:t,3290:o,3304:e,3318:x,3332:e,3346:c,3360:.,3374:b,3388:a,3402:t,3416:SPACE,3430:b,3444:.,3458:t,3472:x,3486:t,3500:RETURN,4500:r,4514:e,4528:n,4542:SPACE,4553:SHIFT*10,4556:/,4570:.,4584:t,4598:x,4612:t,4626:SPACE,4637:SHIFT*10,4640:/,4654:.,4668:b,4682:a,4696:k,4710:RETURN,5710:a,5724:t,5738:t,5752:r,5766:i,5780:b,5794:SPACE,5805:SHIFT*10,5808:=,5822:h,5836:SPACE,5847:SHIFT*10,5850:=,5864:r,5878:SPACE,5892:a,5906:.,5920:b,5934:a,5948:k,5962:RETURN,6962:d,6976:i,6990:r,7004:SPACE,7015:SHIFT*10,7018:8,7032:.,7046:b,7060:a,7074:k,7088:SPACE,7102:/,7116:w,7130:RETURN,8130:d,8144:i,8158:r,8172:SPACE,8183:SHIFT*10,8186:8,8200:.,8214:b,8228:a,8242:k,8256:SPACE,8270:/,8284:w,8298:SPACE,8312:/,8326:h,8340:RETURN,9340:d,9354:e,9368:l,9382:SPACE,9393:SHIFT*10,9396:8,9410:.,9424:b,9438:a,9452:k,9466:SPACE,9480:/,9494:h,9508:RETURN,10508:d,10522:i,10536:r,10550:SPACE,10561:SHIFT*10,10564:8,10578:.,10592:b,10606:a,10620:k,10634:SPACE,10648:/,10662:w,10676:SPACE,10690:/,10704:h,10718:RETURN,11718:c,11732:o,11746:p,11760:y,11774:SPACE,11788:a,11802:u,11816:t,11830:o,11844:e,11858:x,11872:e,11886:c,11900:.,11914:b,11928:a,11942:t,11956:SPACE,11970:c,11984:.,11998:t,12012:x,12026:t,12082:RETURN,13082:d,13096:i,13110:r,13124:SPACE,13138:c,13152:.,13166:t,13180:x,13194:t,13208:RETURN
+DOS1KEYS_dirs = 1800:m,1814:d,1828:SPACE,1842:t,1856:RETURN,2856:m,2870:d,2884:SPACE,2898:t,2912:\,2926:u,2940:RETURN,3940:c,3954:o,3968:p,3982:y,3996:SPACE,4007:SHIFT*10,4010:8,4024:.,4038:s,4052:y,4066:s,4080:SPACE,4094:t,4108:\,4122:u,4136:RETURN,5136:m,5150:o,5164:v,5178:e,5192:SPACE,5206:a,5220:u,5234:t,5248:o,5262:e,5276:x,5290:e,5304:c,5318:.,5332:b,5346:a,5360:t,5374:SPACE,5388:t,5402:RETURN,6402:d,6416:i,6430:r,6444:SPACE,6458:t,6472:SPACE,6486:/,6500:w,6514:RETURN,7514:d,7528:i,7542:r,7556:SPACE,7570:t,7584:\,7598:u,7612:SPACE,7626:/,7640:w,7654:RETURN,8654:r,8668:d,8682:SPACE,8696:t,8710:SPACE,8724:/,8738:s,8752:RETURN,9752:p,9766:a,9780:t,9794:h,9808:SPACE,9819:SHIFT*10,9822:=,9836:SPACE,9850:a,9861:SHIFT*10,9864:;,9878:\,9892:t,9906:o,9920:o,9934:l,9948:s,9962:RETURN,10962:p,10976:a,10990:t,11004:h,11018:SPACE,11032:-,11046:SPACE,11060:a,11071:SHIFT*10,11074:;,11088:\,11102:b,11116:i,11130:n,11144:RETURN,12144:p,12158:a,12172:t,12186:h,12200:RETURN,13200:v,13214:o,13228:l,13242:SPACE,13256:t,13270:e,13284:s,13298:t,13312:RETURN,14312:v,14326:o,14340:l,14354:RETURN
+$(TB)/dos1-%.msx1.ok: $(DIRSDSK) tests/dos1-%.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/dos1-$*.msx1.scr
+	$(DOSTOOL) cp $(DIRSDSK) $(TB)/dos1-$*.dsk
+	$(FMSXHEAD) -frames 16000 -ram 64k -msx1 -keys '$(DOS1KEYS_$*)' \
+	    -diska $(TB)/dos1-$*.dsk -dumpscreen $(TB)/dos1-$*.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-$*.msx1.scr tests/dos1-$*.msx1.out
+	$(DOSTOOL) cp tests/dos1-$*.msx1.out $@
+
+# The flow of a batch file in the DOS 1 mode: nested IFF/ELSE/ENDIFF, IF
+# with AND, OR and XOR, GOSUB/RETURN, and PUSHD/POPD (tests/files/FLOW.BAT).
+FLOWDSK = $(TB)/flow.dsk
+DOS1KEYS_flow = 1800:f,1814:l,1828:o,1842:w,1856:RETURN
+$(FLOWDSK): $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tests/files/CONFIG.SYS \
+    tests/files/AUTOEXEC.BAT tests/files/FLOW.BAT
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    tests/files/CONFIG.SYS tests/files/AUTOEXEC.BAT tests/files/FLOW.BAT
+
+$(TB)/dos1-flow.msx1.ok: $(FLOWDSK) tests/dos1-flow.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/dos1-flow.msx1.scr
+	$(DOSTOOL) cp $(FLOWDSK) $(TB)/dos1-flow.dsk
+	$(FMSXHEAD) -frames 14000 -ram 64k -msx1 -keys '$(DOS1KEYS_flow)' \
+	    -diska $(TB)/dos1-flow.dsk -dumpscreen $(TB)/dos1-flow.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-flow.msx1.scr tests/dos1-flow.msx1.out
+	$(DOSTOOL) cp tests/dos1-flow.msx1.out $@
+
+# The stage the installer builds in the data segment (page-3 image, hooks and
+# publication record) goes back to the free chain once published: BUFFERS 99
+# reaches 21 buffers on a 128 KiB MSX2, not the 15 it got while the stage
+# stayed allocated.
+STAGEFREEKEYS = 3400:b,3414:u,3428:f,3442:f,3456:e,3470:r,3484:s,3498:SPACE,3512:9,3526:9,3540:RETURN,4740:b,4754:u,4768:f,4782:f,4796:e,4810:r,4824:s,4838:RETURN
+$(TB)/stage-free.msx2.ok: $(BUILD)/msxdos.dsk tests/stage-free.msx2.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/stage-free.msx2.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/stage-free.dsk
+	$(FMSXHEAD) -frames 6400 -ram 128k -msx2 -keys '$(STAGEFREEKEYS)' -diska $(TB)/stage-free.dsk \
+	    -dumpscreen $(TB)/stage-free.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/stage-free.msx2.scr tests/stage-free.msx2.out
+	$(DOSTOOL) cp tests/stage-free.msx2.out $@
+
+# BASIC and CALL SYSTEM with the kernel in RAM, twice, on a 128 KiB MSX2 (the
+# banks take turns in a window): the Disk BASIC is the kernel's, and CALL
+# SYSTEM loads IO.SYS again at the same place, which finds the published
+# kernel.
+BASICDSKKEYS = 3400:b,3414:a,3428:s,3442:i,3456:c,3470:RETURN,5070:c,5084:a,5098:l,5112:l,5126:SPACE,5140:s,5154:y,5168:s,5182:t,5196:e,5210:m,5224:RETURN,8000:b,8014:a,8028:s,8042:i,8056:c,8070:RETURN,9670:f,9684:i,9698:l,9712:e,9726:s,9740:RETURN
+# DEVICE= in CONFIG.SYS (MSX2, 256 KiB; with 128 KiB the kernel takes every
+# segment, and DEVICE= says so): RAMDISK.DRV, the example RAM driver,
+# is loaded into a segment and its RAM disk gets drive C:, which a
+# COPY and a DIR use; then a missing file, a file that is not a driver and
+# an unknown line, with the messages of MS-DOS
+DEVICEDSK = $(TB)/device.dsk
+DEVICEKEYS = 4000:c,4014:o,4028:p,4042:y,4056:SPACE,4070:r,4084:a,4098:m,4112:d,4126:i,4140:s,4154:k,4168:.,4182:d,4196:r,4210:v,4224:SPACE,4238:c,4252:SHIFT*8,4254:;,4266:RETURN,5000:d,5014:i,5028:r,5042:SPACE,5056:c,5070:SHIFT*8,5072:;,5084:RETURN
+
+$(DEVICEDSK): $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/RAMDISK.DRV tests/files/device/CONFIG.SYS
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(DRVB)/RAMDISK.DRV tests/files/device/CONFIG.SYS
+
+$(TB)/device.msx2.ok: $(DEVICEDSK) tests/device.msx2.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/device.msx2.scr
+	$(FMSXHEAD) -frames 6500 -ram 256k -msx2 -keys '$(DEVICEKEYS)' -diska $(DEVICEDSK) \
+	    -dumpscreen $(TB)/device.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/device.msx2.scr tests/device.msx2.out
+	$(DOSTOOL) cp tests/device.msx2.out $@
+
+# openMSX (V4b): the interfaces of disk that fMSX does not have.  The
+# test machine (tests/openmsx: the Panasonic FS-A1FX with 256 KiB of
+# mapper) needs the ROMs of the FS-A1FX, taken from the openMSX of the user;
+# without them these tests are left out of make test.  Everything else of
+# openMSX lives in build/openmsx (OPENMSX_HOME).
+
+$(OMSX)/ready: tests/openmsx/msxdos_msx2p.xml tests/openmsx/msxdos_sunrise.xml $(OMSXROMS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(OMSX)/share/machines $(OMSX)/share/extensions $(OMSX)/share/systemroms
+	$(DOSTOOL) cp tests/openmsx/msxdos_msx2p.xml $(OMSX)/share/machines/msxdos_msx2p.xml
+	$(DOSTOOL) cp tests/openmsx/msxdos_sunrise.xml $(OMSX)/share/extensions/msxdos_sunrise.xml
+	$(DOSTOOL) fill 65536 $(OMSX)/share/extensions/blank64k.rom 0xFF
+	$(foreach r,$(OMSXROMS),$(DOSTOOL) cp $(r) $(OMSX)/share/systemroms/$(notdir $(r));)
+	$(DOSTOOL) cp tests/openmsx/msxdos_msx2p.xml $@
+
+# The turbo R with a 1 MB external mapper: two mappers, both kept by the
+# kernel; XDIR comes back to the prompt and MEMORY shows the external one
+$(TB)/turbor-1mb.ok: $(OMSXTRROMS) $(BUILD)/msxdos.dsk tests/turbor-1mb.tcl tests/openmsx/steps.tcl tests/turbor-1mb.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB) $(OMSX)/share/systemroms
+	$(foreach r,$(OMSXTRROMS),$(DOSTOOL) cp $(r) $(OMSX)/share/systemroms/$(notdir $(r));)
+	$(DOSTOOL) rm $(TB)/turbor-1mb.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/turbor-1mb.dsk
+	OPENMSX_HOME=$(OMSX) $(DOSTOOL) run 300 $(OPENMSX) -machine Panasonic_FS-A1ST -ext ram1mb \
+	    -diska $(TB)/turbor-1mb.dsk -script tests/turbor-1mb.tcl </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/turbor-1mb.scr tests/turbor-1mb.out
+	$(DOSTOOL) cp tests/turbor-1mb.out $@
+
+# SUNRISE.DRV: loaded by DEVICE=, the FAT16 disk of 32 MB gets drive C:,
+# which is listed, gets a directory and two files, and is read back
+$(TB)/sunrise-boot.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/SUNRISE.DRV tests/files/sunrise/CONFIG.SYS
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(DRVB)/SUNRISE.DRV tests/files/sunrise/CONFIG.SYS
+
+$(TB)/sunrise-hd0.dsk: $(BIN)/mkdsk tests/files/sunrise/HELLO.TXT
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 32768 -label IDEDISK tests/files/sunrise/HELLO.TXT
+
+$(TB)/sunrise.ok: $(OMSX)/ready $(TB)/sunrise-boot.dsk $(TB)/sunrise-hd0.dsk tests/sunrise.tcl tests/sunrise.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sunrise.scr
+	$(DOSTOOL) cp $(TB)/sunrise-hd0.dsk $(TB)/sunrise-hd.dsk
+	$(OMSXRUN) -ext msxdos_sunrise -diska $(TB)/sunrise-boot.dsk -script tests/sunrise.tcl \
+	    </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sunrise.scr tests/sunrise.out
+	$(DOSTOOL) fatcheck $(TB)/sunrise-hd.dsk
+	$(DOSTOOL) cp tests/sunrise.out $@
+
+# SUNRISE.DRV with a disk of 8300 MB: CALL FDISK makes two FAT16 partitions
+# of 4 GB, which are C: and, by MAPDRV, D: after a reset (the script waits
+# for the screen with tests/openmsx/steps.tcl)
+$(TB)/sunrise-big-boot.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/SUNRISE.DRV tests/files/sunrise/CONFIG.SYS $(XB)/MAPDRV.COM
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(DRVB)/SUNRISE.DRV tests/files/sunrise/CONFIG.SYS $(XB)/MAPDRV.COM
+
+$(TB)/sunrise-big.ok: $(OMSX)/ready $(TB)/sunrise-big-boot.dsk tests/sunrise-big.tcl tests/openmsx/steps.tcl tests/sunrise-big.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sunrise-big.scr
+	$(DOSTOOL) sparse 8300 $(TB)/sunrise-big-hd.dsk
+	$(OMSXRUN) -ext msxdos_sunrise -diska $(TB)/sunrise-big-boot.dsk -script tests/sunrise-big.tcl \
+	    </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sunrise-big.scr tests/sunrise-big.out
+	$(DOSTOOL) fatcheck $(TB)/sunrise-big-hd.dsk 1
+	$(DOSTOOL) fatcheck $(TB)/sunrise-big-hd.dsk 2
+	$(DOSTOOL) rm $(TB)/sunrise-big-hd.dsk
+	$(DOSTOOL) cp tests/sunrise-big.out $@
+
+# The boot firmware of the Sunrise IDE in its flash: the disk is the disk
+# image, from which the system starts with no floppy in the drive
+$(OMSX)/sunrise-fw: $(OMSX)/ready tests/openmsx/msxdos_sunrise_fw.xml $(FWB)/SUNRISE.ROM $(DOSTOOL)
+	$(DOSTOOL) cp tests/openmsx/msxdos_sunrise_fw.xml $(OMSX)/share/extensions/msxdos_sunrise_fw.xml
+	$(DOSTOOL) cp $(FWB)/SUNRISE.ROM $(OMSX)/share/extensions/msxdos_sunrise_fw.rom
+	$(DOSTOOL) cp $(FWB)/SUNRISE.ROM $@
+
+$(TB)/sunrise-boot.ok: $(OMSX)/sunrise-fw $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(MBR) $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(XB)/DRVINFO.COM tests/sunrise-boot.tcl tests/openmsx/steps.tcl tests/sunrise-boot.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/sunrise-boot.scr
+	$(BIN)/mkdsk -o $(TB)/sunrise-boot-hd.img -part 64 -boot $(BUILD)/boot/bootsect.bin -mbr $(MBR) -label MSXDOS \
+	    $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(XB)/DRVINFO.COM
+	$(OMSXRUN) -ext msxdos_sunrise_fw -script tests/sunrise-boot.tcl </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sunrise-boot.scr tests/sunrise-boot.out
+	$(DOSTOOL) fatcheck $(TB)/sunrise-boot-hd.img
+	$(DOSTOOL) cp tests/sunrise-boot.out $@
+
+# SDMAPPER.DRV (V4b) in the fMSX of the local fork, with the SD Mapper in
+# slot 1: the MSX2 with 256 KiB, the boot floppy loads the driver with
+# DEVICE=, and the cards are image files.
+FMSXSDRUN = SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $(DOSTOOL) run 300 $(FMSXSD) \
+            -nosound -nosync -msx2 -ram 256k -sdmapper 1
+
+$(TB)/sdmapper-boot.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/SDMAPPER.DRV tests/files/sdmapper/CONFIG.SYS $(XB)/MAPDRV.COM
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(DRVB)/SDMAPPER.DRV tests/files/sdmapper/CONFIG.SYS $(XB)/MAPDRV.COM
+
+# card 1: FAT16 of 32 MB without partitions, card 2 missing; drive C: is
+# written and read back
+SDMKEYS = 3000:c,3014:o,3028:p,3042:y,3056:SPACE,3070:c,3084:o,3098:m,3112:m,3126:a,3140:n,3154:d,3168:.,3182:c,3196:o,3210:m,3224:SPACE,3238:c,3252:SHIFT*8,3254:;,3266:RETURN,3700:m,3714:d,3728:SPACE,3742:c,3756:SHIFT*8,3758:;,3770:s,3784:u,3798:b,3812:RETURN,4000:c,4014:o,4028:p,4042:y,4056:SPACE,4070:c,4084:o,4098:n,4112:f,4126:i,4140:g,4154:.,4168:s,4182:y,4196:s,4210:SPACE,4224:c,4238:SHIFT*8,4240:;,4252:s,4266:u,4280:b,4294:RETURN,4400:c,4414:l,4428:s,4442:RETURN,4500:d,4514:i,4528:r,4542:/,4556:w,4570:SPACE,4584:c,4598:SHIFT*8,4600:;,4612:RETURN,4900:t,4914:y,4928:p,4942:e,4956:SPACE,4970:c,4984:SHIFT*8,4986:;,4998:s,5012:u,5026:b,5040:\,5054:c,5068:o,5082:n,5096:f,5110:i,5124:g,5138:.,5152:s,5166:y,5180:s,5194:RETURN,5200:t,5214:y,5228:p,5242:e,5256:SPACE,5270:c,5284:SHIFT*8,5286:;,5298:h,5312:e,5326:l,5340:l,5354:o,5368:.,5382:t,5396:x,5410:t,5424:RETURN
+
+$(TB)/sdmapper.ok: $(TB)/sdmapper-boot.dsk $(BIN)/mkdsk tests/files/sunrise/HELLO.TXT tests/sdmapper.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sdmapper.scr
+	$(BIN)/mkdsk -o $(TB)/sdmapper-card1.img -size 32768 -label SDCARD1 tests/files/sunrise/HELLO.TXT
+	$(FMSXSDRUN) -frames 5600 -keys '$(SDMKEYS)' -diska $(TB)/sdmapper-boot.dsk \
+	    -sdcard $(TB)/sdmapper-card1.img -dumpscreen $(TB)/sdmapper.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sdmapper.scr tests/sdmapper.out
+	$(DOSTOOL) fatcheck $(TB)/sdmapper-card1.img
+	$(DOSTOOL) cp tests/sdmapper.out $@
+
+# card 2 of 8300 MB, empty: CALL FDISK makes two FAT16 partitions of 4 GB;
+# in the next boot D: is the first, and MAPDRV gives E: the second, which
+# begins past 4 GB (sector 800002h); both get files
+SDMBIGKEYS1 = 3000:b,3014:a,3028:s,3042:i,3056:c,3070:RETURN,3400:c,3414:a,3428:l,3442:l,3456:SPACE,3470:f,3484:d,3498:i,3512:s,3526:k,3540:RETURN,4200:1,4800:2,5600:a,6000:a,6400:w,6800:y
+SDMBIGKEYS2 = 3000:m,3014:a,3028:p,3042:d,3056:r,3070:v,3084:SPACE,3098:e,3112:SHIFT*8,3114:;,3126:SPACE,3140:2,3154:SPACE,3168:2,3182:SPACE,3196:3,3210:-,3224:2,3238:SHIFT*8,3240:;,3252:1,3266:5,3280:RETURN,3400:c,3414:o,3428:p,3442:y,3456:SPACE,3470:c,3484:o,3498:m,3512:m,3526:a,3540:n,3554:d,3568:.,3582:c,3596:o,3610:m,3624:SPACE,3638:d,3652:SHIFT*8,3654:;,3666:RETURN,4300:c,4314:o,4328:p,4342:y,4356:SPACE,4370:c,4384:o,4398:m,4412:m,4426:a,4440:n,4454:d,4468:.,4482:c,4496:o,4510:m,4524:SPACE,4538:e,4552:SHIFT*8,4554:;,4566:RETURN,5200:c,5214:o,5228:p,5242:y,5256:SPACE,5270:c,5284:o,5298:n,5312:f,5326:i,5340:g,5354:.,5368:s,5382:y,5396:s,5410:SPACE,5424:e,5438:SHIFT*8,5440:;,5452:RETURN,5700:c,5714:l,5728:s,5742:RETURN,5800:d,5814:i,5828:r,5842:/,5856:w,5870:SPACE,5884:d,5898:SHIFT*8,5900:;,5912:RETURN,6300:d,6314:i,6328:r,6342:/,6356:w,6370:SPACE,6384:e,6398:SHIFT*8,6400:;,6412:RETURN,6800:t,6814:y,6828:p,6842:e,6856:SPACE,6870:e,6884:SHIFT*8,6886:;,6898:c,6912:o,6926:n,6940:f,6954:i,6968:g,6982:.,6996:s,7010:y,7024:s,7038:RETURN
+
+$(TB)/sdmapper-big.ok: $(TB)/sdmapper-boot.dsk $(BIN)/mkdsk tests/files/sunrise/HELLO.TXT tests/sdmapper-big.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sdmapper-big.scr
+	$(BIN)/mkdsk -o $(TB)/sdmapper-big1.img -size 32768 -label SDCARD1 tests/files/sunrise/HELLO.TXT
+	$(DOSTOOL) sparse 8300 $(TB)/sdmapper-big2.img
+	$(FMSXSDRUN) -frames 10500 -keys '$(SDMBIGKEYS1)' -diska $(TB)/sdmapper-boot.dsk \
+	    -sdcard $(TB)/sdmapper-big1.img -sdcard $(TB)/sdmapper-big2.img </dev/null >/dev/null 2>&1
+	$(FMSXSDRUN) -frames 7300 -keys '$(SDMBIGKEYS2)' -diska $(TB)/sdmapper-boot.dsk \
+	    -sdcard $(TB)/sdmapper-big1.img -sdcard $(TB)/sdmapper-big2.img \
+	    -dumpscreen $(TB)/sdmapper-big.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sdmapper-big.scr tests/sdmapper-big.out
+	$(DOSTOOL) fatcheck $(TB)/sdmapper-big2.img 1
+	$(DOSTOOL) fatcheck $(TB)/sdmapper-big2.img 2
+	$(DOSTOOL) rm $(TB)/sdmapper-big2.img
+	$(DOSTOOL) cp tests/sdmapper-big.out $@
+
+# The boot firmware of the SD Mapper (SDMAPPERv1.ROM in slot 1): card 1 is a
+# copy of the disk image, card 2 a FAT16 disk of 32 MB; with no floppy in
+# the drive the system starts from card 1, which is C:, and card 2 is D:
+SDMBOOTKEYS = 3000:c,3014:l,3028:s,3042:RETURN,3100:d,3114:r,3128:v,3142:i,3156:n,3170:f,3184:o,3198:RETURN,3700:c,3714:o,3728:p,3742:y,3756:SPACE,3770:c,3784:o,3798:m,3812:m,3826:a,3840:n,3854:d,3868:.,3882:c,3896:o,3910:m,3924:SPACE,3938:d,3952:SHIFT*8,3954:;,3966:RETURN,4500:d,4514:i,4528:r,4542:/,4556:w,4570:SPACE,4584:d,4598:SHIFT*8,4600:;,4612:RETURN,4900:t,4914:y,4928:p,4942:e,4956:SPACE,4970:d,4984:SHIFT*8,4986:;,4998:h,5012:e,5026:l,5040:l,5054:o,5068:.,5082:t,5096:x,5110:t,5124:RETURN
+
+$(TB)/sdmapper-boot.ok: $(FWB)/SDMAPPERv1.ROM $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(MBR) $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(XB)/DRVINFO.COM tests/files/sunrise/HELLO.TXT tests/sdmapper-boot.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sdmapper-boot.scr
+	$(BIN)/mkdsk -o $(TB)/sdmapper-boot1.img -part 64 -boot $(BUILD)/boot/bootsect.bin -mbr $(MBR) -label MSXDOS \
+	    $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(XB)/DRVINFO.COM
+	$(BIN)/mkdsk -o $(TB)/sdmapper-boot2.img -size 32768 -label CARD2 tests/files/sunrise/HELLO.TXT
+	$(FMSXSDRUN) -frames 5300 -keys '$(SDMBOOTKEYS)' -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard $(TB)/sdmapper-boot1.img -sdcard $(TB)/sdmapper-boot2.img \
+	    -dumpscreen $(TB)/sdmapper-boot.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sdmapper-boot.scr tests/sdmapper-boot.out
+	$(DOSTOOL) fatcheck $(TB)/sdmapper-boot1.img
+	$(DOSTOOL) fatcheck $(TB)/sdmapper-boot2.img
+	$(DOSTOOL) cp tests/sdmapper-boot.out $@
+
+# The SD Mapper with its RAM switch on (Mapper mode: an expander, its mapper
+# of 512 KiB in subslot 3) in an MSX1 of 64 KiB with no disk ROM: the
+# firmware starts the complete system from the card, A:, in that mapper.
+# cart: the BIOS took the mapper of the cartridge for pages 2 and 3;
+# internal (-sdmlate): it kept its own RAM, which the firmware leaves for
+# the mapper at the boot
+SDMMSX1RUN = SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $(DOSTOOL) run 300 $(FMSXSD) \
+             -nosound -nosync -msx1 -ram 64k -nodiskrom -sdmapper 1 -sdmram
+SDMMSX1FLAGS_cart =
+SDMMSX1FLAGS_internal = -sdmlate
+SDMMSX1KEYS = 2800:m,2814:e,2828:m,2842:RETURN,3100:d,3114:i,3128:r,3142:/,3156:w,3170:RETURN
+
+$(TB)/sdmapper-msx1-%.ok: $(FWB)/SDMAPPERv1.ROM $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(MBR) $(SYSFILES) $(DRVB)/SDMAPPER.DRV tests/sdmapper-msx1-%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sdmapper-msx1-$*.scr
+	$(BIN)/mkdsk -o $(TB)/sdmapper-msx1-$*.img -part 64 -boot $(BUILD)/boot/bootsect.bin -mbr $(MBR) -label MSXDOS \
+	    $(SYSFILES) $(DRVB)/SDMAPPER.DRV
+	$(SDMMSX1RUN) $(SDMMSX1FLAGS_$*) -frames 4000 -keys '$(SDMMSX1KEYS)' -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard $(TB)/sdmapper-msx1-$*.img -dumpscreen $(TB)/sdmapper-msx1-$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sdmapper-msx1-$*.scr tests/sdmapper-msx1-$*.out
+	$(DOSTOOL) fatcheck $(TB)/sdmapper-msx1-$*.img
+	$(DOSTOOL) cp tests/sdmapper-msx1-$*.out $@
+
+# The same with the SD Mapper v2 (-sdmv2, SDMAPPERv2.ROM): SDMAPPER.DRV
+# finds it is a v2; in the MSX1 its mapper is in subslot 1
+$(TB)/sdmapperv2-boot.ok: $(FWB)/SDMAPPERv2.ROM $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(MBR) $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(XB)/DRVINFO.COM tests/files/sunrise/HELLO.TXT tests/sdmapperv2-boot.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sdmapperv2-boot.scr
+	$(BIN)/mkdsk -o $(TB)/sdmapperv2-boot1.img -part 64 -boot $(BUILD)/boot/bootsect.bin -mbr $(MBR) -label MSXDOS \
+	    $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(XB)/DRVINFO.COM
+	$(BIN)/mkdsk -o $(TB)/sdmapperv2-boot2.img -size 32768 -label CARD2 tests/files/sunrise/HELLO.TXT
+	$(FMSXSDRUN) -sdmv2 -frames 5300 -keys '$(SDMBOOTKEYS)' -rom 5 $(FWB)/SDMAPPERv2.ROM \
+	    -sdcard1 $(TB)/sdmapperv2-boot1.img -sdcard2 $(TB)/sdmapperv2-boot2.img \
+	    -dumpscreen $(TB)/sdmapperv2-boot.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sdmapperv2-boot.scr tests/sdmapperv2-boot.out
+	$(DOSTOOL) fatcheck $(TB)/sdmapperv2-boot1.img
+	$(DOSTOOL) fatcheck $(TB)/sdmapperv2-boot2.img
+	$(DOSTOOL) cp tests/sdmapperv2-boot.out $@
+
+$(TB)/sdmapperv2-msx1-%.ok: $(FWB)/SDMAPPERv2.ROM $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(MBR) $(SYSFILES) $(DRVB)/SDMAPPER.DRV tests/sdmapperv2-msx1-%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sdmapperv2-msx1-$*.scr
+	$(BIN)/mkdsk -o $(TB)/sdmapperv2-msx1-$*.img -part 64 -boot $(BUILD)/boot/bootsect.bin -mbr $(MBR) -label MSXDOS \
+	    $(SYSFILES) $(DRVB)/SDMAPPER.DRV
+	$(SDMMSX1RUN) -sdmv2 $(SDMMSX1FLAGS_$*) -frames 4000 -keys '$(SDMMSX1KEYS)' -rom 5 $(FWB)/SDMAPPERv2.ROM \
+	    -sdcard1 $(TB)/sdmapperv2-msx1-$*.img -dumpscreen $(TB)/sdmapperv2-msx1-$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sdmapperv2-msx1-$*.scr tests/sdmapperv2-msx1-$*.out
+	$(DOSTOOL) fatcheck $(TB)/sdmapperv2-msx1-$*.img
+	$(DOSTOOL) cp tests/sdmapperv2-msx1-$*.out $@
+
+# SDMUPD.COM (updater/) in the fMSX of the fork, whose SD Mapper takes the
+# commands of a flash and writes it back to its file: the system starts
+# from the card with the image of the version in the flash; SDMUPD saves
+# the flash to OLD.ROM and writes NEW.ROM (the image with 2000h-2FFFh,
+# past the code, changed), and the flash is NEW.ROM; then, again, it refuses the image of
+# the other version and writes OLD.ROM back, and the flash is the image.
+# v1: an MSX2; v2: an MSX1 of 64 KiB whose RAM is the mapper of the
+# cartridge (-sdmram -sdmlate), the flash in subslot 0
+UPDKEYS1 = 3000:s,3014:d,3028:m,3042:u,3056:p,3070:d,3084:SPACE,3098:/,3112:b,3126:SHIFT*8,3128:;,3140:o,3154:l,3168:d,3182:.,3196:r,3210:o,3224:m,3238:SPACE,3252:n,3266:e,3280:w,3294:.,3308:r,3322:o,3336:m,3350:RETURN
+UPDKEYS2 = 3000:s,3014:d,3028:m,3042:u,3056:p,3070:d,3084:SPACE,3098:o,3112:t,3126:h,3140:e,3154:r,3168:.,3182:r,3196:o,3210:m,3224:RETURN,3924:s,3938:d,3952:m,3966:u,3980:p,3994:d,4008:SPACE,4022:o,4036:l,4050:d,4064:.,4078:r,4092:o,4106:m,4120:RETURN
+UPDRUN_v1 = $(FMSXSDRUN)
+UPDRUN_v2 = $(SDMMSX1RUN) -sdmv2 -sdmlate
+UPDOTHER_v1 = v2
+UPDOTHER_v2 = v1
+
+$(TB)/updater-%.ok: $(UB)/SDMUPD.COM $(FWB)/SDMAPPERv1.ROM $(FWB)/SDMAPPERv2.ROM $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(MBR) $(SYSFILES) $(DRVB)/SDMAPPER.DRV tests/updater-%.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)/updater-$*
+	$(DOSTOOL) rm $(TB)/updater-$*.scr $(TB)/updater-$*-2.scr
+	$(DOSTOOL) cut $(FWB)/SDMAPPER$*.ROM 0 8192 $(TB)/updater-$*/head.bin
+	$(DOSTOOL) fill 4096 $(TB)/updater-$*/mid.bin
+	$(DOSTOOL) cut $(FWB)/SDMAPPER$*.ROM 12288 118784 $(TB)/updater-$*/tail.bin
+	$(DOSTOOL) cat -o $(TB)/updater-$*/NEW.ROM $(TB)/updater-$*/head.bin $(TB)/updater-$*/mid.bin \
+	    $(TB)/updater-$*/tail.bin
+	$(DOSTOOL) cp $(FWB)/SDMAPPER$(UPDOTHER_$*).ROM $(TB)/updater-$*/OTHER.ROM
+	$(DOSTOOL) cp $(FWB)/SDMAPPER$*.ROM $(TB)/updater-$*/flash.rom
+	$(BIN)/mkdsk -o $(TB)/updater-$*/card.img -part 64 -boot $(BUILD)/boot/bootsect.bin -mbr $(MBR) -label MSXDOS \
+	    $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(UB)/SDMUPD.COM $(TB)/updater-$*/NEW.ROM $(TB)/updater-$*/OTHER.ROM
+	$(UPDRUN_$*) -frames 9000 -keys '$(UPDKEYS1)' -rom 5 $(TB)/updater-$*/flash.rom \
+	    -sdcard1 $(TB)/updater-$*/card.img -dumpscreen $(TB)/updater-$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/updater-$*/flash.rom $(TB)/updater-$*/NEW.ROM
+	$(UPDRUN_$*) -frames 9000 -keys '$(UPDKEYS2)' -rom 5 $(TB)/updater-$*/flash.rom \
+	    -sdcard1 $(TB)/updater-$*/card.img -dumpscreen $(TB)/updater-$*-2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/updater-$*/flash.rom $(FWB)/SDMAPPER$*.ROM
+	$(DOSTOOL) cat -o $(TB)/updater-$*.both $(TB)/updater-$*.scr $(TB)/updater-$*-2.scr
+	$(DOSTOOL) same $(TB)/updater-$*.both tests/updater-$*.out
+	$(DOSTOOL) fatcheck $(TB)/updater-$*/card.img
+	$(DOSTOOL) cp tests/updater-$*.out $@
+
+# SDMUPD /I, what the cartridge has, in an MSX1 of 64 KiB whose RAM is the
+# mapper of the cartridge: a v1 as the clones sold as "1 MB" (-sdmmega: a
+# MegaRAM of 512 KB in subslot 2 too), and a v2
+UPDIKEYS = 3000:s,3014:d,3028:m,3042:u,3056:p,3070:d,3084:SPACE,3098:/,3112:i,3126:RETURN
+UPDIRUN_v1 = $(SDMMSX1RUN) -sdmlate -sdmmega
+UPDIRUN_v2 = $(SDMMSX1RUN) -sdmv2
+
+$(TB)/updater-info.ok: $(UB)/SDMUPD.COM $(FWB)/SDMAPPERv1.ROM $(FWB)/SDMAPPERv2.ROM $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(MBR) $(SYSFILES) $(DRVB)/SDMAPPER.DRV tests/updater-info.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)/updater-info
+	$(DOSTOOL) rm $(TB)/updater-info-v1.scr $(TB)/updater-info-v2.scr
+	$(BIN)/mkdsk -o $(TB)/updater-info/card.img -part 64 -boot $(BUILD)/boot/bootsect.bin -mbr $(MBR) -label MSXDOS \
+	    $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(UB)/SDMUPD.COM
+	$(UPDIRUN_v1) -frames 4000 -keys '$(UPDIKEYS)' -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard1 $(TB)/updater-info/card.img -dumpscreen $(TB)/updater-info-v1.scr </dev/null >/dev/null 2>&1
+	$(UPDIRUN_v2) -frames 4000 -keys '$(UPDIKEYS)' -rom 5 $(FWB)/SDMAPPERv2.ROM \
+	    -sdcard1 $(TB)/updater-info/card.img -dumpscreen $(TB)/updater-info-v2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) cat -o $(TB)/updater-info.both $(TB)/updater-info-v1.scr $(TB)/updater-info-v2.scr
+	$(DOSTOOL) same $(TB)/updater-info.both tests/updater-info.out
+	$(DOSTOOL) fatcheck $(TB)/updater-info/card.img
+	$(DOSTOOL) cp tests/updater-info.out $@
+
+# The system floppy in an MSX1 of 64 KiB with its disk ROM and the SD Mapper
+# (no firmware in its flash) with its RAM switch on, the BIOS keeping its
+# own RAM (-sdmlate): IO.SYS moves the four pages to the mapper of the
+# cartridge and installs the complete kernel there
+FLOPPYSDMKEYS = 3200:m,3214:e,3228:m,3242:RETURN
+
+$(TB)/floppy-sdmram.ok: $(BUILD)/msxdos.dsk tests/floppy-sdmram.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/floppy-sdmram.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/floppy-sdmram.dsk
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $(DOSTOOL) run 300 $(FMSXSD) -nosound -nosync \
+	    -msx1 -ram 64k -sdmapper 1 -sdmram -sdmlate -frames 4000 -keys '$(FLOPPYSDMKEYS)' \
+	    -diska $(TB)/floppy-sdmram.dsk -dumpscreen $(TB)/floppy-sdmram.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/floppy-sdmram.scr tests/floppy-sdmram.out
+	$(DOSTOOL) cp tests/floppy-sdmram.out $@
+
+# INSTALL.COM with the SD Mapper: the install floppy loads SDMAPPER.DRV and
+# installs the system on the empty card of 1 GB; then, with no floppy, the
+# boot firmware starts it from the card
+INSTSDMKEYS1 = 3200:i,3214:n,3228:s,3242:t,3256:a,3270:l,3284:l,3298:SPACE,3312:c,3326:SHIFT*8,3328:;,3340:SPACE,3354:/,3368:y,3382:RETURN
+INSTSDMKEYS2 = 3000:c,3014:l,3028:s,3042:RETURN,3100:d,3114:i,3128:r,3142:/,3156:w,3170:RETURN,3500:t,3514:y,3528:p,3542:e,3556:SPACE,3570:a,3584:u,3598:t,3612:o,3626:e,3640:x,3654:e,3668:c,3682:.,3696:b,3710:a,3724:t,3738:RETURN
+
+$(TB)/install-sdmapper.ok: $(FWB)/SDMAPPERv1.ROM $(BUILD)/install.dsk tests/install-sdmapper.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/install-sdmapper.scr
+	$(DOSTOOL) cp $(BUILD)/install.dsk $(TB)/install-sdmapper.dsk
+	$(DOSTOOL) sparse 1024 $(TB)/install-sdmapper.img
+	$(FMSXSDRUN) -frames 9000 -keys '$(INSTSDMKEYS1)' -diska $(TB)/install-sdmapper.dsk -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard $(TB)/install-sdmapper.img </dev/null >/dev/null 2>&1
+	$(FMSXSDRUN) -frames 4000 -keys '$(INSTSDMKEYS2)' -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard $(TB)/install-sdmapper.img -dumpscreen $(TB)/install-sdmapper.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/install-sdmapper.scr tests/install-sdmapper.out
+	$(DOSTOOL) fatcheck $(TB)/install-sdmapper.img
+	$(DOSTOOL) rm $(TB)/install-sdmapper.img
+	$(DOSTOOL) cp tests/install-sdmapper.out $@
+
+# INSTALL.COM in its menus, with the SD Mapper and the empty card of 1 GB:
+# unit 3 (C:) has no partitions, so FDISK (2, RETURN), which opens on the
+# card; in it, a FAT12 partition of 32 MB (T, A) and the rest FAT16 (T,
+# A), written (W, Y); ESC leaves FDISK back at the card in INSTALL, and
+# the system goes on the FAT12 one (RETURN, Y); then, with no floppy, the
+# boot firmware starts it
+INSTFDKEYS = 3200:i,3214:n,3228:s,3242:t,3256:a,3270:l,3284:l,3298:RETURN,4300:3,4500:2,4700:RETURN,5600:t,5700:a,5800:t,5900:a,6000:w,6100:y,8500:SPACE,8700:ESC,9900:RETURN,10100:y
+
+$(TB)/install-fdisk.ok: $(FWB)/SDMAPPERv1.ROM $(BUILD)/install.dsk tests/install-fdisk.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/install-fdisk.scr
+	$(DOSTOOL) cp $(BUILD)/install.dsk $(TB)/install-fdisk.dsk
+	$(DOSTOOL) sparse 1024 $(TB)/install-fdisk.img
+	$(FMSXSDRUN) -frames 18000 -keys '$(INSTFDKEYS)' -diska $(TB)/install-fdisk.dsk -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard $(TB)/install-fdisk.img </dev/null >/dev/null 2>&1
+	$(FMSXSDRUN) -frames 4000 -keys '$(INSTSDMKEYS2)' -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard $(TB)/install-fdisk.img -dumpscreen $(TB)/install-fdisk.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/install-fdisk.scr tests/install-fdisk.out
+	$(DOSTOOL) fatcheck $(TB)/install-fdisk.img
+	$(DOSTOOL) rm $(TB)/install-fdisk.img
+	$(DOSTOOL) cp tests/install-fdisk.out $@
+
+# INSTALL.COM with the Sunrise IDE of the fMSX of the fork (slot 2, the
+# boot firmware in its flash): the system goes on the slave, D:; the master
+# stays empty, so the next boot is from the slave, which is then C:
+INSTSRKEYS1 = 3200:i,3214:n,3228:s,3242:t,3256:a,3270:l,3284:l,3298:SPACE,3312:d,3326:SHIFT*8,3328:;,3340:SPACE,3354:/,3368:y,3382:RETURN
+INSTSRKEYS2 = 3000:c,3014:l,3028:s,3042:RETURN,3100:t,3114:o,3128:o,3142:l,3156:s,3170:\,3184:d,3198:r,3212:v,3226:i,3240:n,3254:f,3268:o,3282:RETURN,3800:d,3814:i,3828:r,3842:/,3856:w,3870:RETURN
+FMSXSRRUN = SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy $(DOSTOOL) run 300 $(FMSXSD) \
+            -nosound -nosync -msx2 -ram 256k -sunrise 2 -sunriserom $(FWB)/SUNRISE.ROM
+
+$(TB)/install-sunrise-fmsx.ok: $(FWB)/SUNRISE.ROM $(BUILD)/install.dsk tests/install-sunrise-fmsx.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/install-sunrise-fmsx.scr
+	$(DOSTOOL) cp $(BUILD)/install.dsk $(TB)/install-sunrise-fmsx.dsk
+	$(DOSTOOL) sparse 512 $(TB)/install-sunrise-fmsx1.img
+	$(DOSTOOL) sparse 256 $(TB)/install-sunrise-fmsx2.img
+	$(FMSXSRRUN) -frames 9000 -keys '$(INSTSRKEYS1)' -diska $(TB)/install-sunrise-fmsx.dsk \
+	    -hd $(TB)/install-sunrise-fmsx1.img -hd $(TB)/install-sunrise-fmsx2.img </dev/null >/dev/null 2>&1
+	$(FMSXSRRUN) -frames 4400 -keys '$(INSTSRKEYS2)' -hd $(TB)/install-sunrise-fmsx1.img \
+	    -hd $(TB)/install-sunrise-fmsx2.img -dumpscreen $(TB)/install-sunrise-fmsx.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/install-sunrise-fmsx.scr tests/install-sunrise-fmsx.out
+	$(DOSTOOL) fatcheck $(TB)/install-sunrise-fmsx2.img
+	$(DOSTOOL) rm $(TB)/install-sunrise-fmsx1.img $(TB)/install-sunrise-fmsx2.img
+	$(DOSTOOL) cp tests/install-sunrise-fmsx.out $@
+
+# INSTALL.COM with the Sunrise IDE (tests/install-sunrise.tcl)
+$(TB)/install-sunrise.ok: $(OMSX)/sunrise-fw $(BUILD)/install.dsk tests/install-sunrise.tcl tests/openmsx/steps.tcl tests/install-sunrise.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/install-sunrise.scr
+	$(DOSTOOL) cp $(BUILD)/install.dsk $(TB)/install-sunrise.dsk
+	$(DOSTOOL) sparse 512 $(TB)/install-sunrise-hd.img
+	$(OMSXRUN) -ext msxdos_sunrise_fw -script tests/install-sunrise.tcl </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/install-sunrise.scr tests/install-sunrise.out
+	$(DOSTOOL) fatcheck $(TB)/install-sunrise-hd.img
+	$(DOSTOOL) rm $(TB)/install-sunrise-hd.img
+	$(DOSTOOL) cp tests/install-sunrise.out $@
+
+# CALL FDISK with SUNRISE.DRV: the disk gets one partition, which is drive
+# C: after a reset
+$(TB)/sunrise-fdisk.ok: $(OMSX)/ready $(TB)/sunrise-boot.dsk $(TB)/sunrise-hd0.dsk tests/sunrise-fdisk.tcl tests/openmsx/steps.tcl tests/sunrise-fdisk.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/sunrise-fdisk.scr
+	$(DOSTOOL) cp $(TB)/sunrise-hd0.dsk $(TB)/sunrise-fdisk-hd.dsk
+	$(OMSXRUN) -ext msxdos_sunrise -diska $(TB)/sunrise-boot.dsk -script tests/sunrise-fdisk.tcl \
+	    </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/sunrise-fdisk.scr tests/sunrise-fdisk.out
+	$(DOSTOOL) fatcheck $(TB)/sunrise-fdisk-hd.dsk
+	$(DOSTOOL) cp tests/sunrise-fdisk.out $@
+
+# CALL FDISK from the BASIC of the kernel in RAM (MSX2, 128 KiB): its two
+# parts, in banks 5 and 3, run; with only the disk ROM (no driver of the
+# kernel's kind) it finds no driver
+FDISKKEYS = 3400:b,3414:a,3428:s,3442:i,3456:c,3470:RETURN,5070:c,5084:a,5098:l,5112:l,5126:SPACE,5140:f,5154:d,5168:i,5182:s,5196:k,5210:RETURN
+
+# The CALL statements of the kernel as commands of the shell: CURDRV runs
+# in Disk BASIC, which comes back to DOS with no title and the screen as it
+# was; CALL and _<name> are no commands of the shell; LOCKDRV Z: fails in
+# BASIC and comes back all the same, the error on its line; LOCKDRV(1),
+# in parentheses, as typed
+SHELLCALLKEYS = 3400:c,3414:l,3428:s,3442:RETURN,3500:c,3514:u,3528:r,3542:d,3556:r,3570:v,3584:RETURN,5000:c,5014:a,5028:l,5042:l,5056:SPACE,5070:c,5084:u,5098:r,5112:d,5126:r,5140:v,5154:RETURN,5300:l,5314:o,5328:c,5342:k,5356:d,5370:r,5384:v,5398:SPACE,5412:z,5426:SHIFT*8,5428:;,5440:RETURN,6800:l,6814:o,6828:c,6842:k,6856:d,6870:r,6884:v,6898:SHIFT*8,6900:9,6912:1,6926:SHIFT*8,6928:0,6940:RETURN,8300:SHIFT*8,8302:-,8314:c,8328:u,8342:r,8356:d,8370:r,8384:v,8398:RETURN
+
+$(TB)/shell-call.msx2.ok: $(BUILD)/msxdos.dsk tests/shell-call.msx2.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/shell-call.msx2.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/shell-call.dsk
+	$(FMSXHEAD) -frames 10500 -ram 128k -msx2 -keys '$(SHELLCALLKEYS)' -diska $(TB)/shell-call.dsk \
+	    -dumpscreen $(TB)/shell-call.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/shell-call.msx2.scr tests/shell-call.msx2.out
+	$(DOSTOOL) cp tests/shell-call.msx2.out $@
+
+# HELP on an MSX1: the screen of 37 columns becomes one of 40, and the
+# topic comes from HELP.LIB (unpacked after its dictionary)
+HELPKEYS = 3400:h,3414:e,3428:l,3442:p,3456:SPACE,3470:v,3484:e,3498:r,3512:RETURN
+
+$(TB)/help.msx1.ok: $(BUILD)/msxdos.dsk tests/help.msx1.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/help.msx1.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/help.dsk
+	$(FMSXHEAD) -frames 4400 -ram 128k -msx1 -keys '$(HELPKEYS)' -diska $(TB)/help.dsk \
+	    -dumpscreen $(TB)/help.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/help.msx1.scr tests/help.msx1.out
+	$(DOSTOOL) cp tests/help.msx1.out $@
+
+$(TB)/fdisk.msx2.ok: $(BUILD)/msxdos.dsk tests/fdisk.msx2.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/fdisk.msx2.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/fdisk.dsk
+	$(FMSXHEAD) -frames 7500 -ram 128k -msx2 -keys '$(FDISKKEYS)' -diska $(TB)/fdisk.dsk \
+	    -dumpscreen $(TB)/fdisk.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/fdisk.msx2.scr tests/fdisk.msx2.out
+	$(DOSTOOL) cp tests/fdisk.msx2.out $@
+
+$(TB)/basic-dsk.msx2.ok: $(BUILD)/msxdos.dsk tests/basic-dsk.msx2.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/basic-dsk.msx2.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/basic-dsk.dsk
+	$(FMSXHEAD) -frames 16000 -ram 128k -msx2 -keys '$(BASICDSKKEYS)' -diska $(TB)/basic-dsk.dsk \
+	    -dumpscreen $(TB)/basic-dsk.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/basic-dsk.msx2.scr tests/basic-dsk.msx2.out
+	$(DOSTOOL) cp tests/basic-dsk.msx2.out $@
+
+# A 128 KiB MSX1 behind a DOS 1 disk ROM: IO.SYS brings its own mapper
+# support and installs the same kernel, which loads the complete COMMAND.COM.
+DISKONLY1KEYS = 3400:v,3414:e,3428:r,3442:RETURN
+$(TB)/disk-only-boot.msx1.ok: $(TB)/disk-only.dsk tests/disk-only-boot.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/disk-only-boot.msx1.scr
+	$(DOSTOOL) cp $(TB)/disk-only.dsk $(TB)/disk-only1.dsk
+	$(FMSXHEAD) -frames 4000 -ram 128k -msx1 -diska $(TB)/disk-only1.dsk \
+	    -keys '$(DISKONLY1KEYS)' -dumpscreen $(TB)/disk-only-boot.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/disk-only-boot.msx1.scr tests/disk-only-boot.msx1.out
+	$(DOSTOOL) cp tests/disk-only-boot.msx1.out $@
+
+$(TB)/driver-overlay.o: sys/overlay.c $(SHDRS) kernel/kvar.h kernel/version.h $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(SFLAGS) -DTEST_DRIVER -c -o $@ sys/overlay.c
+
+$(TB)/driver/IO.SYS: $(IODIR)/reloc.o $(TB)/driver-overlay.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
+	$(DOSTOOL) mkdir $(TB)/driver
+	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(TB)/driver-overlay.o \
+	    $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
+
+$(TB)/driver.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(TB)/driver/IO.SYS $(SYSDIR)/MSXDOS.SYS $(CB)/COMMAND.COM
+	$(BIN)/mkdsk -o $@ -size $(DISKSIZE) -boot $(BUILD)/boot/bootsect.bin \
+	    -label MSXDOS $(TB)/driver/IO.SYS $(SYSDIR)/MSXDOS.SYS $(CB)/COMMAND.COM
+
+$(TB)/kernel-driver.msx2.ok: $(TB)/driver.dsk tests/kernel-driver.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/kernel-driver.prn
+	$(FMSXHEAD) -frames 1000 -ram 256k -printer $(TB)/kernel-driver.prn -msx2 \
+	    -diska $(TB)/driver.dsk </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/kernel-driver.prn tests/kernel-driver.out
+	$(DOSTOOL) cp tests/kernel-driver.out $@
+
+# BASIC must replace the DOS page-1 RAM with the Disk ROM, and CALL SYSTEM
+# must boot the same COMMAND.COM again: the DOS 1 mode (64 KB, no mapper,
+# the disk ROM's BASIC) and the full kernel (MSX2, 128 KB).
+BASICKEYS = 1500:b,1520:a,1540:s,1560:i,1580:c,1600:RETURN,3000:c,3020:a,3040:l,3060:l,3080:SPACE,3100:s,3120:y,3140:s,3160:t,3180:e,3200:m,3220:RETURN
+BASICRAM_msx1 = 64k
+BASICRAM_msx2 = 128k
+
+$(TB)/basic-roundtrip.%.ok: $(TESTDSK) tests/basic-roundtrip.%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/basic-roundtrip.$*.scr
+	$(call DSKRUN,6000,$(BASICKEYS)) -ram $(BASICRAM_$*) -$* \
+	    -diska $(TESTDSK) -dumpscreen $(TB)/basic-roundtrip.$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/basic-roundtrip.$*.scr tests/basic-roundtrip.$*.out
+	$(DOSTOOL) cp tests/basic-roundtrip.$*.out $@
+
+# The source takes 517 clusters; with the 112 clusters of MSXDOS.SYS, it
+# leaves 10 free. The copy must fail without publishing a partial entry or
+# losing clusters.
+$(TB)/FULLSRC.BIN: $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) fill 529408 $@
+
+$(TB)/full.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/FULLSRC.BIN
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS \
+	    $(SYSFILES) $(TB)/FULLSRC.BIN
+
+FULLKEYS = 1500:c,1520:o,1540:p,1560:y,1580:SPACE,1600:f,1620:u,1640:l,1660:l,1680:s,1700:r,1720:c,1740:.,1760:b,1780:i,1800:n,1820:SPACE,1840:s,1860:e,1880:c,1900:o,1920:n,1940:d,1960:.,1980:b,2000:i,2020:n,2040:RETURN,13000:d,13020:i,13040:r,13060:RETURN
+
+$(TB)/full.msx1.ok: $(TB)/full.dsk tests/full.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/full.msx1.scr
+	$(DOSTOOL) cp $(TB)/full.dsk $(TB)/full1.dsk
+	$(FMSXHEAD) -frames 16000 -keys '$(FULLKEYS)' -diska $(TB)/full1.dsk -msx1 \
+	    -dumpscreen $(TB)/full.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/full.msx1.scr tests/full.msx1.out
+	$(DOSTOOL) fatcheck $(TB)/full1.dsk
+	$(DOSTOOL) cp tests/full.msx1.out $@
+
+# 38 clusters of 1 KB beyond the system files: the free space of the
+# 720 KB FAT12 floppy, counted by DIR, matches the FAT.
+$(TB)/FATTEST.BIN: $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) fill 38912 $@
+
+$(TB)/free510.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/FATTEST.BIN
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS \
+	    $(SYSFILES) $(TB)/FATTEST.BIN
+
+$(TB)/free510.%.ok: $(TB)/free510.dsk tests/free510.%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/free510.$*.scr
+	$(DOSTOOL) cp $(TB)/free510.dsk $(TB)/free510.$*.dsk
+	$(call DSKRUN,3000,1500:d$(,)1520:i$(,)1540:r$(,)1560:RETURN) \
+	    -diska $(TB)/free510.$*.dsk -$* -dumpscreen $(TB)/free510.$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/free510.$*.scr tests/free510.$*.out
+	$(DOSTOOL) fatcheck $(TB)/free510.$*.dsk
+	$(DOSTOOL) cp tests/free510.$*.out $@
+
+MEMKEYS = 1500:m,1520:e,1540:m,1560:o,1580:r,1600:y,1620:RETURN
+
+$(TB)/memory.%.ok: $(TESTDSK) tests/memory.%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/memory.$*.scr
+	$(FMSXHEAD) -frames 4300 -ram 128k -$* -keys "`$(DOSTOOL) keys 1100 '$(MEMKEYS)'`" -diska $(TESTDSK) \
+	    -dumpscreen $(TB)/memory.$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/memory.$*.scr tests/memory.$*.out
+	$(DOSTOOL) cp tests/memory.$*.out $@
+
+# Real RAM on the MSX1, from the floppy. 32/48 KB cannot hold the system;
+# 64 KB stays in the DOS 1 mode of the Disk ROM; 128 KB installs the kernel
+# of the port.
+$(TB)/ram32.msx1.ok: $(TESTDSK) tests/ramlow.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/ram32.msx1.scr
+	$(FMSXHEAD) -frames 2400 -ram 32k -msx1 -diska $(TESTDSK) \
+	    -dumpscreen $(TB)/ram32.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/ram32.msx1.scr tests/ramlow.msx1.out
+	$(DOSTOOL) cp tests/ramlow.msx1.out $@
+
+$(TB)/ram48.msx1.ok: $(TESTDSK) tests/ramlow.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/ram48.msx1.scr
+	$(FMSXHEAD) -frames 2400 -ram 48k -msx1 -diska $(TESTDSK) \
+	    -dumpscreen $(TB)/ram48.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/ram48.msx1.scr tests/ramlow.msx1.out
+	$(DOSTOOL) cp tests/ramlow.msx1.out $@
+
+$(TB)/ram64.msx1.ok: $(TESTDSK) tests/ram64.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/ram64.msx1.scr
+	$(FMSXHEAD) -frames 2400 -ram 64k -msx1 -diska $(TESTDSK) \
+	    -dumpscreen $(TB)/ram64.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/ram64.msx1.scr tests/ram64.msx1.out
+	$(DOSTOOL) cp tests/ram64.msx1.out $@
+
+$(TB)/ram128.msx1.ok: $(TESTDSK) tests/ram128.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/ram128.msx1.scr
+	$(FMSXHEAD) -frames 3500 -ram 128k -msx1 -diska $(TESTDSK) \
+	    -dumpscreen $(TB)/ram128.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/ram128.msx1.scr tests/ram128.msx1.out
+	$(DOSTOOL) cp tests/ram128.msx1.out $@
+
+# Structural FAT16 image: checks both FATs, files, directory, chains and
+# free space without depending on the floppy geometry of the BIOS.
+$(TB)/fat16.dsk: $(BIN)/mkdsk $(SYSFILES) tests/files/CONFIG.SYS
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 32768 -label MSXDOS $(SYSFILES) \
+	    -d ETC tests/files/CONFIG.SYS
+
+$(TB)/fat16.ok: $(TB)/fat16.dsk $(DOSTOOL)
+	$(DOSTOOL) fatcheck $<
+	$(DOSTOOL) cp tests/files/CONFIG.SYS $@
+
+# VER and DIR typed at the prompt (stock.*)
+DOSKEYS   = 1500:v,1520:e,1540:r,1560:RETURN,1900:d,1920:i,1940:r,1960:SPACE,1980:m,2000:s,2020:x,2040:d,2060:o,2080:s,2100:.,2120:s,2140:y,2160:s,2180:RETURN
+# the floppy of these tests has only the two system files: DIR does not
+# change when the floppy of the port gets files
+TESTDSK   = $(TB)/system.dsk
+DOSRUN    = $(FMSXHEAD) -frames 3500 -keys '$(DOSKEYS)' -diska $(TESTDSK)
+
+$(TESTDSK): $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES)
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size $(DISKSIZE) -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES)
+
+# A C program (tests/args.c, with the library of tools/clib) run from the
+# prompt: on the 64 KiB MSX1 through the FCB commands of the DOS 1 mode, on
+# the MSX2 through the complete interpreter on the kernel of the port
+PROGDSK   = $(TB)/prog.dsk
+PROGKEYS  = 1500:a,1514:r,1528:g,1542:s,1556:SPACE,1570:x,1584:SPACE,1598:y,1612:z,1626:RETURN,2400:v,2414:e,2428:r,2442:RETURN
+
+$(TB)/ARGS.COM: tests/args.c $(YB)/lib_crt0.o $(YB)/lib_printf.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/args.o tests/args.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(TB)/args.o $(YB)/lib_printf.o $(YB)/lib_libc.o
+
+$(PROGDSK): $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/ARGS.COM
+	$(BIN)/mkdsk -o $@ -size $(DISKSIZE) -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) $(TB)/ARGS.COM
+
+$(TB)/prog.%.ok: $(PROGDSK) tests/prog.%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/prog.$*.scr
+	$(call DSKRUN,3000,$(PROGKEYS)) -diska $(PROGDSK) -$* \
+	    -dumpscreen $(TB)/prog.$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/prog.$*.scr tests/prog.$*.out
+	$(DOSTOOL) cp tests/prog.$*.out $@
+
+# CONFIG.SYS and AUTOEXEC.BAT (tests/files) at boot, and the directory
+# commands (MD, RNDIR, CD, RD with a path): on the 64 KiB MSX1 through the
+# commands of the DOS 1 mode, on the MSX2 through the complete interpreter
+DIRSDSK   = $(TB)/dirs.dsk
+DIRSKEYS  = 2600:s,2614:e,2628:t,2642:RETURN,3142:m,3156:d,3170:SPACE,3184:o,3198:l,3212:d,3226:RETURN,3726:r,3740:n,3754:d,3768:i,3782:r,3796:SPACE,3810:o,3824:l,3838:d,3852:SPACE,3866:n,3880:e,3894:w,3908:RETURN,4408:m,4422:d,4436:SPACE,4450:n,4464:e,4478:w,4492:\,4506:s,4520:u,4534:b,4548:RETURN,5048:c,5062:d,5076:SPACE,5090:n,5104:e,5118:w,5132:\,5146:s,5160:u,5174:b,5188:RETURN,5688:c,5702:d,5716:SPACE,5730:\,5744:RETURN,6244:r,6258:d,6272:SPACE,6286:n,6300:e,6314:w,6328:\,6342:s,6356:u,6370:b,6384:RETURN,6884:r,6898:d,6912:SPACE,6926:n,6940:e,6954:w,6968:RETURN,7468:c,7482:d,7496:SPACE,7510:n,7524:e,7538:w,7552:RETURN,8052:d,8066:i,8080:r,8094:SPACE,8108:c,8122:o,8136:n,8150:f,8164:i,8178:g,8192:.,8206:s,8220:y,8234:s,8248:RETURN
+
+$(DIRSDSK): $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tests/files/CONFIG.SYS tests/files/AUTOEXEC.BAT
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size $(DISKSIZE) -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    tests/files/CONFIG.SYS tests/files/AUTOEXEC.BAT
+
+# A batch file with IF, FOR and GOTO (tests/files/TEST.BAT), in the DOS 1 mode
+BATCHDSK  = $(TB)/batch.dsk
+BATCHKEYS = 2400:t,2414:e,2428:s,2442:t,2456:SPACE,2470:a,2484:RETURN
+
+$(BATCHDSK): $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tests/files/CONFIG.SYS tests/files/TEST.BAT
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size $(DISKSIZE) -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    tests/files/CONFIG.SYS tests/files/TEST.BAT
+
+$(TB)/batch.%.ok: $(BATCHDSK) tests/batch.%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/batch.$*.scr
+	$(call DSKRUN,5200,$(BATCHKEYS)) -diska $(BATCHDSK) -$* \
+	    -dumpscreen $(TB)/batch.$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/batch.$*.scr tests/batch.$*.out
+	$(DOSTOOL) cp tests/batch.$*.out $@
+
+$(TB)/dirs.%.ok: $(DIRSDSK) tests/dirs.%.out $(DOSTOOL)
+	$(DOSTOOL) cp $(DIRSDSK) $(TB)/dirs.$*.dsk
+	$(DOSTOOL) rm $(TB)/dirs.$*.scr
+	$(call DSKRUN,8600,$(DIRSKEYS)) -diska $(TB)/dirs.$*.dsk -$* \
+	    -dumpscreen $(TB)/dirs.$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dirs.$*.scr tests/dirs.$*.out
+	$(DOSTOOL) fatcheck $(TB)/dirs.$*.dsk
+	$(DOSTOOL) cp tests/dirs.$*.out $@
+
+# In the DOS 1 mode programs return to COMMAND.COM, which is loaded again
+# without losing the work area: the current directory stays, an MSX-DOS 2
+# tool with the stack in page 0 warns about the version without bringing the
+# system down, and XDIR lists through the shell's own directory code.
+DOS1TOOLSKEYS = 1800:c,1814:d,1828:SPACE,1842:t,1856:o,1870:o,1884:l,1898:s,1912:RETURN,2812:u,2826:n,2840:d,2854:e,2868:l,2882:RETURN,3782:x,3796:d,3810:i,3824:r,3838:SPACE,3852:x,3866:d,3880:i,3894:r,3908:.,3922:c,3936:o,3950:m,3964:RETURN,4864:c,4878:d,4892:SPACE,4906:.,4920:.,4934:RETURN
+$(TB)/dos1-tools.msx1.ok: $(BUILD)/msxdos.dsk tests/dos1-tools.msx1.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/dos1-tools.msx1.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/dos1-tools.dsk
+	$(FMSXHEAD) -frames 6400 -ram 64k -msx1 -keys '$(DOS1TOOLSKEYS)' -diska $(TB)/dos1-tools.dsk \
+	    -dumpscreen $(TB)/dos1-tools.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-tools.msx1.scr tests/dos1-tools.msx1.out
+	$(DOSTOOL) cp tests/dos1-tools.msx1.out $@
+
+# The floppy of the port on the disk interface of the machine itself.  On
+# the MSX1 (MSX-DOS 1) COMMAND.COM sees that the kernel is not the port's
+# and stays with the FCB commands; on the MSX2, with the default 128 KiB of
+# fMSX, IO.SYS installs the kernel of the port with the banks taking turns
+# in a segment, and the installation, which reads banks from the disk,
+# delays the prompt.
+STOCKRUN_msx1 = $(DOSRUN)
+STOCKRUN_msx2 = $(FMSXHEAD) -frames 4600 -keys '$(STOCKKEYS_msx2)' -diska $(TESTDSK)
+STOCKKEYS_msx2 = 2600:v,2620:e,2640:r,2660:RETURN,3000:d,3020:i,3040:r,3060:SPACE,3080:m,3100:s,3120:x,3140:d,3160:o,3180:s,3200:.,3220:s,3240:y,3260:s,3280:RETURN
+$(TB)/stock.%.ok: $(TESTDSK) tests/stock.%.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/stock.$*.scr
+	$(STOCKRUN_$*) -$* -dumpscreen $(TB)/stock.$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/stock.$*.scr tests/stock.$*.out
+	$(DOSTOOL) cp tests/stock.$*.out $@
+
+# Opens the floppy in an emulator installed on the system. fMSX and openMSX
+# are not dependencies of the project: make run uses whichever it finds on
+# the PATH (fMSX first), and EMU=fmsx or EMU=openmsx chooses. In fMSX,
+# MSX=msx1 or msx2; in openMSX, OPENMSX_MACHINE and OPENMSX_EXT (extensions,
+# -ext).  The machine needs a floppy drive, which the openMSX default
+# (C-BIOS) lacks: without OPENMSX_MACHINE, the first whose ROMs are in
+# OPENMSX_ROMS (FS-A1ST, FS-A1FX), or the default if none is.
+MSX      ?= msx2
+OPENMSX_MACHINE ?= $(if $(wildcard $(OPENMSX_ROMS)/fs-a1st_*.rom),Panasonic_FS-A1ST,$(if $(wildcard $(OPENMSX_ROMS)/fs-a1fx_*.rom),Panasonic_FS-A1FX))
+OPENMSX_EXT ?=
+PATHDIRS  = $(subst :, ,$(PATH))
+found     = $(firstword $(wildcard $(1) $(addsuffix /$(1),$(PATHDIRS))))
+EMU      ?= $(if $(call found,$(FMSX)),fmsx,$(if $(call found,$(OPENMSX)),openmsx,none))
+
+run: run-$(EMU)
+
+run-fmsx: $(BUILD)/msxdos.dsk
+	$(if $(call found,$(FMSX)),,$(error fMSX ($(FMSX)) is not installed))
+	$(FMSX) -$(MSX) -diska $(BUILD)/msxdos.dsk
+
+run-openmsx: $(BUILD)/msxdos.dsk
+	$(if $(call found,$(OPENMSX)),,$(error openMSX ($(OPENMSX)) is not installed))
+	$(OPENMSX) $(if $(OPENMSX_MACHINE),-machine $(OPENMSX_MACHINE)) \
+	    $(addprefix -ext ,$(OPENMSX_EXT)) -diska $(BUILD)/msxdos.dsk
+
+run-none:
+	$(error no emulator found: install fMSX or openMSX, or give the executable in FMSX= or OPENMSX=)
+
+clean: $(DOSTOOL)
+	$(DOSTOOL) rm $(BUILD)

@@ -1,0 +1,17 @@
+IO - redirection and pipes
+--------------------------
+command <file    input from the file
+command >file    output to the file
+command >>file   added to its end
+a | b            the output of a is
+                 the input of b
+
+Devices work too: DIR >PRN. A pipe
+uses temporary files %PIPEnnn.$$$ in
+the TEMP directory (faster on the RAM
+disk). SET REDIR OFF passes < > | to
+the commands. A batch file in a pipe:
+COMMAND FILE.BAT | ...
+
+DIR >LIST.TXT
+DIR /W >PRN

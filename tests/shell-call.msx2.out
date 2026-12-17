@@ -1,0 +1,25 @@
+mode 0
+  A:\>curdrv
+  Current drive is A:
+  A:\>call curdrv
+
+  *** Unrecognized command
+  A:\>lockdrv z:
+  Bad drive name
+  A:\>lockdrv(1)
+  Drive A: is NOT locked
+  A:\>_curdrv
+
+  *** Unrecognized command
+  A:\>.
+
+
+
+
+
+
+
+
+
+
+

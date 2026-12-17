@@ -1,0 +1,20 @@
+CHDIR - changes or shows the dir
+--------------------------------
+CHDIR [[d:]path | -]
+CD [[d:]path | -]
+[d:]path\
+
+(none)   shows the current directory
+         of the drive (d: alone too)
+path     changes it
+-        back to the previous one
+
+Each drive has its own current dir.
+A path that ends with \ . or .. is a
+CHDIR without the word. CDPATH: where
+else CD looks.
+
+CD \DIR1
+CD A:DIR2
+A:DIR3\
+CD -

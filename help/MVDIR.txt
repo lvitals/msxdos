@@ -1,0 +1,13 @@
+MVDIR - moves directories on a disk
+-----------------------------------
+MVDIR [/H] [/P] compound-filespec
+      [path]
+
+The directories, with all they have,
+go into path (default: the current
+one). Not into one of their own.
+/H   hidden and system ones too
+/P   pauses at each screen
+
+MVDIR COM UTIL
+MVDIR \COM+\BAT \UTIL

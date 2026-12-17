@@ -1,0 +1,25 @@
+mode 0
+  C:\>dir/w
+   Volume in drive C: is MSXDOS
+   Directory of C:\
+
+  MSXDOS  .SYS    IO      .SYS
+  COMMAND .COM    SDMAPPER.DRV
+  SUNRISE .DRV    tools
+  help            CONFIG  .SYS
+  AUTOEXEC.BAT
+   205K in 9 files        32072K free
+  C:\>type autoexec.bat
+  @ECHO OFF
+  PATH + %_BOOT%:\TOOLS
+
+  C:\>.
+
+
+
+
+
+
+
+
+

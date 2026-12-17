@@ -1,0 +1,25 @@
+mode 0
+  MSX BASIC version 1.0
+  Copyright 1983 by Microsoft
+  16642 Bytes free
+  MSXDOS 3.0 BASIC
+  Ok
+  files
+  A:\
+  IO      .SYS MSXDOS  .SYS
+  COMMAND .COM AUTOEXEC.BAT
+  TOOLS        HELP
+  Ok
+  .
+
+
+
+
+
+
+
+
+
+
+
+  color  auto   goto   list   run

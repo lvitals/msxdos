@@ -1,0 +1,10 @@
+BOOT - sets the boot drive
+--------------------------
+BOOT d:
+
+The drive the system is loaded from
+again (when coming back from BASIC or
+after a program): its IO.SYS,
+MSXDOS.SYS and COMMAND.COM.
+
+BOOT B:

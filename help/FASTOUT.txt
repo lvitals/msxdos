@@ -1,0 +1,7 @@
+FASTOUT - fast string output
+----------------------------
+FASTOUT [ON|OFF]
+
+ON: the STROUT and ZSTROUT functions
+print faster, but strings are cut at
+511 characters.

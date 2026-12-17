@@ -1,0 +1,18 @@
+IFF - IF for a block of commands
+--------------------------------
+IFF condition [THEN] [command]
+  ...
+[ELSE [command]]
+  ...
+ENDIFF [command]
+
+The condition is that of IF. When it
+is false, the commands up to ELSE or
+ENDIFF are skipped (command mode
+OFF); ELSE inverts that, ENDIFF ends
+the block. 16 levels at most.
+
+IFF EXIST %1
+THEN ECHO It exists
+ELSE ECHO Not found
+ENDIFF

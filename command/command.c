@@ -1,0 +1,18 @@
+/* COMMAND.COM: the command interpreter, loaded at 0100h by MSXDOS.SYS. */
+#include "command.h"
+
+#include "start.c"
+#include "cli.c"
+#include "tables.c"
+#include "intvar.c"
+#include "cmd.c"
+#include "files.c"
+#include "dirs.c"
+#include "copy.c"
+#include "io.c"
+#include "batch.c"
+#include "misc.c"
+#include "editor.c"
+#include "messages.c"
+#include "jmessages.c"
+#include "var.c"

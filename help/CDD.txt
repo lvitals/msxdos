@@ -1,0 +1,11 @@
+CDD - changes the drive and the dir
+-----------------------------------
+CDD [[d:]path | -]
+
+Like CHDIR, and the drive given
+becomes the current drive too.
+CDD - goes back to the previous drive
+and directory.
+
+CDD C:\DIR1
+CDD -

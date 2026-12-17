@@ -1,0 +1,3 @@
+MD - creates a directory
+------------------------
+MD is MKDIR: see HELP MKDIR.

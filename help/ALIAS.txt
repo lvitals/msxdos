@@ -1,0 +1,22 @@
+ALIAS - aliases of commands
+---------------------------
+ALIAS [/P] [name [=] [value]]
+ALIAS /R
+ALIAS /L filespec | /S filespec
+
+(none)   lists the aliases
+name     shows its value
+name=val sets it; name= removes it
+/P       pauses at each screen
+/R       removes all the aliases
+/S file  saves the aliases to file
+/L file  loads them (the old ones
+         go away)
+
+The aliases take 14K of the shell RAM
+segment (SHELLRAM OFF: not available).
+Values with % @ < > | ^ ' " go in
+quotes. HELP ALI: how aliases work.
+
+ALIAS D = "DIR %1 /W"
+ALIAS /S A:\ALIAS.DAT

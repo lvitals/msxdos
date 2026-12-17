@@ -1,0 +1,50 @@
+mode 0
+  Starting MSX-DOS.........
+  FBLabs SDHC driver v1.0.7
+  Slot expanded and Memory Mapper enabl
+  ed
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>sdmupd /b:old.rom new.rom
+  SD Mapper flash updater
+  SD Mapper v2 in slot 1-0, SST SST39SF
+  020, half 0 (SW1)
+  Image: MSXDOS firmware, SD Mapper v2
+  Saving the flash to old.rom .........
+  ....................... OK
+  Erasing .............................
+  ... OK
+  Writing .............................
+  ... OK
+  Verifying ...........................
+  ..... OK
+  Done: turn the MSX off and on.
+
+  A:\>.
+
+
+mode 0
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>sdmupd other.rom
+  SD Mapper flash updater
+  SD Mapper v2 in slot 1-0, SST SST39SF
+  020, half 0 (SW1)
+  Image: MSXDOS firmware, SD Mapper v1
+  It is for the SD Mapper v1.
+  /F writes it anyway.
+
+  A:\>sdmupd old.rom
+  SD Mapper flash updater
+  SD Mapper v2 in slot 1-0, SST SST39SF
+  020, half 0 (SW1)
+  Image: MSXDOS firmware, SD Mapper v2
+  Erasing .............................
+  ... OK
+  Writing .............................
+  ... OK
+  Verifying ...........................
+  ..... OK
+  Done: turn the MSX off and on.
+
+  A:\>.

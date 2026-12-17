@@ -1,0 +1,12 @@
+CPU - CPU mode (MSX turbo R)
+----------------------------
+CPU [mode]
+
+(none)  shows the mode
+0       Z80
+1       R800 ROM
+2       R800 DRAM
+
+On other machines it changes nothing.
+
+CPU 2

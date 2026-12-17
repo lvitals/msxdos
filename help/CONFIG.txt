@@ -1,0 +1,24 @@
+CONFIG - CONFIG.SYS
+-------------------
+Read from the root of the boot drive
+at the first start, before
+AUTOEXEC.BAT. One item a line:
+
+REM text, ; text   a comment
+ECHO text          prints the text
+BUFFERS=n          disk buffers
+SET name=value     an environment item
+PATH=dirs          as SET PATH=dirs
+DEVICE=file [text] loads a driver
+                   (.DRV) into a RAM
+                   segment, the text
+                   as its data; its
+                   devices get drives
+FILES=, SHELL=     accepted, ignored
+
+A wrong line shows 'Error in
+CONFIG.SYS line n' and the others go
+on.
+
+DEVICE=SDMAPPER.DRV
+DEVICE=SUNRISE.DRV

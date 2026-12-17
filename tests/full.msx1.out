@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>copy fullsrc.bin second.bin
+  FULLSRC.BIN -- Disk full
+  A:\>dir
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  IO       SYS       13K 01-01-80
+  MSXDOS   SYS      112K 01-01-80
+  COMMAND  COM       71K 01-01-80
+  FULLSRC  BIN      517K 01-01-80
+   713K in 4 files        0 bytes free
+  A:\>.
+
+
+
+
+
+
+
+
+
+

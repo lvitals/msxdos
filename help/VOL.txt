@@ -1,0 +1,9 @@
+VOL - volume name
+-----------------
+VOL [d:][volname]
+
+Shows or sets the name of the disk,
+up to 11 characters, and notes a disk
+image, the RAM disk or a ghost drive.
+
+VOL B:BACKUP

@@ -1,0 +1,23 @@
+CONCAT - joins files
+--------------------
+CONCAT [/S] [/H] [/P] [/A] [/B]
+       [/V] compound-filespec filespec
+
+The source files (or devices), in the
+order found, joined into the new file
+filespec, which must be unambiguous.
+/A   text (default): up to Ctrl+Z, and
+     one Ctrl+Z at the end
+/B   binary: as they are
+/V   verifies the writes
+/H   hidden and system files too
+/S   subdirectories too (DOS 1 mode)
+/P   pauses at each screen
+
+/A and /B may follow one file only.
+The new file itself is skipped
+('Cannot concatenate destination
+file').
+
+CONCAT *.DOC ALL.DOC
+CONCAT /B F2+F3+F1 ALL.BIN

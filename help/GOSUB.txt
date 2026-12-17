@@ -1,0 +1,15 @@
+GOSUB - calls a routine of a .BTM
+---------------------------------
+GOSUB ~label
+
+Goes on after the line ~label; RETURN
+comes back after the GOSUB. 8 levels
+at most. Only in .BTM files. Labels
+start with ~, are alone on their line
+and keep their case.
+
+  GOSUB ~HELLO
+  END
+  ~HELLO
+  ECHO Hello
+  RETURN

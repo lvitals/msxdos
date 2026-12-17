@@ -1,0 +1,19 @@
+IF - runs a command when true
+-----------------------------
+IF [NOT] EXIST filespec [THEN] command
+IF [NOT] a op b [AND|OR|XOR [NOT]
+   c op d ...] [THEN] command
+
+op: == or EQ (equal), LT (less), GT
+(greater). a and b are compared as
+strings: "2" is not less than "12";
+%@HEX[n]% makes them comparable.
+{ } around a value with blanks. With
+more than two, the last two go first.
+The command may be any command, batch
+file or alias.
+
+IF EXIST A:\COMMAND.COM ECHO Found
+IF NOT EXIST H:\X.COM COPY X.COM H:
+IF %@HEX[2]% LT %@HEX[12]% BEEP
+IF {%1} == {} GOTO ~NOARG

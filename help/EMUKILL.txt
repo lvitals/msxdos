@@ -1,0 +1,14 @@
+EMUKILL - ends the disk emulation
+---------------------------------
+EMUKILL
+
+Ends the persistent disk image
+emulation set up by EMUFILE: boot
+with 0 pressed (skips it once), then
+run it. EMUFILE K does the same.
+
+A command of the kernel (CALL in
+BASIC). The arguments may be written
+as in BASIC, in parentheses, or after
+blanks: numbers as they are, words as
+strings ("A:"). Not in batch files.

@@ -1,0 +1,17 @@
+DRVTEST - tests a driver
+------------------------
+DRVTEST slot[-sub][:segment] [-l n]
+        [-a space] [-i] [-u]
+        [-n drive] [-d device] [-t]
+
+Calls the DRIVER_QUERY routines of
+the driver, or with -d its
+DEVICE_QUERY ones, and shows what
+they return.
+-l n      longest string asked (255)
+-i        the init query too
+-u        the shutdown query (RAM)
+-a space  HL of the init queries
+-n drive  of the boot time query
+-d dev    tests that device
+-t        its status routine too

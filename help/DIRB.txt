@@ -1,0 +1,7 @@
+DIRB - DIR with the sizes in bytes
+----------------------------------
+DIRB [/S] [/H] [/W] [/P] [/2]
+     [compound-filespec]
+
+As DIR, with every size in bytes,
+whatever the DIRK item says.

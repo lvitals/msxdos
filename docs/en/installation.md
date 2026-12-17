@@ -1,0 +1,139 @@
+# Installation
+
+> **Status:** everything below is tested in emulators (fMSX and openMSX). The
+> boot firmware and `SDMUPD.COM` have **not yet run on real hardware**. Before
+> you write a flash chip, have a way to restore it (see
+> [Flashing the boot firmware](#4-flashing-the-boot-firmware-sd-mapper)).
+
+Build everything first (see [building.md](building.md)):
+
+```sh
+make
+```
+
+## 1. Floppy disk (any MSX with a disk drive)
+
+`build/msxdos.dsk` is a bootable 720 KB floppy with the system, the tools
+(`A:\TOOLS`, added to `PATH` by `AUTOEXEC.BAT`) and the help library.
+
+**In an emulator:**
+
+```sh
+make run              # fMSX (MSX2) or openMSX, whichever is installed
+make run MSX=msx1     # MSX1 in fMSX
+make run EMU=openmsx OPENMSX_MACHINE=Panasonic_FS-A1ST OPENMSX_EXT=ram1mb
+```
+
+**On real hardware:** write `build/msxdos.dsk` to a 720 KB floppy with your
+usual tool (for example a USB floppy drive and `dd`, a Gotek with FlashFloppy,
+or an MSX disk copier), then boot from it.
+
+What you get depends on the memory (see
+[architecture.md](architecture.md#memory-configurations)): 128 KiB with a
+mapper runs the full kernel, and 64 KiB without a mapper runs DOS 1 mode.
+
+## 2. SD card or IDE disk image
+
+`build/msxdos.img` is a disk with an MBR and one active FAT16 partition
+(`IMGSIZE`, 128 MB by default). It holds the system, `SDMAPPER.DRV`,
+`SUNRISE.DRV`, the tools and the help library. The interface must have the
+msxdos boot firmware in its flash (section 4).
+
+**Linux.** Check the device name first, because writing to the wrong disk
+erases it:
+
+```sh
+lsblk
+sudo dd if=build/msxdos.img of=/dev/sdX bs=4M conv=fsync status=progress
+sync
+```
+
+**Windows.** Use Win32 Disk Imager, Rufus (DD mode) or balenaEtcher with
+`msxdos.img`.
+
+Insert the card (slot 1 of the SD Mapper) or connect the disk (Sunrise
+master) and power on. The firmware boots from the first device whose sector 0
+is a Z80 boot record. Hold **ESC** during boot to skip it and go to the floppy
+or to BASIC.
+
+## 3. Installing with INSTALL.COM
+
+`build/install.dsk` is an install floppy. Its `CONFIG.SYS` loads
+`SDMAPPER.DRV` and `SUNRISE.DRV`, and `INSTALL.COM` puts the system on any
+unit they find.
+
+```text
+A:\>INSTALL
+```
+
+The menu has three steps:
+
+1. **Unit:** every drive and every device of the loaded drivers, with what
+   it holds.
+2. **Layout:** on an empty device, one partition (FAT12 or FAT16) or your own
+   partitions through FDISK. On a partitioned device, the primary FAT
+   partition becomes the active one and is formatted.
+3. **Confirm.**
+
+Non-interactive: `INSTALL d: /Y` gives the device of drive `d:` one active
+FAT16 partition (4 GB at most) and installs the system. INSTALL writes the MBR
+and boot sector code, so the boot firmware can start the disk.
+
+A second SD card, from a running system:
+
+```text
+A:\>INSTALL B: /Y
+```
+
+## 4. Flashing the boot firmware (SD Mapper)
+
+The SD Mapper needs `build/firmware/SDMAPPERv1.ROM` (v1) or
+`SDMAPPERv2.ROM` (v2) in its flash. `build/updater/SDMUPD.COM` writes it, and
+it needs a running MSX-DOS 2 compatible system to run.
+
+1. **Identify the cartridge:** `SDMUPD /I`
+2. **Set the switches (v1):** RAM on, Mapper mode (not MegaRAM). Put the
+   cartridge in a non-expanded slot.
+3. **Have a recovery path** before writing: an EPROM/flash programmer with a
+   PLCC32 adapter (for example a TL866), another MSX with a floppy drive, or
+   someone who can rewrite the chip.
+4. **Rehearse in the emulator:** the `make test-hw` tests cover the whole
+   procedure.
+5. **Back up and write:**
+
+   ```text
+   A:\>SDMUPD /B:FLASH.ROM SDMAPPERv1.ROM
+   ```
+
+   `/B:` saves the current flash (128 KB) before anything is erased. Every
+   block is read back after it is written. An image for the other version is
+   refused unless you pass `/F`.
+6. **Restore the old firmware** at any time:
+
+   ```text
+   A:\>SDMUPD FLASH.ROM
+   ```
+
+Other options: `SDMUPD /L` lists the supported flash chips, `SDMUPD /E` only
+erases, and `/C` erases the whole chip when a sector erase fails.
+
+The Sunrise IDE images are `build/firmware/SUNRISE.ROM`, and
+`SUNRISE-CLONE.ROM` for clones that wire the flash data bits in reverse.
+Write them with an external programmer.
+
+## 5. Boot messages
+
+| Message | Cause |
+|---|---|
+| `No active partition` | No partition table entry is marked active (80h). |
+| `Disk read error` | The first sector of the partition could not be read. |
+| `Missing operating system` | The active partition has no boot sector. |
+| `Boot error` | The boot sector did not find or could not read `IO.SYS` in the root directory. |
+
+A card partitioned by FDISK alone, without INSTALL, has no MBR code, and the
+firmware does not boot from it. Use INSTALL or `msxdos.img`.
+
+The step-by-step SD Mapper guide is in
+[internals/sd-mapper.md](internals/sd-mapper.md). The boot descriptor, and how
+to boot another operating system, are in
+[internals/kernel.md](internals/kernel.md#boot-firmware).

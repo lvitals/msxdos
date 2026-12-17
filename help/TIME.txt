@@ -1,0 +1,15 @@
+TIME - time
+-----------
+TIME [time]
+
+(none)  shows the time and asks for a
+        new one (RETURN: no change)
+time    hour, minutes, seconds,
+        hundredths, separated by
+        space , - . / or :; missing
+        ones stay
+
+SET TIME 12 shows a.m./p.m., SET TIME
+24 (default) 24 hours.
+
+TIME 16:45

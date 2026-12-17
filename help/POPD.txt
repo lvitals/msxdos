@@ -1,0 +1,7 @@
+POPD - back to a PUSHD directory
+--------------------------------
+POPD [/N]
+
+Back to the last drive and directory
+PUSHD saved, which leaves the list.
+/N   only removes it from the list

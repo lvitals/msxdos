@@ -1,0 +1,11 @@
+RNDIR - renames directories
+---------------------------
+RNDIR [/H] [/P] compound-filespec
+      filename
+
+? and * keep the characters of the
+old name.
+/H   hidden and system ones too
+/P   pauses at each screen
+
+RNDIR UTIL COM

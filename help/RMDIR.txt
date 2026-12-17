@@ -1,0 +1,12 @@
+RMDIR - removes directories
+---------------------------
+RMDIR [/S] [/H] [/P] compound-filespec
+RD ... is the same.
+
+The directories must be empty.
+/S   with all they have (DOS 1 mode)
+/H   hidden and system ones too
+/P   pauses at each screen
+
+RD DIR1
+RD B:\COM+B:\BAT

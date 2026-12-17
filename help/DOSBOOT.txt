@@ -1,0 +1,21 @@
+DOSBOOT - boot keys and kernels
+-------------------------------
+DOSBOOT keys|. [*|slot [slot...]]
+DOSBOOT /P keys|.
+DOSBOOT /K
+DOSBOOT /I
+
+keys   pressed at the next boot, in
+       one word: 1 to 9, C (CTRL),
+       S (SHIFT), e.g. 1C; . none
+slot   kernels disabled at the next
+       boot (13: slot 1, subslot 3);
+       * all of them. Then it resets.
+/P     keys always inverted (1 to 7,
+       C, S), in the persistent
+       storage; . none
+/K     removes them (those of the ROM
+       again)
+/I     shows them and the storage
+/P /K /I act at the next boot, with
+no reset.

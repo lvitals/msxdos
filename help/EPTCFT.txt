@@ -1,0 +1,10 @@
+EPTCFT - extended partition code
+--------------------------------
+EPTCFT d: [FIX|UNFIX]
+EPTCFT device slot [FIX|UNFIX]
+
+Shows the type codes of the extended
+partitions of the device of d: (or
+of device, slot; 0: the primary
+controller). FIX changes code 5 to
+15, UNFIX 15 to 5 (for old tools).

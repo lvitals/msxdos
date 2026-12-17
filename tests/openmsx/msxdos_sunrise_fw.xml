@@ -1,0 +1,34 @@
+<?xml version="1.0" ?>
+<!DOCTYPE msxconfig SYSTEM 'msxconfig2.dtd'>
+<!-- The Sunrise IDE of the openMSX "ide" extension with the boot firmware
+     of msxdos in its flash (build/firmware/SUNRISE.ROM, 128 KB, copied as
+     msxdos_sunrise_fw.rom by the build).  The test puts its hard disk image
+     in with the hda command. -->
+<msxconfig>
+  <info>
+    <name>Sunrise ATA-IDE, msxdos boot firmware</name>
+    <manufacturer>Sunrise</manufacturer>
+    <code/>
+    <release_year>1995</release_year>
+    <description>ATA-IDE interface with hard disk, msxdos boot firmware.</description>
+    <type>external hard disk</type>
+  </info>
+  <devices>
+    <primary slot="any">
+      <secondary slot="any">
+        <SunriseIDE id="Sunrise IDE">
+          <mem base="0x0000" size="0x10000"/>
+          <rom>
+            <filename>msxdos_sunrise_fw.rom</filename>
+          </rom>
+          <master>
+            <type>IDEHD</type>
+            <filename>hd.dsk</filename>
+            <size>32</size>
+            <name>openMSX harddisk</name>
+          </master>
+        </SunriseIDE>
+      </secondary>
+    </primary>
+  </devices>
+</msxconfig>

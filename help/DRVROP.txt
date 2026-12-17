@@ -1,0 +1,16 @@
+DRVROP - loads or removes a driver
+----------------------------------
+DRVROP I file [/S] [/M]
+       [/D data[,data...]]
+DRVROP U slot[-subslot] segment [/S]
+
+I    installs the RAM driver (.DRV)
+     of the file in a mapper segment
+U    removes it (slot and segment as
+     DRIVERS shows them)
+/S   silent
+/M   maps a free drive to its first
+     device
+/D   initialization data
+
+DRVROP I A:\SDMAPPER.DRV /M

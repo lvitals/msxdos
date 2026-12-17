@@ -1,0 +1,11 @@
+Z80MODE - Z80 mode of a driver
+------------------------------
+Z80MODE slot[-subslot] [ON|OFF]
+
+On an MSX turbo R, ON switches to the
+Z80 while the legacy driver (disk
+ROM) in slot runs, for drivers that
+do not work with the R800. 0: the
+master disk ROM. Also Z80MODE.COM.
+
+Z80MODE 3-2 ON

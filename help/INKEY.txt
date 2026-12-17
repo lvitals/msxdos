@@ -1,0 +1,17 @@
+INKEY - reads a key
+-------------------
+INKEY [text] %%name [flags]
+
+Shows the text, reads a key into the
+item name (two % before it). Flags,
+the sum of:
+1  no wait: no key, name is deleted
+2  empties the keyboard buffer after
+4  stores the code in hex (1B ESC,
+   0D RETURN, 20 space...), without
+   showing the key
+
+INKEY Continue? %%K
+INKEY %%K 1
+INKEY %%K 4
+IF {%K%} == {1B} GOTO ~CANCEL

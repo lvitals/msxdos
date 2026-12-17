@@ -1,0 +1,23 @@
+DISKS - disks, SD cards and IDE
+-------------------------------
+Floppy drives are those of the disk
+ROMs. SD Mapper and Sunrise IDE
+interfaces have a driver loaded from
+CONFIG.SYS (DEVICE=SDMAPPER.DRV,
+DEVICE=SUNRISE.DRV); each device
+(card, disk) gets drives, mapped to
+its partitions. DRIVERS, DEVINFO and
+DRVINFO show them.
+
+FDISK makes partitions: FAT12 up to
+32M, FAT16 up to 4G each; only the
+primary ones start the system. MAPDRV
+maps a drive to another partition or
+to a disk image file. LOCK makes a
+card that is not changed faster.
+
+INSTALL puts the system on a card or
+disk; the firmware of the interface
+then starts it from the active
+partition (ESC held at boot skips
+it).

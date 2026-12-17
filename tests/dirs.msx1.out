@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  CONFIG.SYS RAN
+  AUTOEXEC.BAT RAN
+  A:\>set
+  COLOR=BLUE
+  PATH=A:\BIN
+  A:\>md old
+  A:\>rndir old new
+  A:\>md new\sub
+  A:\>cd new\sub
+  A:\NEW\SUB>cd \
+  A:\>rd new\sub
+  A:\>rd new
+  A:\>cd new
+  *** Directory not found
+  A:\>dir config.sys
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  CONFIG   SYS        90 01-01-80
+   90 bytes in 1 file   514K free
+  A:\>.
+

@@ -1,0 +1,6 @@
+RETURN - ends a GOSUB routine
+-----------------------------
+RETURN [~label]
+
+Back after the GOSUB, or to ~label.
+Only in .BTM files. HELP GOSUB.

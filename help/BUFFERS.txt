@@ -1,0 +1,14 @@
+BUFFERS - number of disk buffers
+--------------------------------
+BUFFERS [[=] number]
+
+(none)   shows the number
+number   sets it: as many as fit
+
+Default 5. More than 10 is seldom
+faster. They share memory with the
+environment and the open files: if
+SET, COPY or CONCAT say 'Not enough
+memory', fewer buffers may help.
+
+BUFFERS 10

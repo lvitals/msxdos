@@ -1,0 +1,11 @@
+MODE - columns and rows
+-----------------------
+MODE columns [rows]
+
+columns  1 to 80 (above 40: MSX2)
+rows     1 to 26 (24 are visible)
+
+Clears the screen.
+
+MODE 80
+MODE 40 15

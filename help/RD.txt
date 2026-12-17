@@ -1,0 +1,3 @@
+RD - removes directories
+------------------------
+RD is RMDIR: see HELP RMDIR.

@@ -1,0 +1,25 @@
+DIR - lists files
+-----------------
+DIR [/S] [/H] [/W] [/P] [/2]
+    [compound-filespec]
+
+/W   wide: names only
+/2   two files a line (80 columns)
+/S   subdirectories too, each one
+     with its files
+/H   hidden and system files too
+/P   pauses at each screen
+
+FRED is FRED.*, .COM is *.COM. Each
+file: name, attributes (r read only,
+h hidden, s system), size, date and
+time. Then the count, the size and
+the free space.
+Sizes of 10K or more are in K; the
+DIRK item changes that (HELP ENV),
+DIRB shows bytes.
+
+DIR /W
+DIR UTILS+HELP/P
+DIR .COM
+DIR *.TXT /S

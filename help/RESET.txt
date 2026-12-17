@@ -1,0 +1,3 @@
+RESET - resets the computer
+---------------------------
+RESET

@@ -1,0 +1,25 @@
+mode 0
+  A:\>dir/w c:
+   Volume in drive C: is SDCARD1
+   Directory of C:\
+
+  HELLO   .TXT    COMMAND .COM
+  sub
+   71K in 3 files 32608K free
+  A:\>type c:sub\config.sys
+  DEVICE=SDMAPPER.DRV
+
+  A:\>type c:hello.txt
+  Hello from the IDE disk
+
+  A:\>.
+
+
+
+
+
+
+
+
+
+

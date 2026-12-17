@@ -1,0 +1,14 @@
+RENAME - renames files
+----------------------
+RENAME [/S] [/H] [/P]
+       compound-filespec filename
+REN ... is the same.
+
+? and * in the new name keep the
+characters of the old one.
+/H   hidden and system files too
+/S   subdirectories too (DOS 1 mode)
+/P   pauses at each screen
+
+REN FILE1 FILE2
+REN *.DOC *.OLD

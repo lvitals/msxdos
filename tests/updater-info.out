@@ -1,0 +1,50 @@
+mode 0
+  Starting MSX-DOS.........
+  FBLabs SDHC driver v1.0.7
+  Slot expanded and Memory Mapper enabl
+  ed
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>sdmupd /i
+  SD Mapper flash updater
+  SD Mapper v1 in slot 1-1, AMD AM29F01
+  0
+  4800h: 3Eh: card 1 in, card 2 out,
+    RAM switch on, Mapper mode, b6 0 b7
+   0
+  Slot 1 is expanded:
+   1-0: nothing found
+   1-1: the flash and the SD cards
+   1-2: MegaRAM
+   1-3: mapper, 512K (in use by the DOS
+  )
+
+  A:\>.
+
+
+
+mode 0
+  Starting MSX-DOS.........
+  FBLabs SDHC driver v1.0.7
+  Slot expanded and Memory Mapper enabl
+  ed
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>sdmupd /i
+  SD Mapper flash updater
+  SD Mapper v2 in slot 1-0, SST SST39SF
+  020, half 0 (SW1)
+  7FF0h: 1h: RAM switch on, SW1 0
+  Slot 1 is expanded:
+   1-0: the flash and the SD cards
+   1-1: mapper, 512K (in use by the DOS
+  )
+   1-2: nothing found
+   1-3: nothing found
+
+  A:\>.
+
+
+
+
+

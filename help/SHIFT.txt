@@ -1,0 +1,12 @@
+SHIFT - shifts the batch arguments
+----------------------------------
+SHIFT [/n]
+
+%1 becomes %0, %2 becomes %1... With
+/n, from %n on (the ones below stay).
+Batch files only.
+
+  ~LOOP
+  ECHO %1
+  SHIFT
+  IF NOT {%1} == {} GOTO ~LOOP

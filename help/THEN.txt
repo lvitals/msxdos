@@ -1,0 +1,6 @@
+THEN - see IF and IFF
+---------------------
+THEN [command]
+
+Runs the command: THEN is for the
+look of IF and IFF.

@@ -1,0 +1,16 @@
+SHELLRAM - RAM segment of the shell
+-----------------------------------
+SHELLRAM [ON|OFF [/T]]
+
+(none)   shows the state
+OFF      gives the 16K segment back:
+         no history, aliases or
+         %_SHELL%; the TPA is 1K less
+ON       takes a segment again
+/T       not saved in the SHELLRAM
+         item: only until the shell
+         starts again
+
+The state survives BASIC and CALL
+SYSTEM. With no free segment, the
+shell starts with it OFF.

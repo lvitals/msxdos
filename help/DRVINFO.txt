@@ -1,0 +1,10 @@
+DRVINFO - what each drive is
+----------------------------
+DRVINFO
+
+For each drive in use: its driver and
+device (or relative unit), the disk
+image file mounted on it, the drive
+it is a ghost of, or the RAM disk.
+Also DRVINFO.COM (TOOLS) and CALL
+DRVINFO.

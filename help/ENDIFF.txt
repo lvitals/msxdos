@@ -1,0 +1,7 @@
+ENDIFF - ends an IFF block
+--------------------------
+ENDIFF [command]
+
+Back to the previous level and its
+command mode, then runs the command,
+if any. HELP IFF.

@@ -1,0 +1,3 @@
+REN - renames files
+-------------------
+REN is RENAME: see HELP RENAME.

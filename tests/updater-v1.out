@@ -1,0 +1,50 @@
+mode 0
+  Starting MSX-DOS.........
+  FBLabs SDHC driver v1.0.7
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  C:\>sdmupd /b:old.rom new.rom
+  SD Mapper flash updater
+  SD Mapper v1 in slot 1, AMD AM29F010
+  Image: MSXDOS firmware, SD Mapper v1
+  Saving the flash to old.rom .........
+  ....................... OK
+  Erasing .............................
+  ... OK
+  Writing .............................
+  ... OK
+  Verifying ...........................
+  ..... OK
+  Done: turn the MSX off and on.
+
+  C:\>.
+
+
+
+mode 0
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  C:\>sdmupd other.rom
+  SD Mapper flash updater
+  SD Mapper v1 in slot 1, AMD AM29F010
+  Image: MSXDOS firmware, SD Mapper v2
+  It is for the SD Mapper v2.
+  /F writes it anyway.
+
+  C:\>sdmupd old.rom
+  SD Mapper flash updater
+  SD Mapper v1 in slot 1, AMD AM29F010
+  Image: MSXDOS firmware, SD Mapper v1
+  Erasing .............................
+  ... OK
+  Writing .............................
+  ... OK
+  Verifying ...........................
+  ..... OK
+  Done: turn the MSX off and on.
+
+  C:\>.

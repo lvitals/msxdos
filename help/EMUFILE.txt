@@ -1,0 +1,26 @@
+EMUFILE - disk image emulation
+------------------------------
+EMUFILE [opts] datafile image...
+EMUFILE SET datafile [O|P]
+        [-5|-6] [-C] [-S] [-8] [-F]
+        [-X]
+EMUFILE K
+
+The first form makes the data file
+(.EMU) with the images (contiguous,
+see CONCLUS):
+-b n    image mounted at boot, 1-9
+        or A-W (default 1)
+-a addr page 3 work area, C000-FFEF
+-p      lists the images and keys
+SET boots the emulation (the computer
+resets): O once (default), P each
+boot (persistent storage).
+-5 -6   50 or 60 Hz
+-c      no ghost floppy drive
+-s      no disk ROM kernels
+-8      R800 (turbo R)
+-f      no built-in firmware
+-x      only these flags
+K ends the persistent emulation (boot
+with 0 pressed first). EMUKILL too.

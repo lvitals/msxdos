@@ -1,0 +1,10 @@
+SYSVER - reported DOS version
+-----------------------------
+SYSVER major.minor
+
+Changes the version of MSXDOS.SYS
+that the DOSVER call reports, for
+programs that refuse a lower one. VER
+does not change.
+
+SYSVER 2.31

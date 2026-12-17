@@ -1,0 +1,16 @@
+KMODE - Kanji screen mode
+-------------------------
+KMODE mode
+KMODE [mode] /S [d:]
+
+mode  OFF (the MSX screen) or 0-3, as
+      CALL KANJI<n>; needs the Kanji
+      driver (CALL KANJI in BASIC)
+/S    the disk boots in that mode,
+      installing the driver (no
+      longer MSX-DOS 1); it asks
+      first. Not for PC style boot
+      sectors (FIXDISK /S first)
+
+KMODE 3
+KMODE /S B:

@@ -1,0 +1,14 @@
+BASIC - goes to MSX Disk BASIC
+------------------------------
+BASIC [program]
+
+program  a BASIC program, loaded and
+         run (RUN "program").
+
+The RAM disk stays. CALL SYSTEM in
+BASIC comes back to MSX-DOS, running
+REBOOT.BAT; CALL SYSTEM("command")
+runs that command instead.
+
+BASIC
+BASIC MYPROG.BAS

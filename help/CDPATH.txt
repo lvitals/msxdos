@@ -1,0 +1,17 @@
+CDPATH - search path of CD
+--------------------------
+CDPATH [[+|-] [d:]path [[d:]path...]]
+
+(none)   shows it
+paths    sets it
++ paths  adds them at the end
+- paths  removes them
+
+The directories CD, CDD and CHDIR look
+in when the directory is not in the
+current one; full paths with the drive
+are best. Kept in the CDPATH item (255
+characters at most).
+
+CDPATH E:\UTILS\ E:\TEXT\
+CDPATH +A:\COM

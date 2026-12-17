@@ -1,0 +1,2047 @@
+#include "kernel.h"
+
+__asm
+	.globl	Q_VAL_FIB, Q_RW_UNIT, Q_GET_VOLID, Q_CP_VOLID, Q_CP_FLSTR, Q_BUILR_UPB
+	.globl	Q_BUILD_UPB, Q_FIND_UPB, Q_NEW_UPB, Q_ZAP_CD, Q_READ_UNIT, Q_CALL_UNIT
+	.globl	Q_ZAP_ALL, Q_LG_TO_PHYS, Q_CALL4_PRESERVE_ALT
+	.text
+Q_VAL_FIB:
+
+/* This routine is called  whenever  a  KBDOS  call  is  made  to  access  a */
+/* particular  logical  unit  number.   It does the translation from logical to */
+/* physical unit number, and does all the necessary processing to  ensure  that */
+/* the  disk  in the drive is correct.  If B=0 (new FIB) then the volume-id for */
+/* the current disk will be copied into the FIB, otherwise (B=1) the  volume-id */
+/* in  the  FIB  will  be used to check that it is the correct disk and will be */
+/* modified if the user ignores a ".WFILE" error. */
+
+/* If B=2 then the logical->physical unit number translation and checking  is */
+/* done,  and  any  dirty buffers for the disk are flushed.  If there is no UPB */
+/* for this drive ("UD_TIME" < 2) then a normal validation (as if B=0) will  be */
+/* done,  otherwise  the timeout will just be reset to the maximum value.  This */
+/* is used in the absolute sector read and write functions to suppress most  of */
+/* the disk checking. */
+
+/* Entry:    C = Logical unit number (0=default, 1=A: etc) */
+/* B = 0 => New FIB, so any disk will do. */
+/* 1 => Old FIB, so volume-id must match */
+/* the volume-id in the FIB. */
+/* 2 => New FIB, but only validate if no current UPB. */
+/* IX -> Fileinfo block (FIB) */
+/* Returns:  A =  Error code, zero if successful.  Z-flag */
+/* will NOT be set appropriately on return. */
+/* HL -> Unit descriptor for this unit (if A=0) */
+/* Corrupts:   AF,BC,DE,HL,PAGE1 */
+
+/* Assumes:    UD_VOLUME_ID > UD_TIME */
+
+/* Note: the flag returned by BUILD_UPB is not checked when B=1, */
+/* since this flag only makes sense when invoked from F_RDDRV/F_WRDRV, */
+/* and these routines always invoke VAL_FIB with B=2. */
+
+	ld	a,c	/* Convert logical unit number */
+	call	Q_LG_TO_PHYS	/* to physical unit number. */
+	ld	(PHYS_UNIT),a	/* Record physical unit number */
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)	/* Get pointer to unit */
+	ld	a,d	/* descriptor into DE. */
+	or	e
+	ld	a,c	/* Give an error return if */
+	ret	z	/* this unit does not exist. */
+
+	push	de	/* Save unit descriptor pointer */
+
+/* --------------------------------- */
+
+	pop	hl
+	push	hl
+	push	hl
+	ld	bc,UD_TIME	/* unit descriptor and skip if */
+	add	hl,bc	/* it is zero since this means */
+	ld	a,(hl)	/* that there is no current */
+	pop	hl
+	or	a	/* UPB for this unit. */
+	jr	z,valfib2
+	call	HAS_UPB	/* Don't take the shortcut if UD_TIME is set */
+	jr	z,valfib2	/* but no UPB was ever built (non-FAT disk */
+/* previously seen by _RDDRV or _WRDRV) */
+	call	IS_FIXED_OR_LOCKED	/* Skip all if disk is fixed or locked */
+	ld	a,0
+	pop	hl
+	ret	c
+	push	hl
+valfib2:
+
+	dec	b	/* Skip if B<>1 */
+	jr	nz,not_opened
+
+	pop	hl
+
+	push	hl
+
+wfile_loop:
+	push	ix
+	pop	hl	/* DE -> required volume-id */
+	ld	bc,FIB_VOLUME_ID	/* in the FIB. */
+	add	hl,bc
+	ex	de,hl
+
+	pop	hl
+
+	call	UD_TICK	/* Make UD_TIME up to date. */
+
+	push	ix
+	push	hl	/* Look at UD_TIME field of */
+	ld	c,UD_TIME	/* unit descriptor and skip if */
+	add	hl,bc	/* it is zero since this means */
+	ld	a,(hl)	/* that there is no current */
+	or	a	/* UPB for this unit. */
+	jr	z,no_cur_upb
+
+	ld	c,UD_VOLUME_ID-UD_TIME	/* HL -> current volume-id in */
+	add	hl,bc	/* unit descriptor. */
+	ld	c,a	/* C := media check timeout */
+
+	push	de
+	call	Q_CP_VOLID	/* Compare volume-id in FIB with */
+	pop	de	/* one in unit descriptor and */
+	jr	z,same_volid	/* skip if they are the same. */
+
+	ld	a,(PHYS_UNIT)	/* If volume-ids are different, */
+	call	Q_FL_PHYS	/* flush buffers for this unit. */
+
+no_cur_upb:
+	pop	hl	/* Get the UPB for the disk in */
+	call	Q_BUILD_UPB	/* this drive and jump to */
+	push	hl	/* test volume-id. */
+	ld	c,1	/* C=1 => not current volume-id */
+	jr	check_volid
+
+same_volid:
+	pop	hl	/* SAME VOLUME REQUIRED */
+	push	hl
+	dec	c	/* If timeout is 1 then always */
+	jr	z,get_a_new_upb	/* get a new UPB. */
+	dec	c	/* If timeout >2 then assume */
+	jr	nz,cur_volid_2	/* same UPB, otherwise (=2) */
+	call	MEDIA_CHECK	/* do a media check and assume */
+	jr	z,cur_volid_2	/* same UPB if "not changed". */
+/* call	DO_MEDIA_CHANGE */
+/* jr	get_a_new_upb_done */
+get_a_new_upb:
+	call	DO_MEDIA_CHANGE	/* BUILD_UPB		;Get a new UPB for the disk */
+get_a_new_upb_done:
+	ld	c,0	/* and set C=0 => current volid */
+
+check_volid:
+	call	SET_TIMEOUT	/* Reset UD_TIME to maximum. */
+	push	de
+	call	Q_GET_VOLID	/* Point HL at volume-id from */
+	pop	de	/* new UPB and compare it with */
+	call	Q_CP_VOLID	/* the one we want. */
+	pop	hl
+	push	hl
+	jr	nz,wrong_volid	/* Jump if it is the wrong vol-id */
+	dec	c	/* CORRECT VOLUME ID.  If it is */
+	jr	nz,cur_volid_2	/* the same as before then jump. */
+	call	Q_NEW_UPB	/* Otherwise setup the new UPB */
+	call	Q_INV_UD	/* and invalidate any old */
+/* buffers for the drive. */
+cur_volid_2:
+	jr	current_volid
+
+wrong_volid:
+	ld	a,E_WFILE	/* Tell the user that he is */
+	ld	de,0xFFFF	/* trying to access the file on */
+	ld	b,d
+	call	Q_C_DISK_ERR	/* the wrong disk and get his */
+/* response (no IGNORE) */
+	pop	hl	/* If IGNORE jump to alter FIB */
+	jr	nz,ignore_wfile	/* and use new disk. */
+	pop	ix
+	push	hl	/* If RETRY then loop back to */
+	jr	wfile_loop	/* try a new disk. */
+
+/* --------------------------------- */
+
+not_opened:
+	pop	hl	/* Flush all buffers for this */
+	call	Q_FL_UD	/* physical unit. */
+
+	call	UD_TICK	/* Make UD_TIME up to date. */
+
+	push	ix
+	push	hl	/* Look at UD_TIME field of */
+	ld	de,UD_TIME	/* unit descriptor and if it is */
+	add	hl,de	/* 0 or 1 then jump to get a new */
+	ld	a,(hl)	/* UPB for this unit. */
+
+	pop	hl
+#if 0
+	dec	b	/* If B=2 on entry then skip */
+	jr	z,got_new_volid	/* to assume current disk. */
+#endif
+	or	a
+	jr	z,no_curr_upb
+
+#if 1
+	dec	b	/* If B=2 on entry then skip */
+	jr	z,got_new_volid	/* to assume current disk. */
+#endif
+
+	call	HAS_UPB	/* If UD_TIME is set but no UPB was ever */
+	jr	z,no_curr_upb	/* built (non-FAT disk previously seen by */
+/* _RDDRV or _WRDRV), always get a new UPB */
+
+	dec	a	/* If timeout is 1 then always */
+	jr	z,no_curr_upb	/* get a new UPB. */
+	dec	a	/* If timeout >2 then assume */
+	jr	nz,got_old_volid	/* same UPB.  Otherwise 2. */
+	call	IS_FIXED_OR_LOCKED	/* Assume disk unchanged */
+	jr	c,got_old_volid	/* if drive is locked */
+	call	CHECK_MNT	/* or has a file mounted */
+	jr	nz,got_old_volid
+
+	call	MEDIA_CHECK	/* Do a media check call. */
+	jr	c,not_sure	/* If "not sure" or "changed" */
+	jr	z,got_old_volid	/* then get new UPB else */
+not_sure:
+	call	DO_MEDIA_CHANGE	/* assume same one. !!! */
+	jr	no_curr_upd_done
+
+no_curr_upb:
+	call	MEDIA_CHECK
+	call	nz,DO_MEDIA_CHANGE
+no_curr_upb2:
+	call	Q_BUILD_UPB	/* Get the new UPB. */
+no_curr_upd_done:
+	jr	z,ignore_wfile
+	call	SET_TIMEOUT	/* Don't try to parse FAT boot sector */
+	jr	no_dos_disk	/* if the disk is not FAT at all */
+/* Note: in this state ("valid but non-FAT disk", entered via _RDDRV */
+/* or _WRDRV) UD_TIME is set but no UPB exists and the FAT12/FAT16 */
+/* flags in UD_FLAGS remain clear. The validation shortcut paths */
+/* check those flags (via HAS_UPB) so that file operations on such */
+/* a drive always retry BUILD_UPB and report "not a DOS disk" */
+/* instead of silently working over an empty UPB. */
+
+ignore_wfile:
+	call	Q_NEW_UPB	/* Set up the unit descriptor. */
+	call	Q_INV_UD	/* Invalidate any old buffers */
+/* for the drive. */
+
+got_new_volid:
+	call	SET_TIMEOUT	/* Reset UD_TIME to its maximum */
+got_old_volid:
+	pop	de
+	push	de	/* DE -> FIB */
+	push	hl
+
+	ld	bc,UD_VOLUME_ID
+	add	hl,bc
+	ex	de,hl	/* Copy the four byte volume-id */
+	ld	c,FIB_VOLUME_ID	/* from the unit descriptor */
+	add	hl,bc	/* into the FIB. */
+	ex	de,hl
+	ld	c,4
+	ldir
+
+current_volid:
+	pop	hl
+no_dos_disk:
+	pop	ix	/* Restore FIB pointer */
+	xor	a	/* Zero error code */
+	ret
+
+/* This subroutine will check if a device is either fixed, or removable but locked. */
+
+/* Entry:    HL = Unit descriptor */
+/* Returns:  C it drive is fixed or locked, NC otherwise */
+/* Corrupts: none */
+
+IS_FIXED_OR_LOCKED:
+	push	hl
+	ex	(sp),ix
+	push	bc
+	ld	b,a
+
+	ld	a,(ix+UD_DFLAGS)
+	and	UFM_DB+UFM_RM
+	cp	UFM_DB	/* msxdos + not removable? */
+	scf
+	jr	z,CHKLCK2
+
+	bit	UF_LCK,(ix+UD_FLAGS)
+	scf
+	jr	nz,CHKLCK2
+	or	a
+
+CHKLCK2:
+	ld	a,b
+	pop	bc
+	ex	(sp),ix
+	pop	hl
+	ret
+
+CHECK_MNT:
+	push	hl
+	ex	(sp),ix
+	bit	UF_MNT,(ix+UD_FLAGS)
+	ex	(sp),ix
+	pop	hl
+	ret
+
+/* Check whether a unit descriptor holds a valid UPB: every UPB accepted by */
+/* the system is FAT12 or FAT16, so at least one of the corresponding flags */
+/* is set in UD_FLAGS whenever NEW_UPB has been run for the unit. A unit with */
+/* UD_TIME set but none of these flags set is a "valid but non-FAT disk" as */
+/* seen by _RDDRV or _WRDRV (see no_curr_upd_done above). */
+
+/* Entry:     HL = Unit descriptor */
+/* Returns:   Z => no UPB, NZ => UPB exists */
+/* Preserves: A, BC, DE, HL */
+
+HAS_UPB:
+	push	hl
+	push	de
+	ld	de,UD_FLAGS
+	add	hl,de
+	ld	e,a	/* Preserve A across the check */
+	ld	a,(hl)
+	and	UFM_F2+UFM_F6
+	ld	a,e	/* (doesn't affect the Z flag from the AND) */
+	pop	de
+	pop	hl
+	ret
+
+Q_RW_UNIT:
+
+/* This routine is used do any sector read or write operations, except  those */
+/* done  internally  by  the  "BUILD_UPB"  routine.  It first calls VAL_SAME to */
+/* ensure that the correct disk is in the drive and then  does  the  operation. */
+/* Any  error  from  the operation will be returned to the caller.  The UD_TIME */
+/* field will be set to UD_MEDIA_CHECK_TIMEOUT to start the MEDIA CHECK timeout going again. */
+
+/* Entry:        HL = Address of unit descriptor */
+/* A = Command code (RD_CMD or WR_CMD) */
+/* BC,DE,IX = Parameters for CALL_UNIT */
+/* Returns:       A = Return code from unit handler */
+/* BC,DE = Results from CALL_UNIT */
+/* Corrupts:   AF,BC,DE */
+
+	call	VAL_SAME	/* Validate disk in this unit */
+
+	call	Q_CALL_UNIT	/* Do the read/write operation */
+
+SET_TIMEOUT:
+	push	hl	/* Set media check timeout to */
+
+	call	UD_TICK	/* Make UD_TIME up to date. */
+
+	ex	(sp),ix	/* maximum value since unit */
+	ld	(ix+UD_TIME),UD_MEDIA_CHECK_TIMEOUT	/* has just been accessed.  If */
+	ex	(sp),ix	/* DISK_ERR is called then this */
+	pop	hl	/* will be set back to 1. */
+
+	or	a	/* Return with flags set */
+	ret
+
+VAL_SAME:
+
+/* This routine is called to make sure that the disk in a drive is  the  same */
+/* as  the  current  one  defined  in the unit descriptor.  It is called before */
+/* flushing a buffer for this unit.  A MEDIA CHECK call is  done  to  the  disk */
+/* driver  if the timeout has expired.  If this call returns "not sure" then it */
+/* assumes that the disk has changed if the system variable "DSK_CHK" is  zero, */
+/* and  assumes  that  it  has  not  otherwise.   If  MEDIA CHECK returns "disk */
+/* changed" then a BUILD UPB call will be done to see whether it is in fact the */
+/* same  disk,  by  comparing volume id's.  If they are different then the user */
+/* will be given a "Wrong disk" message and asked to retry.  If  the  disks  do */
+/* not  have  volume-id's  on  then  it will be assumed to be the correct disk, */
+/* unless the media byte is different. */
+
+/* Entry:      HL = Address of unit descriptor */
+/* Returns:    None */
+/* Corrupts:   None */
+
+/* Assumes:    UD_MEDIA_DESC_BYTE=UD_VOLUME_ID+4 */
+
+	push	af
+
+	push	de
+	push	hl
+	ld	de,UD_TIME	/* HL -> UD_TIME byte of unit */
+	add	hl,de	/* descriptor. */
+	ld	a,(hl)
+	cp	2
+	pop	hl
+	push	bc
+	jr	c,chk_same_do	/* If UD_TIME=0 or 1 there's no UPB so build one */
+
+	call	IS_FIXED_OR_LOCKED	/* If fixed or locked media do nothing more */
+	jr	c,not_changed
+
+	call	UD_TICK	/* Make UD_TIME up to date. */
+	cp	3	/* If UD_TIME>2 then the timeout */
+	jr	nc,not_changed	/* has not expired so return without further checking. */
+
+	cp	2	/* If UD_TIME=2 then do a media */
+	call	z,MEDIA_CHECK	/* check call, otherwise assume */
+	jr	z,not_changed	/* that disk has changed. */
+
+chk_same_do:
+	push	ix	/* Get a new UPB for this unit */
+chk_same_loop:
+	call	DO_MEDIA_CHANGE	/* from the unit handler. */
+
+	ld	ix,UPB_BUF
+	call	Q_NEW_UPB
+
+	call	TEST_SAME_DISK	/* Test whether volume-id's are */
+	jr	z,same_disk	/* the same and jump if so. */
+
+	ld	a,E_WDISK	/* WRONG DISK IN DRIVE.  Report */
+	ld	de,0xFFFF	/* to user, not allowing */
+	ld	b,d
+	call	Q_C_DISK_ERR	/* an ignore response and */
+	jr	chk_same_loop	/* with invalid sector number. */
+
+same_disk:
+	pop	ix	/* Restore caller's registers */
+not_changed:
+	pop	bc
+pop_deaf_ret:
+	pop	de
+pop_af_ret:
+	pop	af
+	ret
+
+MEDIA_CHECK:
+
+/* This routine does a media check call to a unit handler, and if the result */
+/* is "not sure" it translates it into "changed" or "not changed" depending  on */
+/* whether the system variable DSK_CHK is zero or 0FFh.  If it is zero then  it */
+/* assumes "changed", if it is 0FFh then it assumes "not changed".  Any  errors */
+/* from  the  disk driver except for "not ready" are ignored and "disk changed" */
+/* is returned.  This avoids confusion from badly behaved old disk drivers  and */
+/* "BUILD_UPB"  will detect any errors itself.  A "not ready" error is reported */
+/* to the user so that the delay will  only  occur  once,  and  "disk  changed" */
+/* returned so the retry will be done in "BUILD_UPB". */
+
+/* Entry:           HL =  Address of appropriate unit descriptor */
+/* Returns:    NC &  Z => Disk has not changed */
+/* NC & NZ => Disk has changed */
+/* C &  Z => Not sure, interpret as not changed */
+/* C & NZ => Not sure, interpret as changed */
+/* Corrupts:   AF */
+
+/* First check if partition assignment is pending, if so return "changed" */
+
+	push	ix
+	push	hl
+	pop	ix
+	bit	UF_PAP,(ix+UD_DFLAGS)
+	pop	ix
+	jr	z,MCHK0
+	ld	a,1
+	or	a	/* NC, NZ */
+	ret
+
+MCHK0:
+	call	_MCHECK
+	ret	z
+	ret	nc	/* If not "not sure interpret as changed", return */
+
+	push	hl
+	ex	(sp),ix
+	ld	a,(ix+UD_DFLAGS)
+	ex	(sp),ix
+	pop	hl
+	bit	UF_DBD,a
+	jr	nz,MCHECK2
+	ld	a,1	/* Return C & NZ (not sure, assume changed) if not a msxdos driver */
+	or	a
+	scf
+	ret
+
+MCHECK2:
+	bit	5,a	/* Valid checksum? */
+	scf
+	ccf
+	ret	z	/* No: return not changed, as we haven't had the opportunity to build a UPB yet */
+
+	push	bc
+	push	de
+	push	ix
+	push	hl
+	pop	ix
+	push	ix
+	xor	a
+	ld	e,a
+	ld	d,a
+	ld	bc,(DATA_SEG)
+	ld	b,1
+	ld	ix,UPB_BUF
+	call	Q_READ_UNIT
+	or	a
+	jr	z,MCHECK_NOERR
+
+	cp	E_NRDY	/* Only "not ready" is reported */
+	ld	de,0xFFFF	/* to user, all other errors */
+	ld	b,d
+	call	z,Q_C_DISK_ERR
+	xor	a
+	jr	MCHECKEND	/* are reported as "changed" */
+MCHECK_NOERR:
+	ld	a,(ix+0x26)
+	and	0x28
+	cp	0x28
+	jr	z,MCHK_NODIRTYFLAG
+	ld	(ix+0x26),0	/* Clear dirty disk flag for the checksum */
+MCHK_NODIRTYFLAG:
+	ld	b,0
+	ld	hl,0
+	ld	ix,UPB_BUF
+MCHKL:
+	ld	e,(ix)
+	ld	d,(ix+1)
+	add	hl,de
+	inc	ix
+	inc	ix
+	djnz	MCHKL
+
+	pop	ix
+	push	ix
+	ld	e,(ix+UD_CHKSUM)
+	ld	d,(ix+UD_CHKSUM+1)
+	or	a
+	sbc	hl,de
+	ld	a,h
+	or	l
+	jr	z,MCHECKEND	/* Same checkusm: return NC & Z (not changed) */
+	ld	a,1	/* Different checksum; return NC & NZ (changed) */
+	or	a
+
+MCHECKEND:
+	pop	hl
+	pop	ix
+	pop	de
+	pop	bc
+	ret
+
+_MCHECK:
+	push	bc
+	push	de
+
+	ld	a,MC_CMD	/* Media check command */
+	call	Q_CALL_UNIT	/* Call the device driver */
+
+	jr	z,no_media_err
+	cp	E_NRDY	/* Only "not ready" is reported */
+	ld	de,0xFFFF	/* to user, all other errors */
+	ld	b,d
+	call	z,Q_C_DISK_ERR	/* are suppressed and "disk */
+	ld	b,0xFF	/* changed" is returned. */
+
+no_media_err:
+	dec	b
+	jr	z,media_ret	/* Return Z & NC if not changed */
+	inc	b
+	jr	nz,media_ret	/* Return NZ & NC if changed */
+	ld	a,(DSK_CHK)	/* NOT SURE so look at the */
+	inc	a	/* variable and return Z if it */
+	scf	/* is 0FFh, and NZ otherwise. */
+/* Carry set => NOT SURE */
+media_ret:
+	pop	de
+	pop	bc
+	ret
+
+TEST_SAME_DISK:
+
+/* This routine is called by "VAL_SAME" and also by "VAL_FIB" if it is  using */
+/* a  new  FIB.   It just compares the new volume-id read by BUILD_UPB with the */
+/* one currently in the unit descriptor and return with the Z-flag set or clear */
+/* to indicate whether they are the same.  If the volume-id's are the same then */
+/* it also checks that the media descriptor bytes are the same.   This  routine */
+/* must NOT BE CALLED if the UD_TIME byte in the unit descriptor is zero. */
+
+/* Entry:         HL =  Address of unit descriptor */
+/* IX -> UPB as read in by BUILD_UPB */
+/* Returns:   Z-flag -  Set (Z) => volid and media byte are the same */
+/* Clear (NZ) => volid or media byte are different */
+/* DE -> UD_VOLUME_ID+4 (only if Z-flag set) */
+/* Corrupts:   AF,BC,DE */
+
+	push	hl
+	call	Q_GET_VOLID	/* Point DE at volume-id in this */
+	ex	de,hl	/* UPB, or default if none. */
+	pop	hl
+
+	push	hl	/* Now compare volume-id with */
+	ld	bc,UD_VOLUME_ID	/* the current one for this */
+	add	hl,bc	/* unit */
+	call	Q_CP_VOLID
+	jr	nz,pop_hl_ret	/* Jump if volume-id different */
+	ld	a,(hl)
+	cp	(ix+UPB_MEDIA_DESC_BYTE)
+pop_hl_ret:
+	pop	hl	/* then assume it is same disk. */
+	ret
+
+Q_GET_VOLID:
+
+/* This routine simply points HL at the volume-id and dirty-disk-flag  for  a */
+/* UPB pointed to by IX (as read in by BUILD_UPB).  If there is no volume-id in */
+/* the UPB then a default one in ROM will be used. */
+
+/* Entry:      IX -> UPB as read in by BUILD_UPB */
+/* Returns:    HL -> 4 byte volume-id.  (HL-1) or (HL-2) is dirty-disk-flag */
+/* A = 00h (and Z-flag set) => volume-id in boot sector */
+/* = FFh (and Z-flag clear) => default volume-id */
+/* B = 0: default volume-id */
+/* 1: DOS 2.20 boot sector */
+/* 2: standard boot sector */
+/* Corrupts:   AF,B,DE,HL */
+
+/* Assumes:    UPB_DIRTY_FLAG=UPB_VOLUME_ID+6     UPB_RANDOM_ID=UPB_DIRTY_FLAG+1 */
+
+	push	ix
+	pop	hl
+	ld	de,UPB_VOLUME_ID
+	add	hl,de
+	ld	de,vid_str
+	ld	b,6
+	call	Q_CP_FLSTR	/* Test for "VOL_ID" (DOS 2.20 disk) */
+	ld	b,1
+	jr	z,ok_volid
+
+	ld	a,(ix+UPB_EXTENDED_SIGNATURE)
+	and	0x28	/* Test for EBS signature (standard disk) */
+	cp	0x28
+	jr	nz,no_volid
+
+	push	ix
+	pop	hl
+	ld	de,UPB_FILESYSTEM
+	add	hl,de
+	ld	de,fat_str
+	ld	b,4
+	call	Q_CP_FLSTR	/* Test for "FAT1x" string (standard disk) */
+	jr	nz,no_volid
+	ld	b,2
+
+/* --- Volume Id found */
+
+ok_volid:
+	push	ix
+	pop	hl
+	ld	de,UPB_RANDOM_ID
+	add	hl,de
+	xor	a
+	ret
+
+/* --- Volume Id not found */
+
+no_volid:
+	ld	hl,def_volid+1
+	xor	a
+	ld	b,a
+	dec	a
+	ret
+
+vid_str:
+	.ascii	"VOL_ID"
+def_volid:
+	.db	0, 0xFF, 0xFF, 0xFF, 0xFF
+fat_str:
+	.ascii	"FAT1"
+
+Q_CP_VOLID:
+
+/* This really simple little routine  is  hardly  worth  calling  a  separate */
+/* routine.   It  is  given  pointer in HL and DE to two volume-id's, each four */
+/* bytes long, and returns Z or NZ if they are the same or different. */
+
+/* Entry:      HL -> First volume-id */
+/* DE -> Second volume-id */
+/* Returns:    Z-flag   set => volume-ids are the same. HL=HL+4,DE=DE+4,A=B=0. */
+/* clear => volume-ids are different.  HL,DE,B,A undefined. */
+/* Corrupts:   AF,B,DE,HL */
+
+	ld	b,4
+
+/* --- Compare strings of fixed length */
+/* Input: HL, DE=strings, B=length */
+/* Output: Z set if same strings (and then A=B=0, HL=HL+B, DE=DE+B) */
+
+Q_CP_FLSTR:
+	ld	a,(de)
+	sub	(hl)
+	ret	nz
+	inc	de
+	inc	hl
+	djnz	Q_CP_FLSTR
+	ret
+
+/* When a media change is detected, and if the drive is mapped to a */
+/* msxdos driver, unmap all the other drives that were attached */
+/* to the same controller and device (this is done by UNMAPALL routine */
+/* in the kernel ROM page 4). Then reset the UF_FOK flag and jump to */
+/* BUILD_UPB in order to search for the first partition of the new media. */
+
+/* A partition assignment pending (UF_PAP) is a special case: we skip the */
+/* entire unmapping procedure since there was no real media change. */
+
+DO_MEDIA_CHANGE:
+	push	ix
+
+	push	hl
+	pop	ix
+	bit	UF_DBD,(ix+UD_DFLAGS)
+	jr	z,POPIX_BUILD_UPB
+	bit	UF_PAP,(ix+UD_DFLAGS)
+	jr	nz,RESFOK_BUILD_UPB
+
+	push	af
+	push	bc
+	push	de
+	push	hl
+
+	ld	b,(ix+UD_SLOT)
+	ld	c,(ix+UD_RAM_SEGMENT)
+	ld	d,(ix+UD_DEVICE_NUMBER)
+	ld	ix,UNMAPALL
+	call	Q_CALL4_PRESERVE_ALT
+
+	pop	hl
+	pop	de
+	pop	bc
+	pop	af
+
+	push	hl
+	pop	ix
+RESFOK_BUILD_UPB:
+	res	UF_FOK,(ix+UD_DFLAGS)
+	pop	ix
+
+	jr	Q_BUILD_UPB
+
+POPIX_BUILD_UPB:
+	pop	ix
+	jr	Q_BUILD_UPB
+
+Q_BUILR_UPB:
+
+	scf
+	jr	build_upb_common
+
+Q_BUILD_UPB:	/* BUILD_UPB: */
+
+	or	a
+
+/* This routine must produce a new unit parameter block for  the  drive.   It */
+/* does this by reading the boot sector and looking for a UPB there.  If one is */
+/* found then that is returned directly.  If not then the second sector is read */
+/* and  the  first  three bytes checked to see if they look like the start of a */
+/* FAT.  If so then "MAKE_UPB" is called to create a UPB in the buffer from the */
+/* FATID byte. */
+
+/* Entry:      HL = Address of unit descriptor */
+/* Cy = 1: on error, return error code (implicit when calling BUILR_UPB) */
+/* 0: on error, call system error routine (implicit when calling BUILD_UPB) */
+/* Returns:    IX -> UPB_BUF.  UPB will be at (IX+0Bh) onwards. */
+/* A =0 and Z=1: UPB OK */
+/* A<>0 and Z=0: Error code (for BUILR_UPB, or for BUILD_UPB */
+/* with RF_DOS2 set on RW_FLAGS and error is "Not a DOS disk") */
+/* Corrupts:   AF,IX */
+
+build_upb_common:
+	call	bupc
+	ret	nz
+	push	af
+	push	ix
+	push	hl
+	pop	ix
+	res	UF_PAP,(ix+UD_DFLAGS)
+	pop	ix
+	pop	af
+	ret
+
+bupc:
+	push	af
+
+	push	hl
+	pop	ix
+
+	bit	UF_FOK,(ix+UD_DFLAGS)
+	jr	nz,build_upb_okfsec
+	ld	(ix+UD_FIRST_DEVICE_SECTOR),0	/* Start by reading the MBR */
+	ld	(ix+UD_FIRST_DEVICE_SECTOR+1),0	/* (for msxdos drivers only) */
+	ld	(ix+UD_FIRST_DEVICE_SECTOR+2),0
+	ld	(ix+UD_FIRST_DEVICE_SECTOR+3),0
+build_upb_okfsec:
+
+	pop	af
+	push	bc
+	push	de
+	push	af
+	push	ix
+
+build_upb_srchpar:
+	ld	ix,UPB_BUF
+
+try_build_upb:
+	ld	de,0	/* Try to read the boot sector */
+	ld	bc,(DATA_SEG)	/* from the disk and if there */
+	ld	b,1	/* was any error then jump to */
+/* moan to the user about it. */
+	call	Q_READ_UNIT
+	pop	hl
+	jp	nz,build_upb_err
+
+	push	hl
+
+/* If msxdos driver, and UD_FIRST_DEVICE_SECTOR not valid, */
+/* find the first available FAT12 or FAT16 partition. */
+/* For floppy devices, skip partition scanning entirely. */
+
+	ex	(sp),ix
+	ld	a,(ix+UD_DFLAGS)
+	ex	(sp),ix
+	bit	UF_FDD,a
+	jp	nz,build_upb_dof2	/* Floppy: no partition scanning */
+	and	UFM_DB+UFM_FO
+	cp	UFM_DB
+	jp	nz,build_upb_dof2
+
+build_upb_do_findpart:
+	ex	(sp),ix
+	ld	b,(ix+UD_DEVICE_NUMBER)
+	ex	(sp),ix
+
+	pop	hl
+	push	hl
+
+	push	ix
+
+	ld	d,0
+	ld	ix,AUTO_ASPART
+	call	Q_CALL4_PRESERVE_ALT
+
+	pop	ix
+
+	pop	hl	/* Restore unit desciptor */
+	or	a
+	jp	nz,build_upb_notfind
+
+	push	hl
+	ex	(sp),ix
+	set	UF_FOK,(ix+UD_DFLAGS)
+	ex	(sp),ix
+	pop	hl
+
+/* Read boot sector in UPB_BUF, it will be needed later */
+
+	push	hl
+	pop	ix
+	ld	de,0
+	ld	ix,UPB_BUF
+	ld	bc,(DATA_SEG)
+	ld	b,1
+	push	hl
+	push	ix
+	call	Q_READ_UNIT
+	pop	ix
+	pop	hl
+
+	jr	nz,build_upb_err
+	push	hl
+
+build_upb_dof2:
+	ex	(sp),ix
+	set	UF_FOK,(ix+UD_DFLAGS)
+	ex	(sp),ix
+	pop	hl	/* Restore unit desciptor */
+
+/* --- Here, IX=boot sector */
+
+build_upb_dofind:
+	call	Q_FIND_UPB	/* Look for a UPB in the boot */
+	ld	a,0
+	jr	z,found_upb	/* sector & skip if found one. */
+
+/* If no valid UPB found, and are invoking from F_RDDRV or F_WRDRV, */
+/* ignore error and continue. */
+
+build_upb_notfind:
+	bit	RF_DOS2,(iy+IY_RW_FLAGS)
+	ld	a,1
+	jr	nz,found_upb
+
+build_upb_ndos:
+	ld	a,E_NDOS
+build_upb_err:
+	ld	b,a
+	pop	af	/* Restore input Cy */
+	ld	a,b
+	jr	c,found_upb2
+	push	af
+
+	ld	de,0xFFFF	/* If any error then tell */
+	ld	b,d	/* the user and loop back */
+	call	Q_C_DISK_ERR	/* to try it again. */
+	push	hl
+	jp	try_build_upb
+/* .ndos */
+found_upb:
+	pop	de	/* Throw away input AF */
+found_upb2:
+	pop	de
+	pop	bc
+	or	a
+	ret
+
+Q_FIND_UPB:
+
+/* This routine looks at a boot sector and decides whether it  has  a  valid */
+/* looking  UPB in it.  This is done by assuming that there is a UPB, at offset */
+/* 000Bh in the sector and doing some validity checks on  it.   These  validity */
+/* checks are quite rigorous without limiting the formats which can be handled. */
+
+/* Entry:         IX -> Boot sector in buffer */
+/* HL = Address of unit descriptor */
+/* Returns:   Z-flag -   set  => valid UPB at (ix+0Bh) */
+/* clear => no valid UPB */
+/* Corrupts:  AF,BC,DE */
+
+	push	ix
+	ex	(sp),hl
+	ld	de,UPB_SECTOR_SIZE
+	add	hl,de
+	ld	d,(hl)	/* Sector size must always */
+	inc	hl	/* be 200h. */
+	ld	a,(hl)
+	inc	hl
+	sub	2
+	or	d
+	jr	nz,upb_not_found
+
+	or	(hl)
+	jr	z,upb_not_found
+/* cp	128 */
+/* jr	z,upb_not_found	;128 sectors/cluster is not supported. */
+	neg	/* Sectors/cluster must be a non-zero power of 2. */
+	and	(hl)
+	cp	(hl)
+	inc	hl
+	jr	nz,upb_not_found
+
+	inc	hl	/* Ignore number of reserved */
+	inc	hl	/* sectors */
+
+	ld	a,(hl)
+	dec	a	/* Number of FATs must be */
+	cp	7	/* 1...7 (nobody has more */
+	jr	nc,upb_not_found	/* the 7 copies of the FAT!) */
+
+	inc	hl	/* Zero directory entries */
+	ld	a,(hl)	/* means FAT32 drive. */
+	inc	hl
+	or	(hl)
+	jr	z,upb_not_found
+
+	ld	de,UPB_SECTORS_PER_FAT-(UPB_NUM_ROOT_DIR_ENTRIES+1)	/* Ignore "total sectors" */
+	add	hl,de	/* and "media byte". */
+
+	ld	e,(hl)	/* Number of sectors per */
+	inc	hl	/* FAT less than 256. */
+	ld	d,(hl)
+	dec	de
+	inc	d
+	dec	d
+	jr	nz,upb_not_found
+	ex	(sp),ix
+	bit	UF_DBD,(ix+UD_DFLAGS)
+	ex	(sp),ix
+
+	pop	hl	/* Here, IX=boot sector, HL=unit desc */
+	jr	nz,MKDPB_DEVBASED
+	ld	b,(ix+UPB_MEDIA_DESC_BYTE)
+	ld	a,DP_CMD
+	call	Q_CALL_UNIT
+	ret	/* if UPB was OK. */
+
+upb_not_found:
+	pop	hl	/* If anything was wrong with */
+	or	h	/* the UPB then return with */
+	ret	/* Z-flag clear. */
+
+/* Code to make a DPB if it's a msxdos driver */
+/* (the information in the boot sector is used) */
+
+MKDPB_DEVBASED:
+	push	hl
+	push	ix
+	push	ix
+	ex	(sp),hl
+	pop	ix
+	ld	e,(ix+UD_DPB_ADDRESS)
+	ld	d,(ix+UD_DPB_ADDRESS+1)
+	inc	de
+
+	ld	ix,MKDPB
+	call	Q_CALL4_PRESERVE_ALT	/* Since we don't know state of page 1 when KBDOS is called. */
+
+	xor	a
+	pop	ix
+	pop	hl
+	ret
+
+Q_NEW_UPB:
+
+/* This routine is called when a new UPB has been read in for  a  unit.   It */
+/* sets up the unit descriptor with all the details from the new UPB, including */
+/* the volume-id, and zaps the current directory cluster (if one is defined) to */
+/* ensure  that it will be re-searched next time the disk is accessed. The work */
+/* is done by NEW_UPB6 in bank 6 (bank6/upb.c), which ends at ZAP_CD below. */
+
+/* Entry:        HL -> Unit descriptor */
+/* IX -> New UPB (must be UPB_BUF) */
+/* Returns:      None */
+/* Corrupts:     AF,BC,DE */
+
+	push	ix
+	ld	ix,NEW_UPB6+0x8000	/* Bit 15 = bank 6 */
+	call	Q_CALL4_PRESERVE_ALT
+	pop	ix
+	ret
+
+Q_ZAP_CD:
+
+	push	hl
+	push	bc
+	ld	bc,UD_CURRENT_DIR_FIRST_CLUSTER
+	add	hl,bc	/* Look at current dir cluster */
+	pop	bc
+	ld	a,(hl)
+	inc	hl
+	and	(hl)
+	inc	a	/* Skip if it is -ve (root dir) */
+	jr	z,no_cur_dir
+	xor	a
+	ld	(hl),a
+	dec	hl	/* If not -ve then set it to */
+	ld	(hl),a	/* zero to indicate unknown. */
+no_cur_dir:
+	pop	hl
+	ret
+
+/* Input for READ_UNIT (and WRITE_UNIT, now in bank6/dskfmt.c): */
+/* B  = Number of sectors */
+/* DE = First sector (3rd byte is always 0) */
+/* HL = Unit descriptor */
+/* IX = Transfer address */
+
+/* READ_UNIT corrupts BC */
+
+Q_READ_UNIT:
+	ld	a,(DIO_EX_SECTOR)
+	push	af
+	xor	a
+	ld	(DIO_EX_SECTOR),a
+	ld	a,RD_CMD
+	call	Q_CALL_UNIT
+	pop	bc
+	ld	c,a
+	ld	a,b
+	ld	(DIO_EX_SECTOR),a
+	ld	a,c
+	ret
+
+Q_CALL_UNIT:
+
+/* This  routine calls a specified disk driver function.  The required  disk */
+/* driver is specified by a unit handler pointed to by HL, and the function  by */
+/* a  command code in register A.  Register C specifies what RAM segment should */
+/* be put in page-2 when the driver is called and this will  typically  be  the */
+/* segment for disk transfer.  Registers B and DE are general parameters to the */
+/* disk driver, and register IX will be passed to the disk driver in  HL  (this */
+/* may be a transfer address). */
+
+/* The  disk  driver  itself  is  actually  called by the routine "CALL_DRV" */
+/* below. This routine does all the necessary register saving and dispatches to */
+/* individual  function  routines  which do any necessary parameter translation */
+/* and then call "CALL_DRV" below to actually call the disk driver.  Any  error */
+/* code translation required is also done by the individual function routines. */
+
+/* Entry:        HL = Address of unit descriptor */
+/* A = Command code */
+/* C = Page-2 segment number (if required) */
+/* B,DE,IX = Assorted parameters for the unit handler */
+/* (DIO_EX_SECTOR) = sector number bit16-22 (if required) :FAT16 */
+/* Returns:       A = Error code (eg .RNF##), flags set appropriately. */
+/* B,DE = Assorted results from unit handler */
+
+	cp	number_of_cmds	/* Reject if command code is */
+	jp	nc,bad_unit_cmd	/* not a sensible value. */
+
+	push	hl
+	push	hl
+	ex	(sp),iy
+	call	CALLUNIT2
+	pop	iy
+	pop	hl
+	ret
+CALLUNIT2:
+
+	push	af
+	ld	a,(iy+UD_FLAGS)
+	and	UFM_MT
+	jp	z,CUN_NO_MOUNT
+
+/* --- Unit with a file mounted */
+
+	pop	af
+	or	a	/* cp	RD_CMD */
+	jr	z,CUN_RW
+	cp	WR_CMD
+	jr	z,CUN_RW
+
+/* * Treat non-read or write commands */
+
+	ld	c,a
+
+	cp	MC_CMD	/* Check media change: return never changed */
+	ld	a,0
+	scf
+	ccf
+	ld	b,1
+	ret	z
+
+	ld	a,c
+	cp	DP_CMD	/* Get disk parameters: do nothing */
+	ld	a,0
+	ret	z
+
+	ld	a,E_IFORM	/* Format or get format choice string */
+	or	a
+	scf
+	ret
+
+/* * It is a read or write command */
+
+CUN_RW:
+	exx
+	push	hl
+	push	bc
+	exx
+	call	_CUN_RW
+	exx
+	pop	bc
+	pop	hl
+	exx
+	ret
+_CUN_RW:
+
+	push	af
+
+/* >>> A = Command (RD_CMD or WR_CMD), */
+/* B = sector count */
+/* DE = First sector */
+/* IY = Unit descriptor */
+
+/* * Check sector number */
+
+	ld	a,(DIO_EX_SECTOR)
+	or	a
+	jp	nz,RET_RNF_POP
+
+	push	de
+	push	bc
+	exx
+	pop	bc
+	pop	hl
+	ld	c,b
+	ld	b,0
+	add	hl,bc
+	dec	hl	/* HL = Last sector to access */
+	ld	a,(iy+UD_MOUNT_MAX_SECTOR+1)
+	cp	h
+	jp	c,RET_EXX_RNF_POP
+	jr	nz,CUN_OKSEC
+	ld	a,(iy+UD_MOUNT_MAX_SECTOR)
+	cp	l
+	jp	c,RET_EXX_RNF_POP
+CUN_OKSEC:
+	exx
+
+/* * If it's a write command, check the readonly flag */
+
+	pop	af
+	push	af
+	cp	WR_CMD
+	jr	nz,CUN_OKWP
+	bit	0,(iy+UD_MOUNT_FLAGS)	/* Mounted as read only? */
+	jp	nz,RET_WP_POP
+CUN_OKWP:
+
+/* * Convert unit descriptor and sector number to those of the mounted file */
+
+	push	de
+
+	ld	e,(iy+UD_MOUNT_DRIVE)
+	sla	e
+	ld	d,0
+	ld	hl,UNIT_TAB+2
+	add	hl,de
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	ex	de,hl	/* HL=Address of unit descriptor for the drive of the mounted file */
+
+	ex	(sp),hl	/* HL=Sector number, address of unit descriptor in stack */
+	ld	e,(iy+UD_MOUNT_FIRST_DRIVE_SECTOR)
+	ld	d,(iy+UD_MOUNT_FIRST_DRIVE_SECTOR+1)
+	add	hl,de
+	ld	a,0
+	adc	a,(iy+UD_MOUNT_FIRST_DRIVE_SECTOR+2)
+	ld	(DIO_EX_SECTOR),a
+	ex	de,hl	/* DE=Updated sector number */
+
+	pop	hl
+
+/* --- Regular unit (not mounted) */
+/* or mounted unit after unit descriptor and sector number conversion */
+
+CUN_NO_MOUNT:
+	pop	af
+	push	hl	/* Save lots of registers and */
+	ex	(sp),ix	/* get IX (DTA address) into */
+	pop	hl	/* HL and unit descriptor */
+	push	hl	/* pointer into IX. */
+	exx
+	push	hl
+	push	de
+	push	bc
+	ex	af,af
+	push	af
+
+	ld	a,(ix+UD_PHYSICAL_UNIT)	/* Record target drive number */
+	dec	a	/* for "prompt" routine. */
+	ld	(TARGET),a
+	ld	a,(ix+UD_RELATIVE_UNIT_NUMBER)	/* Get relative unit number */
+	ex	af,af	/* into A' for disk driver. */
+	ld	c,a	/* C := command code */
+
+	cp	WR_CMD	/* Set "DSK_RW" to 00h unless */
+	ld	a,0xFF	/* it is a write command in */
+	jr	z,flag_write_cmd	/* which case set it to FFh. */
+	inc	a	/* This is for the disk */
+flag_write_cmd:
+	ld	(DSK_RW),a	/* error routine. */
+
+	ld	hl,unit_cmd_table
+	bit	UF_DBD,(ix+UD_DFLAGS)
+	jr	z,call_unit_drvbased
+	ld	hl,unit_devcmd_table	/* Index into table to get */
+call_unit_drvbased:
+	ld	b,0	/* address of routine for */
+	add	hl,bc	/* this particular disk */
+	add	hl,bc	/* driver command. */
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+
+	ld	a,(P2_TPA)	/* A':= default page-2 segment */
+
+	ex	af,af	/* A := relative unit number */
+	call	jp_hl	/* Go to do the command */
+
+	ex	af,af
+	pop	af
+	ex	af,af
+	exx	/* Restore loads of registers */
+	pop	bc
+	pop	de
+	pop	hl
+	exx
+	pop	ix
+
+	or	a	/* Return from CALL_UNIT with */
+	ret	/* flags set according to error. */
+
+bad_unit_cmd:
+	ld	a,E_INTER	/* Return error if command code */
+	or	a	/* is not sensible. */
+	ret
+
+RET_EXX_RNF_POP:
+	exx
+RET_RNF_POP:
+	pop	af
+	ld	a,E_RNF
+	or	a
+	ret
+
+RET_WP_POP:
+	pop	af
+	ld	a,E_WPROT
+	or	a
+	ret
+
+jp_hl:
+	jp	(hl)
+
+/* --------------------------------- */
+
+unit_cmd_table:
+	.dw	rd_cmd_routine
+	.dw	wr_cmd_routine
+	.dw	mc_cmd_routine
+	.dw	dp_cmd_routine
+	.dw	ch_cmd_routine
+	.dw	fmt_cmd_routine
+number_of_cmds = (.-unit_cmd_table)/2
+
+/* --------------------------------- */
+
+/* Equivalent of the above table for msxdos drivers */
+unit_devcmd_table:
+	.dw	rd_devcmd_routine
+	.dw	wr_devcmd_routine
+	.dw	mc_devcmd_routine
+	.dw	dp_devcmd_routine
+	.dw	ch_devcmd_routine
+	.dw	fmt_devcmd_routine
+
+/* RD_CMD = 0: in the headers */	/* Command codes for passing to */
+/* WR_CMD = 1: in the headers */	/* RW_UNIT and CALL_UNIT. */
+/* MC_CMD = 2: in the headers */
+/* DP_CMD = 3: in the headers */
+/* CH_CMD = 4: in the headers */
+/* FMT_CMD = 5: in the headers */
+
+/* --------------------------------- */
+
+rd_cmd_routine:
+	or	a
+	jr	rd_wr_cmd	/* Set or clear the carry flag */
+wr_cmd_routine:
+	scf	/* indicate read or write. */
+rd_wr_cmd:
+	ex	af,af	/* Put unit number in A' */
+	ld	hl,0x4000	/* DSKIO is first jump */
+	exx
+	ld	a,c	/* A := page-2 segment */
+	push	af
+	bit	UF_F16,(ix+UD_FLAGS)	/* Check FAT16 flag */
+	ld	a,(ix+UD_MEDIA_DESC_BYTE)
+	jr	z,rd_wr_cmd_16bit_sec	/* C := media descriptor byte */
+	ld	a,(DIO_EX_SECTOR)	/* C := sector number (bit16-22) */
+
+rd_wr_cmd_16bit_sec:
+	ld	c,a
+	pop	af
+	push	bc	/* Save sector count (in B) */
+	call	CALL_DRV	/* Call the disk driver */
+	jr	c,rdwr_cmd_err
+	pop	bc	/* If no error then return */
+	xor	a	/* A=0 and B=number of sectors */
+	ret	/* requested. */
+
+rdwr_cmd_err:
+	ex	af,af
+	pop	af	/* If error occurred then set */
+	sub	b	/* B to number of sectors */
+	ld	b,a	/* transferred successfully. */
+	ex	af,af
+	jr	dsk_cmd_err	/* Jump to translate error code */
+
+/* --------------------------------- */
+
+mc_cmd_routine:
+	ex	af,af	/* Put unit number in A' */
+	ld	hl,0x4003	/* DSKCHG is 2nd jump in table */
+	exx
+	ld	b,0	/* B := 0 initially */
+	ld	c,(ix+UD_MEDIA_DESC_BYTE)	/* C := media descriptor byte */
+	set	7,c	/* ignore FAT12 flag */
+	ld	l,(ix+UD_DPB_ADDRESS)	/* HL := DPB pointer */
+	ld	h,(ix+UD_DPB_ADDRESS+1)
+	call	CALL_DRV	/* Call the disk driver */
+	jr	c,mchk_cmd_err
+	xor	a	/* A=0 and B=disk change */
+	ret	/* status. */
+
+mchk_cmd_err:
+	ld	b,0	/* Error so set "don't know" */
+	jr	dsk_cmd_err	/* Jump to translate error code */
+
+/* --------------------------------- */
+
+dp_cmd_routine:
+	ex	af,af	/* Put unit number in A' */
+	ld	hl,0x4006	/* GETDPB is 3rd jump in table */
+	exx
+/* B := FATid byte */
+	ld	c,(ix+UD_MEDIA_DESC_BYTE)	/* C := media descriptor byte */
+	set	7,c	/* ignore FAT12 flag */
+	ld	l,(ix+UD_DPB_ADDRESS)	/* HL := DPB pointer */
+	ld	h,(ix+UD_DPB_ADDRESS+1)
+	call	CALL_DRV	/* Call the disk driver */
+	ld	a,E_NCOMP	/* Incompatible media if error */
+	ret	c
+	xor	a
+	ret	/* Return with no error */
+
+/* --------------------------------- */
+
+ch_cmd_routine:
+	ex	af,af	/* Put unit number in A' */
+	ld	hl,0x4009	/* CHOICE is 4th jump in table */
+	exx
+	call	CALL_DRV	/* Call the disk driver */
+	ex	de,hl	/* DE := choice string pointer */
+	xor	a
+	ret	/* Return with no error */
+
+/* --------------------------------- */
+
+fmt_cmd_routine:
+	ld	hl,0x400C	/* DSKFMT is 5th jump in table */
+	exx
+	push	de
+	ld	d,a	/* D  := drive number */
+	ld	a,b
+	ex	af,af	/* A' := choice number */
+	ld	a,c	/* A  := page-2 segment */
+	pop	bc	/* BC := buffer size */
+	call	CALL_DRV	/* Call the disk driver */
+	jr	c,fmt_cmd_err	/* Skip if error, otherwise */
+	xor	a	/* return with A=0 to indicate */
+	ret	/* no error. */
+
+fmt_cmd_err:
+	ld	hl,fmt_err_table	/* If an error occurred then */
+	jr	any_cmd_err	/* translate it & return. */
+
+/* --------------------------------- */
+
+dsk_cmd_err:
+	ld	hl,dsk_err_table
+any_cmd_err:
+	rrca	/* If error then look the */
+	cp	(hl)	/* error code up in a translate */
+	jr	nc,wierd_err	/* table to turn it into a */
+	inc	hl	/* proper error code. */
+	ld	e,a
+	ld	d,0
+	add	hl,de
+	ld	a,(hl)
+/* assume Z=0 (set "add hl,de") */
+	ret
+
+wierd_err:
+	ld	a,E_DISK	/* Default error if code is */
+	ret	/* too big for the table. */
+
+dsk_err_table:
+	.db	num_dsk_errs
+	.db	E_WPROT	/* Table for translating disk */
+	.db	E_NRDY	/* driver error codes into */
+	.db	E_DATA	/* ones compatible with the */
+	.db	E_SEEK	/* rest of the system.  Used */
+	.db	E_RNF	/* for DSKIO and DSKCHG */
+	.db	E_WRERR	/* commands. */
+	.db	E_DISK
+	.db	E_DISK
+	.db	E_DISK
+	.db	E_NDOS
+	.db	E_NCOMP
+	.db	E_UFORM
+	.db	E_NOUPB
+num_dsk_errs = .-dsk_err_table
+
+fmt_err_table:
+	.db	num_fmt_errs
+	.db	E_WPROT	/* Table for translating disk */
+	.db	E_NRDY	/* driver error codes into */
+	.db	E_DATA	/* ones compatible with the */
+	.db	E_SEEK	/* rest of the system.  Used */
+	.db	E_RNF	/* for DSKFMT command. */
+	.db	E_WRERR
+	.db	E_IPARM
+	.db	E_NORAM
+	.db	E_DISK
+num_fmt_errs = .-fmt_err_table
+
+/* Version for msxdos drivers of the above routines */
+/* Input: A  = Unit number (ignored) */
+/* IX = Unit descriptor */
+/* HL',DE',B' = Assorted parameters for the unit handler */
+/* C' = Page-2 segment number (if required) */
+
+rd_devcmd_routine:
+	or	a
+	jr	rdwr_devcmd
+wr_devcmd_routine:
+	scf
+rdwr_devcmd:
+
+/* --- Ghost drive disk swap check --- */
+
+	push	af	/* Save carry (read/write flag) */
+	ld	a,(GHO_PAIR)
+	ld	c,a	/* C = full GHO_PAIR byte */
+	and	31	/* Extract real drive number */
+	jr	z,_no_ghost	/* No ghost pair */
+
+	ld	b,a	/* B = real drive (1-based) */
+	ld	a,(ix+UD_PHYSICAL_UNIT)
+	cp	b
+	jr	z,_access_real	/* Accessing real drive */
+	inc	b	/* B = ghost drive (real+1) */
+	cp	b
+	jr	nz,_no_ghost	/* Not part of ghost pair */
+
+/* Accessing ghost drive: prompt if real was last (bit 5 = 0) */
+	bit	5,c
+	jr	nz,_no_ghost	/* Ghost was already last â no prompt */
+	set	5,c	/* Mark ghost as last accessed */
+	jr	_do_ghost_prompt
+
+_access_real:
+/* Accessing real drive: prompt if ghost was last (bit 5 = 1) */
+	bit	5,c
+	jr	z,_no_ghost	/* Real was already last â no prompt */
+	res	5,c	/* Mark real as last accessed */
+
+_do_ghost_prompt:
+	ld	a,c
+	ld	(GHO_PAIR),a	/* Update last-accessed flag */
+	ld	a,(ix+UD_PHYSICAL_UNIT)
+	dec	a	/* Convert to 0-based */
+	ld	(TARGET),a	/* Set drive for PROMPT */
+	push	bc
+	push	de
+	push	hl
+	push	ix
+
+	ld	ix,GHOST_PROMPT_DOS2+0x8000	/* Bit 15 = call bank 6 */
+	call	Q_CALL4_PRESERVE_ALT
+	pop	ix
+	pop	hl
+	pop	de
+	pop	bc
+_no_ghost:
+	pop	af	/* Restore carry (read/write flag) */
+
+/* --- End ghost drive check --- */
+
+	ld	hl,DRIVER_READ_WRITE_ENTRY	/* HL'=routine address */
+	exx
+	ld	a,c	/* A=required page 2 segment number */
+
+	push	af	/* Save read/write flag and required segment */
+
+	push	hl
+	ld	l,(ix+UD_FIRST_DEVICE_SECTOR)	/* Calculate sector number */
+	ld	h,(ix+UD_FIRST_DEVICE_SECTOR+1)
+	add	hl,de
+	ld	(TMP_SEC),hl
+	ld	l,(ix+UD_FIRST_DEVICE_SECTOR+2)
+	ld	h,(ix+UD_FIRST_DEVICE_SECTOR+3)
+	ld	a,(DIO_EX_SECTOR)
+	ld	e,a
+	ld	d,0
+	adc	hl,de
+	ld	(TMP_SEC+2),hl
+	pop	hl
+
+/* ld	c,b		;B=Sector count (no conversion required) */
+	ex	af,af
+	pop	af	/* Cy'=read/write flag */
+	ld	c,a
+	ld	a,(ix+UD_DEVICE_NUMBER)	/* A'=Device number */
+	ex	af,af
+	ld	a,c	/* A=Required segment */
+
+/* Set C = media descriptor byte for floppy devices, 0 otherwise */
+	ld	c,0
+	bit	UF_FDD,(ix+UD_DFLAGS)
+	jr	z,rdwr_devcmd_nofdd
+	ld	c,(ix+UD_MEDIA_DESC_BYTE)
+rdwr_devcmd_nofdd:
+
+	ld	de,TMP_SEC
+	push	bc
+	call	CALL_DRV
+	or	a
+	jr	z,rdwr_devcmd_ok
+	pop	hl	/* On error, return number of transferred sectors */
+	scf
+	ret
+rdwr_devcmd_ok:
+	pop	bc	/* On success, return transferred sectors=required sectors */
+	ret
+
+/* --------------------------------- */
+
+mc_devcmd_routine:
+	bit	UF_RMV,(ix+UD_DFLAGS)
+	jr	nz,mc_devcmd_remv
+	exx
+	xor	a	/* If non removable medium, */
+	ld	b,1	/* always return "not changed" */
+	ret
+
+mc_devcmd_remv:
+	ld	hl,DRIVER_DEVICE_QUERY_ENTRY	/* HL'=routine address */
+	ld	a,c	/* A=required page 2 segment number */
+	exx
+
+	ld	c,(ix+UD_DEVICE_NUMBER)	/* A'=Device number */
+	ex	af,af
+	ld	a,DEVICE_QUERY_GET_STATUS
+	ex	af,af
+	call	CALL_DRV
+	cp	DRIVER_RESULT_NOT_IMPLEMENTED
+	jr	z,mc_devcmd_notchanged	/* Treat "not implemented" as "unchanged" */
+	or	a
+	jr	nz,mc_devcmd_idev	/* Treat any other error as "invalid device number" */
+
+	ld	a,b
+	or	a
+	jr	z,mc_devcmd_err
+
+	dec	a
+	ld	b,1
+	ret	z	/* 1=Disk not changed, translate to 1 */
+
+	dec	a
+	ld	b,-1	/* 2=Disk changed, translate to -1 */
+	ret	z
+
+	xor	a
+	ld	b,0	/* 3 (or other)=unknown (translate to 0) */
+	ret
+
+mc_devcmd_notchanged:
+	ld	b,1
+	xor	a
+	ret
+
+mc_devcmd_err:
+	ld	a,E_NRDY
+	ret
+
+mc_devcmd_idev:
+	ld	a,E_IDEV
+	ret
+
+/* It is not necessary to generate a DPB, since */
+/* when a media change is detected, BUILD_UPB is called, */
+/* which does the DPB generation. */
+
+/* --------------------------------- */
+
+dp_devcmd_routine:
+	xor	a
+	ret
+
+/* --------------------------------- */
+
+ch_devcmd_routine:
+	ld	a,E_IFORM	/* msxdos drives have no ROM choice string; */
+	or	a	/* use _FORMAT subfunction 80h instead. */
+	ret
+
+/* --------------------------------- */
+
+fmt_devcmd_routine:
+	bit	UF_FDD,(ix+UD_DFLAGS)
+	jr	nz,fmt_devcmd_fdd
+	ld	a,E_IFORM
+	or	a
+	ret
+
+fmt_devcmd_fdd:
+	ld	hl,DRIVER_DEVICE_QUERY_ENTRY
+	ex	af,af	/* A = P2_TPA (page-2 segment) */
+	exx	/* Switch to main set: */
+/* B=choice, DE=bufsize, HL=buffer */
+	ld	c,(ix+UD_DEVICE_NUMBER)
+	ex	af,af
+	ld	a,DEVICE_QUERY_DO_FORMAT
+	ex	af,af	/* A' = query number */
+	call	CALL_DRV
+
+	cp	DRIVER_RESULT_NOT_IMPLEMENTED
+	jr	z,fmt_devcmd_ni
+	or	a
+	ret
+
+fmt_devcmd_ni:
+	ld	a,E_IFORM
+	or	a
+	ret
+
+CALL_DRV:
+
+/* This routine is used by the above routines  to  actually  call  the  disk */
+/* driver.   It  does so by doing an inter-slot call to a routine in the master */
+/* ROM in page-1 (address stored in variable "GO_DRV" in page-3) which  in turn */
+/* does  an  inter-slot  call  to  the  slot  address  extracted  from the unit */
+/* descriptor.  This cumbersome two stage process is necessary so that the slot */
+/* switching bug-fix in old disk drivers (inserting  extra  calls  to  "$DOSON" */
+/* before  re-enabling  the disk driver ROM in page-1) still works.  The kernel */
+/* code segment is still in page-0 when the disk driver is called. */
+
+/* Entry:    AF',BC,DE,HL = Parameters for disk driver */
+/* IX = Address of unit descriptor */
+/* A = Page-2 segment required */
+/* HL'= 4000h + driver entry table offset (MSX-DOS driver) */
+/* Address of the driver routine (msxdos driver) */
+/* Returns:   AF,BC,DE,HL = Results from disk driver */
+/* Corrupts:  all registers */
+
+	call	H_CHFL	/* Screen buffer flush hook */
+/* pcall	STOP_TST		;Check for ctrl-STOP */
+
+CALLDRV2:
+/* pop		hl */
+/* pop		af */
+CALLDRV3:
+
+	exx	/* Work out the address of the */
+	bit	UF_DBD,(ix+UD_DFLAGS)
+	jr	nz,CALDRV_DEVBASED	/* routine to call. */
+	bit	UF_RDD,(ix+UD_DFLAGS)
+	jr	nz,CALDRV_RAMDISK
+	ld	de,0x10	/* Regular MSX-DOS 1 driver: */
+	add	hl,de	/* table starts at 4010h */
+	jr	CALDRV_NEXT
+
+CALDRV_RAMDISK:
+/* HL = 4000h + cmd_offset (0,3,6,9,12) */
+/* Point to jump table entry in bank 0 and dispatch via CALLB0## */
+
+	ld	de,RAMDISK_TABLE-0x4000
+	add	hl,de	/* HL = RAMDISK_TABLE + cmd_offset */
+	ld	(BK4_ADD),hl	/* Store jump table entry address */
+	ld	hl,CALLB0	/* CALLB0## at 403Fh */
+	jr	CALDRV_NEXT
+
+CALDRV_DEVBASED:
+	ld	c,a	/* Save page-2 segment */
+	ld	a,(ix+UD_RAM_SEGMENT)
+	cp	0xFF
+	ld	a,c	/* Restore page-2 segment */
+	jr	nz,CALDRV_RAM	/* (flags unaffected) */
+	ld	(BK4_ADD),hl	/* Call via CALDRV is needed */
+	ld	hl,CALDRV	/* for msxdos drivers. */
+CALDRV_NEXT:
+
+	ld	b,(ix+UD_SLOT)	/* Get disk driver slot number */
+	bit	UF_Z80,(ix+UD_FLAGS)
+	call	PUT_P2	/* Put required segment in pg-2 (preserves flags) */
+
+	push	hl	/* Save routine address */
+	push	bc	/* Save driver slot */
+
+	ld	bc,CLDRV_RET_NOZ80	/* Now enable the Z80 switching code */
+	jr	z,CALDRV_NOZ80	/* if the driver requires it */
+	ld	hl,GO_DRV+1
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+	push	hl
+	pop	ix
+	ld	(ix+4),0	/* jr */
+	ld	(ix+5),0	/* Offset of "patch_70" */
+	ld	(ix+32),0	/* jr */
+	ld	(ix+33),0	/* Offset of "patch_71" */
+	ld	bc,CALDRV_RET_Z80
+CALDRV_NOZ80:
+
+	pop	iy	/* Get the disk driver's slot number in IYh. */
+	pop	ix	/* Get routine address in IX. */
+	push	bc	/* Push GO_DRV return address into the stack */
+
+	exx
+	ex	af,af
+
+	jp	GO_DRV	/* We have set the return address in stack previously */
+
+CALDRV_RET_Z80:
+	exx	/* Disable again Z80 switching code */
+	ex	af,af
+	ld	hl,GO_DRV+1
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+	push	hl
+	pop	ix
+	ld	(ix+4),0x18	/* jr */
+	ld	(ix+5),0x16	/* Offset of "patch_70" */
+	ld	(ix+32),0x18	/* jr */
+	ld	(ix+33),0xE	/* Offset of "patch_71" */
+	exx
+	ex	af,af
+
+CLDRV_RET_NOZ80:
+	ei
+
+	ex	af,af
+	ld	a,(DATA_SEG)	/* Put kernel data segment */
+	call	PUT_P2	/* back into page-2 */
+	ex	af,af	/* Return with results from */
+	ret	/* driver. */
+
+CALDRV_RAM:
+
+/* RAM driver path: use CALL_MAP instead of GO_DRV inter-slot call. */
+/* At this point we are in the alternate register set (after EXX). */
+
+/* State:  HL  = Driver routine address (was HL') */
+/* IX  = Unit descriptor pointer */
+/* A  = Page-2 segment required */
+/* AF' = Driver parameter (AF') */
+/* alt BC/DE/HL = Driver parameters (BC/DE/HL) */
+
+	push	hl	/* Save routine address */
+	ld	h,(ix+UD_SLOT)	/* H = driver slot */
+	ld	l,(ix+UD_RAM_SEGMENT)	/* L = driver segment */
+	push	hl
+	pop	iy	/* IY = slot:segment for CALL_MAP */
+
+	call	PUT_P2	/* Set page-2 segment for disk */
+/* buffers (only modifies A) */
+	pop	ix	/* IX = routine address */
+
+	exx	/* Restore driver params: BC/DE/HL */
+	ex	af,af	/* Restore driver AF' */
+
+	call	CALL_MAP
+
+	ei
+	ex	af,af
+	ld	a,(DATA_SEG)	/* Restore kernel data segment */
+	call	PUT_P2	/* in page-2 */
+	ex	af,af	/* Return with results from */
+	ret	/* driver. */
+
+/* Jump table for RAM disk driver routines in bank 0. */
+/* 3 bytes per entry (jp), at offsets 0, 3, 6, 9, 12. */
+
+RAMDISK_TABLE:
+	jp	R_DSKIO
+	jp	R_DSKCHG
+	jp	R_GETDPB
+	jp	R_CHOICE
+	jp	R_DSKFMT
+
+Q_ZAP_ALL:
+
+/* This  routine  is  called  when a "flush buffers" call is made which also */
+/* invalidates the buffers.  It goes through all logical units to find the unit */
+/* descriptor  for  each  one.   If a unit descriptor exists then its "UD_TIME" */
+/* field is set to 1 (unless it is already zero). */
+
+/* Entry:     None */
+/* Returns:   A=B=0 */
+/* Corrupts:  AF,BC,DE,HL */
+
+	ld	b,MAX_UNITS
+zap_all_loop:
+	ld	a,b	/* Get logical unit number */
+	call	Q_LG_TO_PHYS	/* Get pointer to UNIT_TAB entry */
+	ld	e,(hl)	/* for this unit and see if it */
+	inc	hl	/* is non-zero. */
+	ld	d,(hl)
+	ld	a,d
+	or	e
+	jr	z,no_zap_unit	/* Skip if zero (no unit) */
+
+	push	hl	/* Only zap if the unit is not controlled */
+	ld	hl,UD_DFLAGS	/* by a msxdos driver */
+	add	hl,de
+	bit	UF_DBD,(hl)
+	pop	hl
+	jr	nz,no_zap_unit
+
+	ld	hl,UD_TIME
+	add	hl,de	/* HL -> UD_TIME byte */
+	ld	a,(hl)	/* If UD_TIME is non-zero then */
+	or	a	/* set it to one to flag that */
+	jr	z,init_no_upb	/* UPB must be verified. */
+	ld	(hl),1
+init_no_upb:
+
+no_zap_unit:
+	djnz	zap_all_loop	/* Loop 'til done all units */
+	xor	a
+	ret	/* Return with A=B=0 */
+
+Q_LG_TO_PHYS:
+
+/* This  routine  translates  a  logical  unit  number  into  the appropriate */
+/* physical unit number using ASG_TAB, and also  returns  the  address  of  the */
+/* appropriate entry in  UNIT_TAB  which  contains  the  address  of  the  unit */
+/* descriptor.  If the logical unit number is invalid then it will be */
+/* forced to zero and will always return a pointer to physical unit zero  which */
+/* should  never  be defined. */
+
+/* Entry:        A = Logical unit number (0=>default) */
+/* Returns:      A = Physical unit number 1...n.  0=>invalid (flags set) */
+/* C = Error code, only valid if Z-flag set. */
+/* HL = Address of entry in UNIT_TAB for this physical unit */
+/* Corrupts:    AF,C,HL */
+
+	push	de	/* Save DE for return */
+	or	a	/* If logical drive is zero */
+	jr	nz,not_default	/* then get the current */
+	ld	a,(CUR_DRV)	/* drive. */
+not_default:
+	ld	c,E_IDRV	/* Anticipate error code. */
+	cp	MAX_UNITS+1	/* If unit number is too big */
+	jr	c,log_unit_ok	/* then force it to zero. */
+	xor	a
+log_unit_ok:
+	ld	hl,ASG_TAB	/* DE -> start of ASG_TAB */
+	ld	e,a
+	ld	d,0	/* HL -> correct entry in ASG_TAB */
+	add	hl,de	/* for this logical unit */
+	ld	a,(hl)	/* Get physical unit number */
+
+	ld	e,a
+	ld	d,0	/* Index into unit descriptor */
+	ld	hl,UNIT_TAB	/* table and leave HL */
+	add	hl,de	/* pointing at the entry. */
+	add	hl,de
+	pop	de	/* Restore DE */
+	or	a	/* Set flags for caller */
+	ret
+
+UD_TICK:
+
+/* This  routine is called each deci-second to decrement the "UD_TIME" field */
+/* of each unit descriptor if required.  The value is  decremented  down  to  a */
+/* limit  of 2 at which value it sticks.  If the value is 0 or 1 then it is not */
+/* decremented.  This timeout is used to control calls  to  the  disk  driver's */
+/* "media check" routine. */
+
+/* Entry:     None */
+/* Returns:   None */
+/* Corrupts:  None */
+
+	push	af
+	push	hl
+
+	ld	hl,(D_SECBUF)	/* If the dummy FAT flag */
+	dec	hl	/* had been set to 'invalid' */
+	ld	a,(hl)	/* physical unit (TARGET) must */
+	inc	a	/* be verified. */
+	jr	nz,fat_not_invalid
+	ld	(hl),0	/* Set it to 'clean' once seen. */
+	push	de
+	ld	de,(TARGET)
+	ld	d,0
+	ld	hl,UNIT_TAB+2
+	add	hl,de
+	add	hl,de
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	ld	hl,UD_TIME
+	add	hl,de
+	pop	de
+	ld	a,(hl)	/* If UD_TIME is non-zero (UPB */
+	or	a	/* present) then set it to one */
+	jr	z,fat_not_invalid	/* to force a BUILD UPB before */
+	ld	(hl),1	/* next access. */
+fat_not_invalid:
+
+	ld	hl,TIM_TICK
+	di	/* Get accumulated counts of */
+	ld	a,(hl)	/* unit descriptor timeout */
+	ei	/* ticks and clear it since */
+	ld	(hl),0	/* seen. */
+	or	a	/* If nothing is accumulated */
+	jr	z,ud_tick_ret	/* we are up to date. */
+
+	push	bc
+	push	de
+	push	ix
+	ld	c,a
+	ld	hl,UNIT_TAB+2	/* Look through each entry */
+	ld	b,MAX_UNITS	/* in UNIT_TAB in turn. */
+ud_tick_loop:
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl	/* If this unit descriptor does */
+	ld	a,d	/* not exist then don't try */
+	or	e	/* to do anything to it. */
+	jr	z,ud_tick_next
+
+	push	de
+	pop	ix
+	ld	a,(ix+UD_TIME)	/* If the UD_TIME field is */
+	sub	2	/* 2 or less then leave it */
+	jr	c,ud_tick_next	/* unaltered, else decrement */
+	sub	c	/* it by number of ticks. */
+	jr	nc,ud_tick_more
+	xor	a
+ud_tick_more:
+	add	a,2
+	ld	(ix+UD_TIME),a
+
+ud_tick_next:
+	djnz	ud_tick_loop	/* Loop 'til done all units. */
+	pop	ix
+	pop	de
+	pop	bc
+
+ud_tick_ret:
+	pop	hl
+	pop	af
+	ret
+
+/* Call a routine in bank 4 (or 6 if bit 15 of IX is set) of master slot, */
+/* preserving IY and the alternate registers. */
+/* Input: IX=Routine to call */
+/* Output: AF, BC, DE, HL as returned by the routine; IX corrupted. */
+Q_CALL4_PRESERVE_ALT:
+	push	iy
+	exx
+	ex	af,af
+	push	af
+	push	bc
+	push	de
+	push	hl
+	ex	af,af
+	exx
+
+	ld	(BK4_ADD),ix
+	ld	ix,C4PBK
+	ld	iy,(MASTER_SLOT-1)
+	call	CALSLT
+
+	exx
+	ex	af,af
+	pop	hl
+	pop	de
+	pop	bc
+	pop	af
+	ex	af,af
+	exx
+	pop	iy
+
+	ret
+__endasm;

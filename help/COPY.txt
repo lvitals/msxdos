@@ -1,0 +1,31 @@
+COPY - copies files
+-------------------
+COPY [/S] [/H] [/P] [/A] [/B] [/V]
+     [/T] compound-filespec [dest]
+
+dest   [d:][path][filename] or a
+       device; * and ? take the
+       characters of the source (to
+       rename); a directory gets
+       the same names. Default: the
+       current directory.
+/A     text: up to Ctrl+Z, one Ctrl+Z
+       added
+/B     binary (default)
+/V     verifies the writes
+/T     the current date and time,
+       not those of the source
+/H     hidden and system files too
+/S     subdirectories too (DOS 1
+       mode)
+/P     pauses at each screen
+
+The copies are never hidden or read
+only. COPY does not join files: see
+CONCAT. Many files are read into
+memory before they are written.
+
+COPY FILE1 B:
+COPY A:\DIR1 B:\DIR1 /V
+COPY *.DOC B:*.TXT
+COPY /A AUX CON

@@ -1,0 +1,4 @@
+REM the configuration of the test disk
+ECHO CONFIG.SYS RAN
+SET COLOR=BLUE
+PATH=A:\BIN

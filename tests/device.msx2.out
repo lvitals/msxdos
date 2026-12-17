@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+
+  MSXDOS RAM disk driver v1.0
+  by Zetaman
+  12KB RAM disk ready
+  Bad or missing NOPE.DRV
+  Bad or missing COMMAND.COM
+  Unrecognized command in CONFIG.SYS
+  Error in CONFIG.SYS line 6
+  A:\>copy ramdisk.drv c:
+  A:\>dir c:
+   Volume in drive C: has no name
+   Directory of C:\
+
+  RAMDISK  DRV      1084 01-01-80
+   1084 bytes in 1 file   11K free
+  A:\>.
+
+
+
+
+
+

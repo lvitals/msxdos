@@ -1,0 +1,18 @@
+RALLOC - reduced allocation mode
+--------------------------------
+RALLOC [d: [ON|OFF]]
+
+(none)   the drives with the mode on
+d:       its state
+ON|OFF   sets it
+
+With it on, the old DOS 1 style calls
+see 32M at most of total and free
+space, so that old programs and Disk
+BASIC are not confused by big drives.
+With the ZALLOC item ON too, the free
+space is reported as zero, without
+reading the whole FAT. Also RALLOC.COM
+(TOOLS).
+
+RALLOC C: ON

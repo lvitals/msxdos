@@ -1,0 +1,25 @@
+mode 0
+  Drive B: is assigned to:
+  Legacy MSX-DOS driver on slot 3-1
+  Relative unit 1
+
+  Drive C: is assigned to:
+  Sunrise IDE v0.1.8 on slot 3-2:13
+  Device 2
+
+  Drive D: is assigned to:
+  Sunrise IDE v0.1.8 on slot 3-2:13
+  Device 1
+
+
+  C:\>dir/w
+   Volume in drive C: is MSXDOS
+   Directory of C:\
+
+  MSXDOS  .SYS    IO      .SYS
+  COMMAND .COM    SDMAPPER.DRV
+  SUNRISE .DRV    tools
+  help            CONFIG  .SYS
+  AUTOEXEC.BAT
+   205K in 9 files        261372K free
+  C:\>.

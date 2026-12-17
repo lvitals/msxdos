@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  A:\>ver
+  MSX-DOS System Information
+
+  Hardware:
+    MSX    : MSX2
+    CPU    : Z80
+
+  Operating System:
+    Kernel : 3.0
+    DOS API: MSX-DOS 2.31
+    Shell  : 3.0 beta 2
+
+  TYPE COMMAND.COM for more details
+
+  A:\>.
+
+
+
+
+
+
+

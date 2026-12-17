@@ -1,0 +1,6 @@
+HERTZ - 50 or 60 Hz
+-------------------
+HERTZ 50|60
+
+The refresh rate of the VDP (MSX2 and
+later).

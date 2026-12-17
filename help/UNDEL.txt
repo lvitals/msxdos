@@ -1,0 +1,15 @@
+UNDEL - recovers deleted files
+------------------------------
+UNDEL filespec
+
+Recovers the deleted files that match
+(a directory: those in it; *.*: all
+of the current one), FAT12 or FAT16,
+if nothing was written since. The
+disk needs a volume id (formatted by
+MSX-DOS 2 or FIXDISK /S). A directory
+recovered: UNDEL it again for its
+files.
+
+UNDEL B:FRED.MAC
+UNDEL A:\DIR1

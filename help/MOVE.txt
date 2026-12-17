@@ -1,0 +1,14 @@
+MOVE - moves files on a disk
+----------------------------
+MOVE [/S] [/H] [/P]
+     compound-filespec [path]
+
+The files go to the directory path
+(default: the current one) of the
+same drive, which must exist.
+/H   hidden and system files too
+/S   subdirectories too (DOS 1 mode)
+/P   pauses at each screen
+
+MOVE FILE1 \
+MOVE \UTIL\*.COM+\UTIL\*.BAT

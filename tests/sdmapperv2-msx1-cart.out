@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+  FBLabs SDHC driver v1.0.7
+  Slot expanded and Memory Mapper enabl
+  ed
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>mem
+  Slot     Total Reserved     Free
+  ----     ----- --------     ----
+
+   1-1      512K     224K     288K
+
+  Total:    512K     224K     288K
+
+  TPA end address: CE06h
+  TPA size: 51K
+  A:\>dir/w
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  IO      .SYS    MSXDOS  .SYS
+  COMMAND .COM    SDMAPPER.DRV
+   199K in 4 files        65064K free
+  A:\>.

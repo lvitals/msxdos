@@ -1,0 +1,38 @@
+ERRORS - error messages
+-----------------------
+A disk error asks
+  Abort, Retry or Ignore (A/R/I)?
+Retry after the fix (insert the disk,
+unprotect it); Abort ends the command
+('Disk operation aborted'); Ignore is
+dangerous. The disk errors:
+Not ready         no disk
+Write protected disk
+Disk error, Data error, Seek error,
+Sector not found, Write error
+Verify error      read back wrong
+Unformatted disk  FORMAT it
+Not a DOS disk    unknown format
+Bad file allocation table
+Wrong disk        put back the disk
+Incompatible disk wrong tracks/sides
+
+A command error shows *** and the
+message, e.g. *** File not found.
+With several files, each error shows
+the name and the command goes on.
+Ones to know:
+Missing parameter, Too many
+parameters, Invalid parameter,
+Invalid option, Invalid drive,
+Invalid pathname, Invalid filename,
+Directory not empty, Directory
+exists, Duplicate filename, Read only
+file, Disk full, Root directory full,
+Not enough memory (fewer BUFFERS or
+items may help), File for HELP not
+found, Unrecognized command (not in
+the PATH), Command too long (127
+characters at most).
+Numbers below 64 are user errors
+(EXIT n).

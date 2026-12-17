@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>dir
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  IO       SYS       13K 01-01-80
+  MSXDOS   SYS      112K 01-01-80
+  COMMAND  COM       71K 01-01-80
+  FATTEST  BIN       38K 01-01-80
+   234K in 4 files        479K free
+  A:\>.
+
+
+
+
+
+
+
+
+
+
+
+

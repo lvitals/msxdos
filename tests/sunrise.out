@@ -1,0 +1,24 @@
+  A:¥>dir c:sub                 
+   Volume in drive C: is IDEDIS 
+  K                             
+   Directory of C:¥SUB          
+                                
+  .               <dir>         
+  ..              <dir>         
+  HELLO    TXT        25        
+  COMMAND  COM       71K        
+   71K in 4 files 32608K free   
+  A:¥>type c:sub¥hello.txt      
+  Hello from the IDE disk       
+                                
+  A:¥>                          
+                                
+                                
+                                
+                                
+                                
+                                
+                                
+                                
+                                
+                                

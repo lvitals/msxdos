@@ -1,0 +1,8 @@
+PAUSE - waits for a key
+-----------------------
+PAUSE [text]
+
+Prints the text, then 'Press any key
+to continue' and waits.
+
+PAUSE Insert the disk in B:
