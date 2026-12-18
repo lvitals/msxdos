@@ -344,7 +344,7 @@ NPERR:
 	ld	c,_OPEN
 	xor	a
 	call	L_BDOS
-	jp	nz,LDERR	/* Go if error. */
+	jr	nz,LDERR_NZ	/* Go if error (LDERR is out of reach). */
 
 	push	bc	/* AUTOEXEC.BTM instead of .BAT if it */
 	call	AUTOBTM	/* exists (B, the file handle, is kept: */
@@ -361,6 +361,7 @@ NPOPEN:
 	call	RDCMD	/* Read COMMAND.COM to 100H. */
 	pop	bc	/* Restore file handle. */
 	pop	de	/* Restore maximum number of bytes usable. */
+LDERR_NZ:
 	jr	nz,LDERR	/* Go if error. */
 
 	/* Filling memory is not an error: what the full interpreter
@@ -626,9 +627,7 @@ lb_stack:
 	ld	a,b
 	ret
 CMDWARM:	/* the warm start (0000h): load COMMAND.COM again */
-	jp	CMDLOAD
 CMDLOAD:
-	ld	sp,BIOS_TAB
 	/* 0005h back to the kernel: the shell pointed it at an entry of its
 	 * own high in the TPA (command/c/sh.c, mkentry), which the read below
 	 * overwrites; under a DOS 2 disk ROM no reload code of the shell
