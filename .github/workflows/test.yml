@@ -13,7 +13,6 @@ concurrency:
 env:
   ALEF_REPO: https://github.com/lvitals/alef.git
   FMSX_REPO: https://github.com/lvitals/fMSX.git
-  TOOLS: ${{ github.workspace }}/../tools
 
 jobs:
   test:
@@ -22,7 +21,12 @@ jobs:
 
     steps:
       - name: Check out msxdos
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      # Outside the checkout, so the build does not see it. actions/cache
+      # takes no '..' in a path, and the workflow env has no runner context.
+      - name: Locate toolchain
+        run: echo "TOOLS=$RUNNER_TEMP/tools" >> "$GITHUB_ENV"
 
       - name: Install system packages
         run: |
@@ -40,7 +44,7 @@ jobs:
 
       - name: Cache toolchain
         id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.TOOLS }}
           key: tools-${{ runner.os }}-alef-${{ steps.rev.outputs.alef }}-fmsx-${{ steps.rev.outputs.fmsx }}
@@ -83,7 +87,7 @@ jobs:
 
       - name: Upload test screens
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-screens
           path: |
@@ -93,7 +97,7 @@ jobs:
 
       - name: Upload disk images and firmware
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: msxdos-build
           path: |
