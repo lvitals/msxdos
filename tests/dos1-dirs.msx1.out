@@ -5,7 +5,7 @@ mode 0
 
   .               ..
   u               AUTOEXEC.BAT
-   42 bytes in 4 files    388K free
+   42 bytes in 4 files    386K free
   A:\>dir t\u /w
    Volume in drive A: is MSXDOS
    Directory of A:\T\U
@@ -13,7 +13,7 @@ mode 0
   .               ..
   IO      .SYS    MSXDOS  .SYS
   CONFIG  .SYS
-   124K in 5 files        388K free
+   125K in 5 files        386K free
   A:\>rd t /s
   A:\>path + a:\tools
   A:\>path - a:\bin

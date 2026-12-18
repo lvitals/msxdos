@@ -284,10 +284,9 @@ BOOT:
 	inc	hl
 	inc	hl	/* Current drive set up later. */
 	ld	(hl),a	/* 5 = BDOS jump, address set up later. */
-	ld	a,(TPA_PAGE)	/* Last byte of destination of JP at 5. */
-	ld	h,a
+	ld	hl,TPA_PAGE	/* Last byte of destination of JP at 5; */
+	ld	h,(hl)	/* A is still JMP. */
 	ld	l,8
-	ld	a,0xC3	/* JMP */
 
 	ld	(hl),+(L_BDOS)>>8	/* Set up jump address. */
 	dec	hl
@@ -344,7 +343,7 @@ NPERR:
 	ld	c,_OPEN
 	xor	a
 	call	L_BDOS
-	jr	nz,LDERR_NZ	/* Go if error (LDERR is out of reach). */
+	jp	nz,LDERR	/* Go if error. */
 
 	push	bc	/* AUTOEXEC.BTM instead of .BAT if it */
 	call	AUTOBTM	/* exists (B, the file handle, is kept: */
@@ -361,7 +360,6 @@ NPOPEN:
 	call	RDCMD	/* Read COMMAND.COM to 100H. */
 	pop	bc	/* Restore file handle. */
 	pop	de	/* Restore maximum number of bytes usable. */
-LDERR_NZ:
 	jr	nz,LDERR	/* Go if error. */
 
 	/* Filling memory is not an error: what the full interpreter
