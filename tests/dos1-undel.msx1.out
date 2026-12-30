@@ -1,0 +1,25 @@
+mode 0
+  A:\>fixdisk b: /s
+  Disk in drive B: will only be able to
+   boot MSX-DOS
+  Press any key to continue...
+  A:\>del b:*.*
+  Delete all files (Y/N)? y
+  A:\>undel b:
+  Files undeleted in B:\
+
+  FLOW.BAT
+
+  A:\>dir b:
+   Volume in drive B: is OLD
+   Directory of B:\
+
+  FLOW     BAT       361 01-01-80
+   361 bytes in 1 file   712K free
+  A:\>chkdsk b:
+
+       713K total disk space
+         1K in 1 user file
+       712K available disk space
+
+  A:\>.

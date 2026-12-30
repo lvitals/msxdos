@@ -1,6 +1,5 @@
 MEMORY - memory, in detail
 --------------------------
-Kernel: only DOS 2
 
 MEMORY [/K] [/P]
 
@@ -10,3 +9,5 @@ history, alias and variable areas of
 the shell RAM segment.
 /K   in kilobytes
 /P   pauses at each screen
+On DOS 1 there is no mapper: only the
+TPA is shown.

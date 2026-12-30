@@ -58,6 +58,8 @@ u8 fs_freechain(u16 cluster);
 u8 fs_writesec(u16 sec, const u8 *buf);
 u8 fs_readsec(u16 sec, u8 *buf);
 u8 fs_flushfat(void);
+void fs_gone(struct dirent *e);
+u8 fs_wipe(void);
 u8 fs_putent(u16 sec, u16 off, const struct dirent *e);
 u16 fs_spc(void);
 u16 fs_free(void);
@@ -89,6 +91,10 @@ void c_path(void), c_cdpath(void), c_echos(void), c_beep(void);
 void c_date(void), c_time(void), c_pushd(void), c_popd(void), c_color(void);
 void nl(void);			/* a new line, paged by /P */
 void paged(u8 on);
+
+/* cmd2.c: the commands on the machine */
+void c_format(void), c_verify(void), c_mode(void), c_hertz(void), c_reset(void);
+void c_mem(void);
 
 /* name.c */
 u8 tofcb(const char *s, u8 *name);	/* "NAME.EXT" to 8 + 3; 0 if bad */

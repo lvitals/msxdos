@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>format b:
+  1 - Single Side ...
+  2 - Double Side ...
+  ? 2
+
+  All data on drive B: will be destroye
+  d
+  Press any key to continue...
+  Format complete
+  A:\>dir b:
+   Volume in drive B: has no name
+   Directory of B:\
+
+   0 bytes in 0 files     713K free
+  A:\>chkdsk b:
+
+  Disk is not formatted by MSX-DOS2
+
+       713K total disk space
+       713K available disk space
+
+  A:\>.

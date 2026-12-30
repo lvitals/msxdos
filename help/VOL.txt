@@ -1,7 +1,5 @@
 VOL - volume name
 -----------------
-Kernel: DOS 1 and DOS 2
-
 VOL [d:][volname]
 
 Shows or sets the name of the disk,

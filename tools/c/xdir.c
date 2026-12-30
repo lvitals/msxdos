@@ -833,7 +833,7 @@ bool dos1_shell(void)
     w = (struct work*)(j + WORK_ENTRY_SIZE);
     /* out of page 1, like the shell's, and below this stack: fs.c uses
        only its two sectors */
-    wb = (struct workbuf*)(j - 1024 - 2 * SecSize);
+    wb = (struct workbuf*)(j - 512 - 1024 - 2 * SecSize);
     return w->cwdmagic == CwdMagic && w->drive < 8;
 }
 

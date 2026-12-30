@@ -1,0 +1,4 @@
+; the drives of the test
+E: SMALL.DSK /RO
+
+  f: small2.dsk

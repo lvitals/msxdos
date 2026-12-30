@@ -206,6 +206,19 @@ igual em toda máquina.
 - **BASIC:** o `BASIC` devolve os discos ao kernel da Disk ROM, e o
   `CALL SYSTEM` instala o nosso de novo.
 
+**Ferramentas de disco no kernel DOS 1.** `CHKDSK`, `DISKCOPY`, `UNDEL`, `DELALL`
+e `FIXDISK` chamam `D2CALL` (`tools/lib/dos2on1.c`) no lugar de `0005h`. Num
+kernel DOS 2 ele só salta para lá. Num DOS 1 ele faz as funções que faltam:
+`_DPARM` pelo setor de boot, `_RDDRV` e `_WRDRV` por `2Fh` e `30h`, `_DEFER` e
+`_TERM` com o texto do erro. `dos2path.c` traz as funções de caminho para o
+`UNDEL`, e `dos2fmt.c` as de `_FORMAT` para `DELALL` e `FIXDISK`. Um setor para
+memória abaixo de `8000h` passa pelos últimos 512 bytes da TPA, porque a ROM
+fica na página 1 durante uma chamada de disco. `FORMAT` é um comando do shell
+DOS 1 (`command/c/cmd2.c`): chama `CHOICE` e `DSKFMT` da Disk ROM. Num disco com
+identificação de volume, apagar nesse shell preserva a última cópia da FAT e a
+primeira letra do nome, como faz o MSX-DOS 2. Um programa que apaga por FCB não
+faz isso, e o `UNDEL` não acha esses arquivos.
+
 Ele dá as mesmas respostas que o kernel de uma Disk ROM (`tests/dos1fn.c`),
 exceto que:
 
@@ -384,8 +397,8 @@ O gerador confere cada tópico descomprimindo-o, e limita dicionário + texto +
 comprimido a 16 KB. O `HELP.COM` (`tools/c/help.c`) descomprime o tópico na
 TPA e para a cada tela cheia. Uma tela com menos de 40 colunas passa a 40. Ele
 roda nos dois kernels: no DOS 1, lê o disco por `command/c/fs.c`, como o
-`XDIR`. A terceira linha do tópico de cada comando diz em que kernels ele
-funciona, e o índice os lista separados.
+`XDIR`. O que só funciona no kernel DOS 2 fica no fim do índice, e o tópico
+avisa.
 
 ## Convenções do assembly que fica no C
 

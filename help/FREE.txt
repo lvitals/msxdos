@@ -1,7 +1,5 @@
 FREE - disk space
 -----------------
-Kernel: DOS 1 and DOS 2
-
 FREE [d:]
 
 The volume name, the total, used and

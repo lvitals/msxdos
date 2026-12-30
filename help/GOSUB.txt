@@ -1,7 +1,5 @@
 GOSUB - calls a routine of a .BTM
 ---------------------------------
-Kernel: DOS 1 and DOS 2
-
 GOSUB ~label
 
 Goes on after the line ~label; RETURN

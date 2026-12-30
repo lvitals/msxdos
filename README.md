@@ -117,6 +117,12 @@ Some components are adapted from other people's work. Their source files
 keep the original notices, and [NOTICE](NOTICE) reproduces the licenses
 that require it:
 
+- `kernel/`, `sys/`, `tools/`: derived from
+  [Nextor](https://github.com/Konamiman/Nextor), © 2018 Nestor Soriano
+  Vilchez, a fork of MSX-DOS 2, © 2018 The MSX Licensing Corporation. The
+  terms are in [NOTICE](NOTICE): among others, no commercial use, and
+  derivative works need the permission of the copyright holders. The DOS 1
+  kernel (`kernel/dos1/`) was written for this project.
 - `drivers/sdmapper.c`, `updater/sdmupd.c`: SD Mapper driver and flash
   writer, © 2014 Fabio Belavenuto (CERN OHL v1.1), enhanced by FRS. v2
   support follows the work of Fabio R. Schmidlin. Flash routines are based on

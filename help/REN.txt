@@ -1,5 +1,3 @@
 REN - renames files
 -------------------
-Kernel: DOS 1 and DOS 2
-
 REN is RENAME: see HELP RENAME.

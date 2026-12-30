@@ -1,7 +1,5 @@
 RENAME - renames files
 ----------------------
-Kernel: DOS 1 and DOS 2
-
 RENAME [/S] [/H] [/P]
        compound-filespec filename
 REN ... is the same.

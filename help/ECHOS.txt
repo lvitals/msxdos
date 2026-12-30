@@ -1,7 +1,5 @@
 ECHOS - prints a text, no new line
 ----------------------------------
-Kernel: DOS 1 and DOS 2
-
 ECHOS [text]
 
 As ECHO, without the new line.

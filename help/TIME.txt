@@ -1,7 +1,5 @@
 TIME - time
 -----------
-Kernel: DOS 1 and DOS 2
-
 TIME [time]
 
 (none)  shows the time and asks for a

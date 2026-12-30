@@ -352,26 +352,6 @@ c_set(void)
 
 static void c_rem(void) { }
 static void c_cls(void) { putch(12); }
-static void c_mode(void);
-
-/* DOS 1 on MSX1 has only the 40-column text mode.  Keep this entry tiny:
- * COMMAND.COM is immediately below the resident system in this mode. */
-__asm
-	.text
-c_mode:
-	ld	a,(nargs)
-	cp	2
-	ret	nz
-	ld	hl,(arg+2)
-	ld	a,(hl)
-	cp	52		; '4'
-	ret	nz
-	inc	hl
-	ld	a,(hl)
-	cp	48		; '0'
-	ret	nz
-	jp	c_cls		; form feed, already in BIOS mode 40
-__endasm;
 /* VER: what the system that runs says of itself, as the full COMMAND.COM
  * shows it: the MSX generation from MSXVER (002Dh of the BIOS ROM), the
  * CPU (GETCPU on a turbo R, a Z80 on the others), the kernel and the
@@ -622,6 +602,8 @@ static const struct {
 	{ "BEEP", c_beep }, { "DATE", c_date }, { "TIME", c_time },
 	{ "SHIFT", c_shift }, { "END", c_end }, { "EXIT", c_end },
 	{ "PUSHD", c_pushd }, { "POPD", c_popd }, { "COLOR", c_color },
+	{ "FORMAT", c_format }, { "VERIFY", c_verify }, { "HERTZ", c_hertz },
+	{ "RESET", c_reset }, { "MEM", c_mem }, { "MEMORY", c_mem },
 };
 
 /* the code that loads a program over this one and runs it: HL = the
@@ -732,6 +714,21 @@ findprog(struct dirent *e, u16 *dir)
 	return 0;
 }
 
+/* pathname, with the drive of the path in use */
+static u8
+progpath(const char *s, u16 *dir)
+{
+	u8 r = fs_use(s[1] == ':' ? (u8)((s[0] | 32) - 'a') : w->drive);
+
+	if(r) {
+		puts1("*** ");
+		puts1(fs_error(r));
+		crlf();
+		return 0;
+	}
+	return pathname(s, dir, tmp);
+}
+
 static u8
 program(void)
 {
@@ -750,7 +747,7 @@ program(void)
 			u16 d;
 			u16 s, o;
 
-			if(!pathname(arg[0], &d, tmp))
+			if(!progpath(arg[0], &d))
 				return 1;
 			if(tmp[8] == ' ')
 				memcpy(tmp + 8, "COM", 3);
@@ -779,7 +776,7 @@ program(void)
 					one[k2++] = '\\';
 				one[k2] = 0;
 				strcat(one, arg[0]);
-				if(!pathname(one, &d2, tmp))
+				if(!progpath(one, &d2))
 					continue;
 				if(tmp[8] == ' ')
 					memcpy(tmp + 8, "COM", 3);
@@ -822,6 +819,7 @@ program(void)
 	list[n] = 0;
 	memcpy(list + MaxClusters, loader_start,
 	       (u16)(loader_stop - loader_start));
+	bdos(0x0E, w->drive, 0);	/* its default drive */
 	runloader((u8 *)(list + MaxClusters), list, LoadStack);
 	return 1;
 }
@@ -856,7 +854,7 @@ expand(char *out, const char *in)
 
 /* the next line of the batch file; 0 at its end */
 static u8
-batchline(char *out)
+readline1(char *out)
 {
 	struct dirent e;
 	u16 s, o, c, pos = w->batch.pos, k;
@@ -894,12 +892,25 @@ batchline(char *out)
 }
 
 static u8
+batchline(char *out)
+{
+	u8 r;
+
+	if(fs_use(w->batch.drive))
+		return 0;
+	r = readline1(out);
+	fs_use(w->drive);
+	return r;
+}
+
+static u8
 batch(const struct dirent *e, u16 dir)
 {
 	u8 k, *a = w->batch.args;
 
 	memcpy(w->batch.name, e->name, 11);
 	w->batch.dir = dir;
+	w->batch.drive = fs_drive();
 	w->batch.pos = 0;
 	for(k = 0; k < nargs && a + strlen(arg[k]) + 1 < w->batch.args + sizeof w->batch.args; k++) {
 		strcpy((char *)a, arg[k]);
@@ -1272,6 +1283,7 @@ config(void)
 		return;
 	memcpy(w->batch.name, tmp, 11);
 	w->batch.dir = 0;
+	w->batch.drive = fs_drive();
 	w->batch.pos = 0;
 	w->batch.nargs = 0;
 	while(batchline(line)) {
@@ -1424,6 +1436,9 @@ rl_go:
 	.db	0x31		; ld sp,the stack of the shell
 rl_sp:
 	.dw	0
+	ld	e,0		; the default drive, which a program may
+	ld	c,0x0E		; have changed: that of COMMAND.COM
+	call	5
 	.db	0xDD, 0x21	; ld ix,the FCB
 rl_fcb:
 	.dw	0

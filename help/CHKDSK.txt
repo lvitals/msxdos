@@ -1,6 +1,5 @@
 CHKDSK - checks a disk
 ----------------------
-Kernel: only DOS 2
 
 CHKDSK d: [/F]
 

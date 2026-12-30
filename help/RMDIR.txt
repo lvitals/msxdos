@@ -1,7 +1,5 @@
 RMDIR - removes directories
 ---------------------------
-Kernel: DOS 1 and DOS 2
-
 RMDIR [/S] [/H] [/P] compound-filespec
 RD ... is the same.
 

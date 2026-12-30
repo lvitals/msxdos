@@ -22,6 +22,7 @@ enum {
 struct batch {
 	unsigned int magic;		/* BatchMagic while a batch runs */
 	unsigned int dir;		/* the directory of the file */
+	unsigned char drive;		/* and its drive, 0 = A: */
 	unsigned char name[11];
 	unsigned int pos;		/* the offset of the next line */
 	unsigned char args[LineMax + 1];	/* %1 to %9: its words, each ended by 0 */
@@ -43,7 +44,7 @@ struct work {
 	unsigned char echo;		/* ECHO OFF: 0 */
 	char env[256];			/* NAME=VALUE, each ended by 0; then 0 */
 	unsigned char drive;		/* of the current directory, 0 = A: */
-	unsigned char reload[156];	/* the warm start (0000h): it reads
+	unsigned char reload[160];	/* the warm start (0000h): it reads
 					 * only the DOS 1 part of COMMAND.COM,
 					 * with its FCB in workbuf */
 	unsigned char stamp[8];		/* its size, date and time when it

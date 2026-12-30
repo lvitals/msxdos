@@ -1,7 +1,5 @@
 PUSHD - saves the directory, changes
 ------------------------------------
-Kernel: DOS 1 and DOS 2
-
 PUSHD [d:][path]
 
 Saves the current drive and directory

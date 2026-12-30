@@ -1,7 +1,5 @@
 ECHO - prints a text
 --------------------
-Kernel: DOS 1 and DOS 2
-
 ECHO [text]
 
 Prints the text and a new line (only

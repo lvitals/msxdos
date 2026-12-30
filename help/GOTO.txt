@@ -1,7 +1,5 @@
 GOTO - jumps in a .BTM batch file
 ---------------------------------
-Kernel: DOS 1 and DOS 2
-
 GOTO ~label
 
 Goes on after the line ~label. Only

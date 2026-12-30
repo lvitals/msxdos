@@ -1,5 +1,3 @@
 MD - creates a directory
 ------------------------
-Kernel: DOS 1 and DOS 2
-
 MD is MKDIR: see HELP MKDIR.

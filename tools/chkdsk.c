@@ -59,7 +59,6 @@ start:
 
 /* ------------------------------------------------------- */
 
-MSX_DOS = 5
 
 /* ASCII control characters */
 
@@ -174,7 +173,7 @@ EXIT:
 	call	PROG_CLEAR	/* status line first. */
 	pop	bc
 	ld	c,_TERM
-	call	MSX_DOS
+	call	D2CALL	/* MSX-DOS, 1 or 2 (lib/dos2on1.c) */
 	rst	0	/* Should never get here! */
 
 INIT:
@@ -235,7 +234,7 @@ INIT:
 	ld	de,0xABCD	/* msxdos return its own version number */
 	ld	ix,0	/* in IX/IY. */
 	ld	c,_DOSVER
-	call	MSX_DOS
+	call	D2CALL	/* MSX-DOS, 1 or 2 (lib/dos2on1.c) */
 	or	a
 	jr	nz,WRONG_VER
 	ld	a,b	/* Reject MSX-DOS kernel versions */
@@ -253,9 +252,9 @@ INIT:
 
 	ld	de,ERV_ROUTINE	/* Patch in the address of a */
 	ld	c,_DEFER	/* user error routine for FISH. */
-	call	MSX_DOS
+	call	D2CALL	/* MSX-DOS, 1 or 2 (lib/dos2on1.c) */
 
-	ld	hl,(6)	/* Record address of top of TPA */
+	call	D2TOP	/* Record address of top of TPA */
 	ld	(TPA_TOP),hl
 
 	ret
@@ -348,7 +347,7 @@ GET_UPB:
 	ld	l,a	/* the disc parameters. */
 	ld	de,UD_IMAGE
 	ld	c,_DPARM
-	call	MSX_DOS
+	call	D2CALL	/* MSX-DOS, 1 or 2 (lib/dos2on1.c) */
 	jp	nz,EXIT
 
 	ld	a,(FS_TYPE)	/* Filesystem type reported by msxdos: */
@@ -440,7 +439,7 @@ SETUP_FAT:
 	rr	l
 	ld	(BM_SIZE),hl
 
-	ld	hl,PROG_END	/* The bitmaps start right after */
+	ld	hl,__end	/* The bitmaps start right after */
 	ld	(BM_BASE),hl	/* the program. */
 
 	ld	de,(BM_SIZE)	/* Precompute the base address of */
@@ -462,12 +461,12 @@ bm_end_loop:
 	djnz	bm_end_loop
 
 	push	hl	/* Clear the whole bitmap area. */
-	ld	de,PROG_END
+	ld	de,__end
 	or	a
 	sbc	hl,de
 	ld	b,h
 	ld	c,l	/* BC := size of the area (never 0) */
-	ld	hl,PROG_END
+	ld	hl,__end
 	ld	(hl),0
 	ld	d,h
 	ld	e,l
@@ -1395,7 +1394,7 @@ zero_ent_loop:
 
 	push	hl	/* Save entry pointer */
 	ld	c,_GTIME	/* Get current time from */
-	call	MSX_DOS	/* MSX-DOS in binary. */
+	call	D2CALL	/* MSX-DOS in binary. */
 	sla	l
 	sla	l	/* HL = hours*256 + minutes*4 */
 	add	hl,hl	/* HL = hours*512 + minutes*8 */
@@ -1413,7 +1412,7 @@ zero_ent_loop:
 
 	push	hl
 	ld	c,_GDATE	/* Get date in binary format */
-	call	MSX_DOS	/* from MSX-DOS. */
+	call	D2CALL	/* from MSX-DOS. */
 	ld	bc,1980
 	or	a	/* Convert year to 0....99 */
 	sbc	hl,bc
@@ -3195,27 +3194,27 @@ flush_ret:
 
 DISK_RD:
 	ld	c,_SETDTA	/* The sector is transferred */
-	call	MSX_DOS	/* at the DTA. */
+	call	D2CALL	/* at the DTA. */
 	ld	de,(CUR_SEC)
 	ld	hl,(CUR_SEC+2)
 	ld	a,(DRIVE)
 	dec	a	/* Convert drive to 0=A: */
 	ld	b,1	/* Call to read one sector */
 	ld	c,_RDDRV	/* from the disc. */
-	call	MSX_DOS
+	call	D2CALL	/* MSX-DOS, 1 or 2 (lib/dos2on1.c) */
 	jp	nz,EXIT	/* Give up if error */
 	ret
 
 DISK_WR:
 	ld	c,_SETDTA	/* The sector is transferred */
-	call	MSX_DOS	/* at the DTA. */
+	call	D2CALL	/* at the DTA. */
 	ld	de,(CUR_SEC)
 	ld	hl,(CUR_SEC+2)
 	ld	a,(DRIVE)
 	dec	a	/* Convert drive to 0=A: */
 	ld	b,1	/* Call to write one sector */
 	ld	c,_WRDRV	/* to the disc. */
-	call	MSX_DOS
+	call	D2CALL	/* MSX-DOS, 1 or 2 (lib/dos2on1.c) */
 	jp	nz,EXIT	/* Give up if error */
 	ret
 
@@ -3645,7 +3644,7 @@ C_CH1:
 	ld	e,a	/* Character into E. */
 	ld	d,c	/* Character flags. */
 	ld	c,_CHKCHR
-	call	MSX_DOS
+	call	D2CALL	/* MSX-DOS, 1 or 2 (lib/dos2on1.c) */
 	ld	a,e	/* The revised character. */
 	pop	bc
 	ld	c,d	/* Character flags. */
@@ -3670,7 +3669,7 @@ GET_YN:
 	push	de
 
 	ld	c,_INNOE
-	call	MSX_DOS	/* Get a character and echo */
+	call	D2CALL	/* Get a character and echo */
 	ld	b,a	/* it if it is not a control */
 	cp	32	/* character. */
 	call	nc,WR_CHAR
@@ -4096,7 +4095,7 @@ WR_CHAR:
 	push	bc
 	ld	e,a
 	ld	c,_CONOUT
-	call	MSX_DOS
+	call	D2CALL	/* MSX-DOS, 1 or 2 (lib/dos2on1.c) */
 	pop	bc
 	pop	de
 	pop	hl
@@ -4727,8 +4726,8 @@ REC_COUNT:
 REC_CLU:
 	.dw	0	/* Clusters in recovered files */
 
-	.ds	256	/* I think this will just about */
-STACK:	/* be enough stack! */
+	.ds	640	/* (lib/dos2on1.c uses it too) */
+STACK:
 
 /* -------------------------------- */
 
@@ -4796,9 +4795,7 @@ SV_SIZE = .-DIR_START	/* Size of directory search variables */
 SV_COPY:
 	.ds	SV_SIZE	/* Space for a copy of search variables */
 
-/* This label must be the last one of the program: it defines the */
-/* address from which general RAM usage (flag bitmaps, expanded FAT or */
-/* sector cache, directory recursion save areas and the file list) starts. */
-
-PROG_END:
+/* General RAM usage (flag bitmaps, expanded FAT or sector cache, directory */
+/* recursion save areas and the file list) starts at __end, the end of the */
+/* whole program, lib/dos2on1.c included. */
 __endasm;

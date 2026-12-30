@@ -24,7 +24,13 @@ USAGE_S:
 	.db	0
 
 START:
-	call	CHK_MSXDOS
+	call	D2TOP	/* the stack below the sector buffer */
+	ld	sp,hl
+	ld	a,(0xF313)	/* A DOS 1 kernel: lib/dos2on1.c, and */
+	or	a	/* lib/dos2fmt.c, do what is needed. */
+	ld	hl,d2format
+	ld	(d2hook),hl
+	call	nz,CHK_MSXDOS
 
 /* --- Get drive letter */
 
@@ -35,23 +41,41 @@ START:
 
 	ld	de,USAGE_S
 	ld	c,_ZSTROUT
-	call	5
+	call	D2CALL
 	ld	b,a
 	ld	c,_TERM
-	jp	5
+	jp	D2CALL
 FOUND_PARAMS:
 
+	ld	a,(0xF313)
+	or	a
 	ld	hl,L_BUF
+	jr	z,LETTER1
 	call	CHKLET
+	jr	LETTER
+LETTER1:	/* (CHKLET ends the program itself) */
+	ld	a,(hl)
+	and	0xDF
+	sub	65-1
+	inc	hl
+	ld	b,a
+	ld	a,(hl)
+	cp	58
+	ld	a,b
+	jr	z,LETTER
+	ld	b,E_IDRV
+	ld	c,_TERM
+	jp	D2CALL
+LETTER:
 
 	push	af	/* Check that the drive actually exists */
 	ld	l,a
 	ld	de,L_BUF
 	ld	c,_DPARM
-	call	5
+	call	D2CALL
 	ld	b,a
 	ld	c,_TERM
-	jp	nz,5
+	jp	nz,D2CALL
 	pop	af
 
 /* --- Show a warning message and ask for confirmation */
@@ -61,15 +85,15 @@ FOUND_PARAMS:
 	ld	(DRIVE),a
 	ld	de,WARNING_MSG
 	ld	c,_ZSTROUT
-	call	5
+	call	D2CALL
 
 	ld	c,_CONIN
-	call	5
+	call	D2CALL
 	or	32
 	cp	121
 	ld	b,E_ABORT
 	ld	c,_TERM
-	jp	c,5
+	jp	c,D2CALL
 
 /* --- Do the disk cleaning */
 
@@ -78,11 +102,11 @@ FOUND_PARAMS:
 	ld	a,0xFB
 	ld	hl,L_BUF
 	ld	de,0
-	call	5
+	call	D2CALL
 
 	ld	b,a
 	ld	c,_TERM
-	jp	5
+	jp	D2CALL
 
 WARNING_MSG:
 	.db	13, 10
@@ -100,4 +124,5 @@ DRIVE:
 	.db	0
 
 L_BUF:
+	.ds	128
 __endasm;

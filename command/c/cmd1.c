@@ -917,7 +917,7 @@ wipe(u16 dir)
 		}
 		fs_where(dir, i - 1, &s, &o);
 		fs_freechain(e.cluster);
-		e.name[0] = 0xE5;
+		fs_gone(&e);
 		if(fs_putent(s, o, &e))
 			return FsDisk;
 	}
@@ -986,7 +986,7 @@ delone(struct loc *l, struct dirent *e, u16 index)
 	}
 	fs_where(l->dir, index, &s, &o);
 	fs_freechain(e->cluster);
-	e->name[0] = 0xE5;
+	fs_gone(e);
 	if(fs_putent(s, o, e) || fs_flushfat())
 		return FsDisk;
 	return 0;
@@ -1493,7 +1493,7 @@ outopen(const u8 *name, const struct dirent *src)
 		if(x.attr & (AttrDir | AttrRO))
 			return x.attr & AttrDir ? FsIsDir : FsExists;
 		fs_freechain(x.cluster);
-		x.name[0] = 0xE5;
+		fs_gone(&x);
 		if(fs_putent(s, o, &x))
 			return FsDisk;
 	}

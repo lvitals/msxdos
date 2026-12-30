@@ -72,7 +72,6 @@ start:
 
 /* ------------------------------------------------------- */
 
-MSX_DOS = 5
 
 /* ASCII control characters */
 
@@ -200,7 +199,7 @@ EXIT:
 	call	PROG_CLEAR	/* status line first. */
 	pop	bc
 	ld	c,_TERM
-	call	MSX_DOS
+	call	D2CALL
 	rst	0	/* Should never get here! */
 
 INIT:
@@ -221,10 +220,11 @@ INIT:
 /* 4.  Record the address of the top of the TPA at "TPA_TOP". */
 
 	ld	(SAVE_SP),sp	/* The Kanji driver answers EXTBIO calls */
-	ld	sp,(0x6)	/* with inter-slot calls that may switch */
+	call	D2TOP	/* with inter-slot calls that may switch */
 /* pages 0-2 out, so the stack must be in */
 /* page 3 during the call: borrow the top */
 /* of the TPA (nothing lives there yet). */
+	ld	sp,hl
 	xor	a	/* Ask the Kanji driver (if present) for the */
 	ld	de,0x1100	/* current screen mode, via EXTBIO. If there */
 /* is no Kanji driver A stays 0 (ANK mode). */
@@ -261,7 +261,7 @@ INIT:
 	ld	de,0xABCD	/* msxdos return its own version number */
 	ld	ix,0	/* in IX/IY. */
 	ld	c,_DOSVER
-	call	MSX_DOS
+	call	D2CALL
 	or	a
 	jr	nz,WRONG_VER
 	ld	a,b	/* Reject MSX-DOS kernel versions */
@@ -279,9 +279,9 @@ INIT:
 
 	ld	de,ERV_ROUTINE	/* Patch in the address of a */
 	ld	c,_DEFER	/* user error routine. */
-	call	MSX_DOS
+	call	D2CALL
 
-	ld	hl,(6)	/* Record address of top of TPA */
+	call	D2TOP	/* Record address of top of TPA */
 	ld	(TPA_TOP),hl
 
 	ret
@@ -319,6 +319,13 @@ FIND_DIR:
 /* convention as CHKDSK).  An explicit target ("UNDEL B:", "UNDEL \", */
 /* "UNDEL *.*") still recovers everything it addresses. */
 
+	ld	hl,d2path	/* On a DOS 1 kernel, lib/dos2path.c. */
+	ld	(d2hook),hl
+	ld	hl,(0x80)	/* A DOS 1 command tail has no end. */
+	ld	h,0
+	ld	de,0x81
+	add	hl,de
+	ld	(hl),0
 	ld	hl,0x81	/* Point at command tail */
 	call	SKIP_SPACE	/* Skip any leading white space */
 	or	a	/* If there are no arguments at all */
@@ -333,7 +340,7 @@ find_dir_go:
 	ex	de,hl	/* Start of path into DE. */
 	ld	b,0	/* Not a volume name. */
 	ld	c,_PARSE
-	call	MSX_DOS	/* Parse the string */
+	call	D2CALL	/* Parse the string */
 	jp	nz,EXIT	/* and give up if error */
 
 	ld	(LAST_ITEM),hl	/* Start of the last item of the path. */
@@ -359,7 +366,7 @@ find_dir_go:
 	ld	de,(LAST_ITEM)	/* Expand the filename item into the */
 	ld	hl,SEARCH_PAT	/* search pattern, with "*" wildcards */
 	ld	c,_PFILE	/* turned into "?"s and upper-casing */
-	call	MSX_DOS	/* done by the kernel. */
+	call	D2CALL	/* done by the kernel. */
 
 	ld	a,(PARSE_FLG)
 	bit	PF_AMB,a	/* Ambiguous: search the containing */
@@ -418,7 +425,7 @@ FFIRST_FIB:
 	ld	ix,FIB
 	ld	b,ATM_HID+ATM_SYS+ATM_DIR
 	ld	c,_FFIRST
-	call	MSX_DOS
+	call	D2CALL
 	or	a
 	ret
 
@@ -562,7 +569,7 @@ canon_rel:
 	ld	b,a	/* (comes without a leading or */
 	ld	de,WPBUF+1	/* trailing "\"). */
 	ld	c,_GETCD
-	call	MSX_DOS
+	call	D2CALL
 	pop	hl
 	jp	nz,EXIT
 	ld	a,92
@@ -700,7 +707,7 @@ GET_UPB:
 	ld	l,a	/* the disc parameters. */
 	ld	de,UD_IMAGE
 	ld	c,_DPARM
-	call	MSX_DOS
+	call	D2CALL
 	jp	nz,EXIT
 
 	ld	a,(FS_TYPE)	/* Filesystem type reported by msxdos: */
@@ -804,7 +811,7 @@ SETUP_FAT:
 	rr	l
 	ld	(BM_SIZE),hl
 
-	ld	hl,PROG_END	/* The bitmaps start right after */
+	ld	hl,__end	/* The bitmaps start right after */
 	ld	(BM_BASE),hl	/* the program. */
 
 	ld	de,(BM_SIZE)	/* Precompute the base address of */
@@ -824,12 +831,12 @@ bm_end_loop:
 	djnz	bm_end_loop
 
 	push	hl	/* Clear the whole bitmap area. */
-	ld	de,PROG_END
+	ld	de,__end
 	or	a
 	sbc	hl,de
 	ld	b,h
 	ld	c,l	/* BC := size of the area (never 0) */
-	ld	hl,PROG_END
+	ld	hl,__end
 	ld	(hl),0
 	ld	d,h
 	ld	e,l
@@ -3308,27 +3315,27 @@ flush_ret:
 
 DISK_RD:
 	ld	c,_SETDTA	/* The sector is transferred */
-	call	MSX_DOS	/* at the DTA. */
+	call	D2CALL	/* at the DTA. */
 	ld	de,(CUR_SEC)
 	ld	hl,(CUR_SEC+2)
 	ld	a,(DRIVE)
 	dec	a	/* Convert drive to 0=A: */
 	ld	b,1	/* Call to read one sector */
 	ld	c,_RDDRV	/* from the disc. */
-	call	MSX_DOS
+	call	D2CALL
 	jp	nz,EXIT	/* Give up if error */
 	ret
 
 DISK_WR:
 	ld	c,_SETDTA	/* The sector is transferred */
-	call	MSX_DOS	/* at the DTA. */
+	call	D2CALL	/* at the DTA. */
 	ld	de,(CUR_SEC)
 	ld	hl,(CUR_SEC+2)
 	ld	a,(DRIVE)
 	dec	a	/* Convert drive to 0=A: */
 	ld	b,1	/* Call to write one sector */
 	ld	c,_WRDRV	/* to the disc. */
-	call	MSX_DOS
+	call	D2CALL
 	jp	nz,EXIT	/* Give up if error */
 	ret
 
@@ -3583,7 +3590,7 @@ C_CH1:
 	ld	e,a	/* Character into E. */
 	ld	d,c	/* Character flags. */
 	ld	c,_CHKCHR
-	call	MSX_DOS
+	call	D2CALL
 	ld	a,e	/* The revised character. */
 	pop	bc
 	ld	c,d	/* Character flags. */
@@ -3697,7 +3704,7 @@ WR_CHAR:
 	push	bc
 	ld	e,a
 	ld	c,_CONOUT
-	call	MSX_DOS
+	call	D2CALL
 	pop	bc
 	pop	de
 	pop	hl
@@ -4026,7 +4033,7 @@ WPBUF:
 /* directory paths (_GETCD writes up to 64 bytes */
 /* at WPBUF+1) */
 
-	.ds	256	/* I think this will just about */
+	.ds	640	/* (lib/dos2on1.c uses it too) */
 STACK:	/* be enough stack! */
 
 /* -------------------------------- */
@@ -4107,9 +4114,7 @@ ENT_CLU:
 ENT_SIZE:
 	.ds	4
 
-/* This label must be the last one of the program: it defines the */
-/* address from which general RAM usage (flag bitmaps, expanded FATs or */
-/* sector cache, and the candidate file list) starts. */
-
-PROG_END:
+/* General RAM usage (flag bitmaps, expanded FATs or sector cache, and the */
+/* candidate file list) starts at __end, the end of the whole program, */
+/* lib/dos2on1.c and lib/dos2path.c included. */
 __endasm;

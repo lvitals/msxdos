@@ -103,8 +103,6 @@ __asm
 
 /* ------------------------------------------------------- */
 
-MSX_DOS = 5
-
 /* ASCII control characters */
 
 TAB = 0x9
@@ -115,11 +113,15 @@ CR = 0xD
 KNJID = 0x11	/* Extended BIOS device number of the Kanji driver */
 
 START:
-	ld	sp,(0x6)	/* Stack at the top of the TPA (page 3): the */
+	call	D2TOP	/* Stack at the top of the TPA (page 3): the */
 /* Kanji driver answers EXTBIO calls with */
 /* inter-slot calls that switch pages 0-2 */
 /* out, so the stack must not live in the */
 /* program area. */
+
+	ld	sp,hl
+	ld	hl,d2format	/* on a DOS 1 kernel, lib/dos2fmt.c */
+	ld	(d2hook),hl
 
 	call	INIT	/* Kanji probe, version check. */
 
@@ -184,7 +186,7 @@ DO_FORMAT:
 	ld	b,a	/* B = drive number */
 	pop	af
 	ld	c,_FORMAT
-	jp	MSX_DOS
+	jp	D2CALL
 
 INIT:
 
@@ -209,7 +211,7 @@ INIT:
 	ld	de,0xABCD	/* msxdos return its own version number */
 	ld	ix,0	/* in IX/IY. */
 	ld	c,_DOSVER
-	call	MSX_DOS
+	call	D2CALL
 	or	a
 	jr	nz,WRONG_VER
 	ld	a,b	/* Reject MSX-DOS kernel versions */
@@ -315,7 +317,7 @@ ct_probe:
 	ld	b,a	/* error (e.g. "Can't format this */
 	xor	a	/* drive") means the drive does */
 	ld	c,_FORMAT	/* not support the operation. */
-	call	MSX_DOS
+	call	D2CALL
 	or	a
 	ret	z
 	jp	EXIT	/* Propagate the DOS error code. */
@@ -325,7 +327,7 @@ ct_msxdos:
 	dec	a	/* letter. */
 	ld	hl,GDLI_BUF
 	ld	c,_GDLI
-	call	MSX_DOS
+	call	D2CALL
 	or	a
 	jp	nz,EXIT	/* e.g. "Invalid drive". */
 
@@ -371,7 +373,7 @@ ct_not_mounted:
 	ld	de,DRIVER_DEVICE_QUERY_ENTRY
 	ld	hl,REG_BUF
 	ld	c,_CDRVR
-	call	MSX_DOS
+	call	D2CALL
 	or	a
 	jr	nz,ct_unsup
 	push	ix	/* A := the A returned by the */
@@ -429,7 +431,7 @@ CALL_EXTBIO:
 EXIT:
 	ld	b,a	/* Terminate with the error code */
 	ld	c,_TERM	/* passed in A. */
-	call	MSX_DOS
+	call	D2CALL
 	rst	0	/* Should never get here! */
 
 /* Command line helper routines (from the original program): */
@@ -476,15 +478,15 @@ INCH:
 /* echo. */
 
 	ld	c,_CONST	/* See if a key is pressed. */
-	call	MSX_DOS
+	call	D2CALL
 	or	a
 	jr	z,inch_wait
 	ld	c,_INNOE	/* Gobble up the pending key */
-	call	MSX_DOS	/* and look again. */
+	call	D2CALL	/* and look again. */
 	jr	INCH
 inch_wait:
 	ld	c,_INNOE	/* Wait for a fresh key press */
-	jp	MSX_DOS	/* (no echo). */
+	jp	D2CALL	/* (no echo). */
 
 /* Message output (same scheme as CHKDSK/UNDEL): WR_MSG prints the */
 /* message whose number is passed in A, from the English or the */
@@ -512,7 +514,7 @@ WR_CHAR:
 	push	bc
 	ld	e,a
 	ld	c,_CONOUT
-	call	MSX_DOS
+	call	D2CALL
 	pop	bc
 	pop	de
 	pop	hl

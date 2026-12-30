@@ -1,7 +1,5 @@
 IFF - IF for a block of commands
 --------------------------------
-Kernel: DOS 1 and DOS 2
-
 IFF condition [THEN] [command]
   ...
 [ELSE [command]]

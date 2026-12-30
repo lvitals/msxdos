@@ -1,6 +1,5 @@
 VERIFY - write verification
 ---------------------------
-Kernel: only DOS 2
 
 VERIFY [ON|OFF]
 

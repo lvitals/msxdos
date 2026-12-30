@@ -2,12 +2,10 @@ MSX-DOS HELP                    INDEX
 -------------------------------------
 HELP name shows the help of a command
 or of a topic. HELP HELP: the viewer.
-The kernel is the DOS 1 one with 64K
-and no memory mapper, else the DOS 2
-one; VER shows it. Each command says
-in its help where it works.
+What works only on the DOS 2 kernel
+is at the end (VER shows the kernel).
 
-SHELL: DOS 1 AND DOS 2
+COMMANDS OF THE SHELL
 ATDIR .... hides/shows directories
 ATTRIB ... file attributes
 BASIC .... goes to MSX Disk BASIC
@@ -32,12 +30,16 @@ ENDIFF ... see IFF
 ERA ...... see ERASE
 ERASE .... deletes files
 EXIT ..... leaves the shell
+FORMAT ... formats a disk
 FREE ..... disk space
 GOSUB .... calls a .BTM routine
 GOTO ..... jumps in a .BTM file
+HERTZ .... 50 or 60 Hz
 IF ....... runs a command if true
 IFF ...... IF for a block
 MD ....... see MKDIR
+MEM ...... memory, compact
+MEMORY ... memory, in detail
 MKDIR .... creates a directory
 MODE ..... columns and rows
 MOVE ..... moves files
@@ -50,6 +52,7 @@ RD ....... see RMDIR
 REM ...... a comment
 REN ...... see RENAME
 RENAME ... renames files
+RESET .... resets the computer
 RETURN ... ends a GOSUB routine
 RMDIR .... removes directories
 RNDIR .... renames directories
@@ -59,9 +62,31 @@ THEN ..... see IF and IFF
 TIME ..... time
 TYPE ..... shows files
 VER ...... versions of the system
+VERIFY ... write verification
 VOL ...... volume name
 
-SHELL: ONLY DOS 2
+PROGRAMS (TOOLS DIRECTORY)
+CHKDSK ... checks a disk
+DELALL ... empties a drive
+DISKCOPY . copies a whole disk
+FIXDISK .. fixes old disks
+HELP ..... this help
+UNDEL .... recovers deleted files
+XDIR ..... lists directory trees
+
+TOPICS
+BATCH .... batch files
+CALLS .... BASIC CALL statements
+COMMAND .. the shell COMMAND.COM
+CONFIG ... CONFIG.SYS
+DISKS .... disks, SD and IDE
+EDITING .. editing command lines
+ENV ...... environment items
+ERRORS ... error messages
+STARTUP .. how the system starts
+SYNTAX ... notation of the help
+
+ONLY DOS 2: SHELL
 ALIAS .... aliases of commands
 ASSIGN ... drive letter assignments
 BOOT ..... sets the boot drive
@@ -71,49 +96,34 @@ DEVINFO .. devices of a driver
 DRIVERS .. the disk drivers
 DRVINFO .. what each drive is
 DSKCHK ... disk change check
-FORMAT ... formats a disk
-HERTZ .... 50 or 60 Hz
 HISTORY .. command history
 INKEY .... reads a key
 INPUT .... reads a line
 LOCK ..... locks/unlocks a drive
 MAPDRV ... maps a drive
-MEM ...... memory, compact
-MEMORY ... memory, in detail
 RALLOC ... reduced allocation mode
 RAMDISK .. the RAM disk (H:)
-RESET .... resets the computer
 SHELLRAM . RAM segment of the shell
-VERIFY ... write verification
 YENSLASH . yen sign as backslash
 Z80MODE .. Z80 mode of a driver
 
-PROGRAMS: DOS 1 AND DOS 2
-HELP ..... this help
-XDIR ..... lists directory trees
-
-PROGRAMS: ONLY DOS 2
-CHKDSK ... checks a disk
+ONLY DOS 2: PROGRAMS
 CONCLUS .. is a file contiguous?
-DELALL ... empties a drive
-DISKCOPY . copies a whole disk
 DRVROP ... loads/removes a driver
 DRVTEST .. tests a driver
 EDLIN .... the line editor
 EMUFILE .. disk image emulation
 EPTCFT ... extended partition code
 FASTOUT .. fast string output
-FIXDISK .. fixes old disks
 FSIZE .... sets a file size
 INSTALL .. installs the system
 KMODE .... Kanji screen mode
 MKDSK .... makes a disk image
 SYSVER ... reported DOS version
-UNDEL .... recovers deleted files
 VSFT ..... fixes a volume size
 XCOPY .... copies directory trees
 
-KERNEL COMMANDS: ONLY DOS 2
+ONLY DOS 2: KERNEL COMMANDS
 CURDRV ... the current drive
 EMUKILL .. ends disk emulation
 FDISK .... partitions a disk
@@ -124,17 +134,7 @@ MSXDOS ... kernel version, CALLs
 SETSCREEN  screen at boot time
 UDRIVER .. removes a RAM driver
 
-TOPICS
+ONLY DOS 2: TOPICS
 ALI ...... aliases, extensions
-BATCH .... batch files
-CALLS .... BASIC CALL statements
-COMMAND .. the shell COMMAND.COM
-CONFIG ... CONFIG.SYS
-DISKS .... disks, SD and IDE
-EDITING .. editing command lines
-ENV ...... environment items
-ERRORS ... error messages
 FUNCS .... variables, functions
 IO ....... redirection and pipes
-STARTUP .. how the system starts
-SYNTAX ... notation of the help

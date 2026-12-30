@@ -1,7 +1,5 @@
 POPD - back to a PUSHD directory
 --------------------------------
-Kernel: DOS 1 and DOS 2
-
 POPD [/N]
 
 Back to the last drive and directory

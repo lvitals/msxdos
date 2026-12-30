@@ -1,0 +1,25 @@
+mode 0
+   Volume in drive E: is SMALL
+   Drive mapped to file SMALL.DSK on A:
+   (read only)
+  A:\>vol f:
+   Volume in drive F: is SMALL
+   Drive mapped to file SMALL2.DSK on A
+  :
+  A:\>mapdrv /f bad.txt
+  F: NONE.DSK
+
+  *** File not found
+  A:\>drvinfo
+  Drive A: is assigned to:
+  Legacy MSX-DOS driver on slot 3-1
+  Relative unit 0
+
+  Drive B: is assigned to:
+  Legacy MSX-DOS driver on slot 3-1
+  Relative unit 1
+
+  Drive F: is assigned to:
+  File SMALL2.DSK on drive A:
+
+  A:\>.

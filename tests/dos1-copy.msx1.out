@@ -1,0 +1,25 @@
+mode 0
+
+  A:\>diskcopy a: b: /x
+
+  Diskcopy finished ok
+
+  A:\>delall b:
+
+  WARNING!!
+
+  ALL data on drive B: will be permanen
+  tly deleted.
+  There is no way to undo this operatio
+  n.
+
+  Are you sure? (y/n) nA:\>chkdsk b:
+
+  Disk is not formatted by MSX-DOS2
+
+       713K total disk space
+       471K in 33 user files
+         2K in 2 directories
+       240K available disk space
+
+  A:\>.

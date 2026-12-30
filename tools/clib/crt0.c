@@ -30,6 +30,13 @@ clear1:
 	inc	hl
 	jr	clear
 cleared:
+	ld	a,(0xF313)	; on a DOS 1 kernel, the last 512 bytes are for
+	or	a		; the sectors of tools/lib/dos2on1.c
+	jr	nz,start1
+	ld	hl,-512
+	add	hl,sp
+	ld	sp,hl
+start1:
 	call	cstart
 	ld	a,(0xF313)	; the version of the kernel: 0 is a DOS 1 one,
 	or	a	; which has no function to end with an error

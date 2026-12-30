@@ -121,6 +121,7 @@
 #define E_WRONG_VER	5
 #define E_NSUP		6	/* new: drive not supported */
 
+#define HIGH_MEM	0x8000	/* a DOS 1 kernel reads and writes here */
 #define STACK_SLACK	512	/* room left for the stack above the buffer */
 
 /* MSXDOS driver slot byte flag: bits 6-4 = 001, the "MSXDOS 3 driver
@@ -197,6 +198,9 @@ byte reg_buf[8];		/* _CDRVR register buffer (F,A,C,B,E,D,L,H) */
 
 static char cmd_line[MAX_CMD_LEN];
 
+extern uint dosentry;		/* lib/dos2on1.c */
+void D2CALL(void);
+void d2copy(byte* to, byte* from, uint count);
 extern byte __end;		/* first free byte after the program */
 
 
@@ -616,7 +620,7 @@ void chk_drives(void)
    _RDDRV/_WRDRV under MSXDOS (they exist since MSXDOS 2.0), with
    _RDABS/_WRABS on plain MSX-DOS 2; returns the error code (0 =
    success). */
-byte disk_rw(bool writing, uint sector, uint count, byte drive, byte* buffer)
+byte disk_part(bool writing, uint sector, uint count, byte drive, byte* buffer)
 {
     regs.UWords.DE = (uint)buffer;
     DosCall(_SETDTA, &regs, REGS_MAIN, REGS_NONE);
@@ -633,6 +637,40 @@ byte disk_rw(bool writing, uint sector, uint count, byte drive, byte* buffer)
         DosCall(writing ? _WRABS : _RDABS, &regs, REGS_MAIN, REGS_AF);
     }
     return regs.Bytes.A;
+}
+
+/* disk_rw: on a DOS 1 kernel, what is below HIGH_MEM goes in blocks through
+   the part of the copy buffer above it: read before that part is, and
+   written after it (which the copy does not need again), and not one
+   sector at a time as lib/dos2on1.c would have to. */
+byte disk_rw(bool writing, uint sector, uint count, byte drive, byte* buffer)
+{
+    uint low, room, n;
+    byte err;
+
+    if (*(byte*)0xF313 != 0 || count < 2 || (uint)buffer >= HIGH_MEM)
+        return disk_part(writing, sector, count, drive, buffer);
+    low = (HIGH_MEM - (uint)buffer) >> 9;
+    if (low > count) low = count;
+    room = num_buffers - ((HIGH_MEM - (uint)buf_adr) >> 9);
+    if (writing && count > low)
+        if ((err = disk_part(true, sector + low, count - low, drive,
+                             (byte*)HIGH_MEM)) != 0)
+            return err;
+    count -= low;
+    while (low != 0) {
+        n = low < room ? low : room;
+        if (writing) d2copy((byte*)HIGH_MEM, buffer, n << 9);
+        if ((err = disk_part(writing, sector, n, drive,
+                             (byte*)HIGH_MEM)) != 0)
+            return err;
+        if (!writing) d2copy(buffer, (byte*)HIGH_MEM, n << 9);
+        sector += n;
+        buffer += n << 9;
+        low -= n;
+    }
+    if (writing || count == 0) return 0;
+    return disk_part(false, sector, count, drive, (byte*)HIGH_MEM);
 }
 
 __asm
@@ -919,7 +957,7 @@ do_terminate:
 	ld	a,(term_code)
 	ld	b,a
 	ld	c,0x62	; _TERM
-	call	5
+	call	D2CALL
 	ld	c,0	; _TERM0 (MSX-DOS 1 fallback)
 	jp	5
 __endasm;
@@ -980,6 +1018,7 @@ int main(char** argv, int argc)
     cpboot_flag = false;	/* by default we don't copy the boot */
     msxdos_ver = 0;		/* (the crt0 does not zero plain
 				   globals, so set it here) */
+    dosentry = (uint)D2CALL;	/* it runs on a DOS 1 kernel too */
     kanji_probe();
     check_ver();
 

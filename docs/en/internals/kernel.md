@@ -202,6 +202,19 @@ DOS 1 mode is then the same on every machine.
 - **BASIC:** `BASIC` gives the disks back to the Disk ROM kernel, and
   `CALL SYSTEM` installs ours again.
 
+**Disk tools on the DOS 1 kernel.** `CHKDSK`, `DISKCOPY`, `UNDEL`, `DELALL` and
+`FIXDISK` call `D2CALL` (`tools/lib/dos2on1.c`) instead of `0005h`. On a DOS 2
+kernel it only jumps there. On a DOS 1 one it makes the missing functions:
+`_DPARM` from the boot sector, `_RDDRV` and `_WRDRV` through `2Fh` and `30h`,
+`_DEFER`, `_TERM` with the error text. `dos2path.c` adds the path functions
+for `UNDEL`, and `dos2fmt.c` those of `_FORMAT` for `DELALL` and `FIXDISK`. A
+sector for memory below `8000h` goes through the last 512 bytes of the TPA,
+because the ROM is in page 1 during a disk call. `FORMAT` is a command of the
+DOS 1 shell (`command/c/cmd2.c`): it calls `CHOICE` and `DSKFMT` of the disk
+ROM. On a disk with a volume id, deleting in this shell keeps the last copy of
+the FAT and the first letter of the name, as MSX-DOS 2 does. A program that
+deletes with an FCB does not, so `UNDEL` does not find those files.
+
 It gives the same answers as a Disk ROM kernel (`tests/dos1fn.c`), except
 that:
 
@@ -378,9 +391,9 @@ The generator checks every topic by decompressing it, and limits
 dictionary + text + packed data to 16 KB. `HELP.COM` (`tools/c/help.c`)
 unpacks the topic in the TPA and stops at each full page. A screen narrower
 than 40 columns switches to 40. It runs on both kernels: on the DOS 1 one it
-reads the disk through `command/c/fs.c`, as `XDIR` does. The third line of
-each command's topic says on which kernels it works, and the index lists
-them apart.
+reads the disk through `command/c/fs.c`, as `XDIR` does. What
+works only on the DOS 2 kernel is at the end of the index, and its topic
+says so.
 
 ## Conventions for assembly kept in C
 

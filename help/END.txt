@@ -1,7 +1,5 @@
 END - ends a .BTM batch file
 ----------------------------
-Kernel: DOS 1 and DOS 2
-
 END
 
 Only in .BTM files. HELP BATCH, HELP

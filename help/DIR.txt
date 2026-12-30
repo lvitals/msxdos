@@ -1,7 +1,5 @@
 DIR - lists files
 -----------------
-Kernel: DOS 1 and DOS 2
-
 DIR [/S] [/H] [/W] [/P] [/2]
     [compound-filespec]
 

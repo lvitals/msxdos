@@ -371,7 +371,7 @@ shell1(void)
 		return 0;
 	w = (struct work *)(j + WORK_ENTRY_SIZE);
 	/* below this stack; fs.c uses only its two sectors */
-	wb = (struct workbuf *)(j - StackRoom - 2 * SecSize);
+	wb = (struct workbuf *)(j - 512 - StackRoom - 2 * SecSize);
 	return w->cwdmagic == CwdMagic && w->drive < 8;
 }
 

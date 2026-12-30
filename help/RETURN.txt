@@ -1,7 +1,5 @@
 RETURN - ends a GOSUB routine
 -----------------------------
-Kernel: DOS 1 and DOS 2
-
 RETURN [~label]
 
 Back after the GOSUB, or to ~label.

@@ -1,9 +1,8 @@
 FORMAT - formats a disk
 -----------------------
-Kernel: only DOS 2
 
-FORMAT [d: [option [/X]]]
-FORMAT [d: [/Q [/X]]]
+FORMAT [d: [option [/X]] [/S]]
+FORMAT [d: [/Q [/X]] [/S]]
 
 d:      the drive (asked if missing)
 option  the format, as the disk ROM
@@ -11,16 +10,21 @@ option  the format, as the disk ROM
 /Q      quick: only the FAT and the
         root are cleared; the disk
         must be formatted already
+/S      also writes the boot sector and
+        copies IO.SYS, MSXDOS.SYS and
+        COMMAND.COM: the disk boots.
+        They come from the boot drive,
+        which cannot be formatted so
 /X      no warning before it starts
 
 All its data is lost. Refused for a
 drive not mapped, the RAM disk or a
-disk image; a device that is not a
-floppy asks 'Are you sure?' too.
-To boot from the disk, copy IO.SYS,
-MSXDOS.SYS and COMMAND.COM to it, or
-use INSTALL. FDISK partitions disks.
+disk image; on DOS 2, a device that
+is not a floppy asks 'Are you sure?'.
+Hard disks: FDISK makes the partitions
+and INSTALL makes them boot.
 
 FORMAT B:
 FORMAT B: 2 /X
+FORMAT B: /S
 FORMAT C: /Q

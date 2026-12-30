@@ -1,7 +1,5 @@
 HELP - this help
 ----------------
-Kernel: DOS 1 and DOS 2
-
 HELP [subject]
 
 (none)    the index

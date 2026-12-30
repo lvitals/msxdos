@@ -18,7 +18,7 @@ mode 0
    Directory of D:\
 
   HELLO   .TXT    COMMAND .COM
-   70K in 2 files 32612K free
+   75K in 2 files 32608K free
   C:\>type d:hello.txt
   Hello from the IDE disk
 

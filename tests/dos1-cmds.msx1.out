@@ -1,0 +1,25 @@
+mode 0
+  A:\>mode 80
+  *** Invalid parameter
+  A:\>hertz 50
+  A:\>mem
+  Memory mapper: none
+  TPA end address: C6B0h
+  TPA size: 49K
+  A:\>b:
+  B:\>a:\tools\chkdsk b:
+
+  Disk is not formatted by MSX-DOS2
+
+       713K total disk space
+         1K in 1 user file
+       712K available disk space
+
+  B:\>verify off
+  B:\>dir
+   Volume in drive B: is OLD
+   Directory of B:\
+
+  FLOW     BAT       361 01-01-80
+   361 bytes in 1 file   712K free
+  B:\>.

@@ -1,7 +1,5 @@
 CDD - changes the drive and the dir
 -----------------------------------
-Kernel: DOS 1 and DOS 2
-
 CDD [[d:]path | -]
 
 Like CHDIR, and the drive given

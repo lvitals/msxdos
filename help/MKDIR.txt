@@ -1,7 +1,5 @@
 MKDIR - creates a directory
 ---------------------------
-Kernel: DOS 1 and DOS 2
-
 MKDIR [d:]path
 MD [d:]path
 

@@ -812,7 +812,57 @@ ENVDON:
 /* and the root directory are cleared). The format choice string is obtained */
 /* in RAM with the msxdos A=80h _FORMAT call, so drives on MSX-DOS and */
 /* msxdos drivers can both be formatted; /X skips the warning prompt. */
+/* /S, anywhere, is taken out of the line first: once formatted, the disk */
+/* gets the boot sector (_FORMAT choice FFh) and, by COPY, the system files */
+/* of the boot drive. */
 IY_FORMAT:
+	push	af
+	push	hl
+	ld	(FMTTAIL),hl
+	xor	a
+	ld	(FMTSYS),a
+FMS10:
+	ld	a,(hl)
+	or	a
+	jr	z,FMS40
+	inc	hl
+	cp	47
+	jr	nz,FMS10
+	ld	a,(hl)
+	call	MKUPPER
+	cp	83
+	jr	nz,FMS10
+	ld	(FMTSYS),a
+	inc	hl
+	ld	d,h	/* DE := what follows; HL := the end of */
+	ld	e,l	/* what is before, without the blanks. */
+	dec	hl
+	dec	hl
+FMS20:
+	dec	hl
+	ld	a,(hl)
+	call	BLANK_Q
+	jr	z,FMS20
+	inc	hl
+	push	hl
+FMS30:
+	ld	a,(de)
+	ld	(hl),a
+	inc	de
+	inc	hl
+	or	a
+	jr	nz,FMS30
+	pop	hl
+	jr	FMS10
+
+FMTTAIL:
+	.dw	0
+FMTSYS:
+	.db	0
+
+FMS40:
+	pop	hl
+	pop	af
 	and	(hl)
 	ld	b,a	/* Use default drive if none specified. */
 	jr	nz,FMT_HAS_ARG
@@ -1070,6 +1120,61 @@ NSTR1:
 	pop	af
 	exx
 NST10:
+	ld	e,a
+	ld	a,(FMTSYS)
+	or	a
+	ld	a,e
+	jr	z,NST20
+	ld	a,(BOOTDRV)	/* /S: the files are on the boot */
+	cp	b	/* drive, which must not be erased. */
+	jr	nz,NST15
+	ld	a,E_IDRV
+	or	a
+	ret
+NST15:
+	ld	a,e
+	push	bc
+	call	NST20
+	pop	bc
+	or	a
+	ret	nz
+	push	bc
+	ld	a,0xFF	/* The boot sector. */
+	ld	c,_FORMAT
+	call	BDOS
+	pop	bc
+	or	a
+	ret	nz
+	ld	c,b	/* The line of COPY, in place of ours. */
+	ld	de,(FMTTAIL)
+	push	de
+	ld	hl,FMTCOPY
+FMC10:
+	ld	a,(hl)
+	inc	hl
+	cp	63
+	jr	nz,FMC20
+	ld	a,(BOOTDRV)
+	add	a,64
+FMC20:
+	cp	42
+	jr	nz,FMC30
+	ld	a,c
+	add	a,64
+FMC30:
+	ld	(de),a
+	inc	de
+	or	a
+	jr	nz,FMC10
+	pop	hl
+	jp	IY_COPY
+
+/* ? is the boot drive and * the new disk */
+FMTCOPY:
+	.ascii	"?:\\IO.SYS+?:\\MSXDOS.SYS+?:\\COMMAND.COM *:\\"
+	.db	0
+
+NST20:
 	ld	de,WORKBUF	/* Format, using all memory from */
 	ld	hl,(EXITADDR)	/* there up to the resident code as */
 	or	a	/* the work buffer. */
@@ -4226,6 +4331,9 @@ GLK10:
 
 /* MAPDRV [/L] d: partition|d|u|s [device] [slot[-sub][:seg]] */
 /* MAPDRV d: [/]filename [/RO] */
+/* MAPDRV /F filename: the lines of the file, each one as typed after */
+/* MAPDRV; blank ones and those that start with ; are skipped. It stops at */
+/* the first error, after showing its line. */
 
 /* Maps a drive to a partition of a device of a msxdos driver, or */
 /* mounts a disk image file on a drive. 'd' reverts the drive to its */
@@ -4273,6 +4381,8 @@ IY_MAPDRV:
 	inc	hl
 	ld	a,(hl)
 	or	0x20
+	cp	102
+	jp	z,MDRLST
 	cp	108
 	ld	a,E_IPARM
 	ret	nz
@@ -4498,6 +4608,121 @@ MDM60:
 	ld	b,0xFF
 	ld	c,_LOCK
 	jp	BDOS
+
+/* /F: the file is read whole to WORKBUF, and each line goes through */
+/* IY_MAPDRV, which uses only ENVNAME, ENVDATA and XBUF1. */
+MDRLST:
+	inc	hl
+	ld	a,(hl)	/* A separator must follow it. */
+	call	SEP_Q
+	ld	a,E_IPARM
+	ret	nz
+	call	GETCH
+	ld	a,E_NOPAR
+	ret	z
+	ld	de,ENVDATA
+MDL10:
+	ld	a,(hl)	/* The name of the file, and nothing */
+	cp	32+1	/* after it. */
+	jr	c,MDL20
+	ld	(de),a
+	inc	hl
+	inc	de
+	jr	MDL10
+MDL20:
+	xor	a
+	ld	(de),a
+	call	GETCH
+	ld	a,E_INP
+	ret	nz
+	ld	de,ENVDATA
+	ld	a,1	/* Read only. */
+	ld	c,_OPEN
+	call	BDOS
+	or	a
+	ret	nz
+	push	bc
+	ld	hl,(EXITADDR)
+	ld	de,WORKBUF
+	sbc	hl,de	/* (NC) */
+	dec	hl	/* One byte for the end mark. */
+	ld	c,_READ
+	call	BDOS
+	pop	bc
+	push	af
+	push	hl
+	ld	c,_CLOSE
+	call	BDOS
+	pop	hl
+	pop	af
+	cp	E_EOF	/* An empty file has no lines. */
+	jr	z,MDL25
+	or	a
+	ret	nz
+	ld	de,WORKBUF
+	add	hl,de
+	ld	(hl),0
+	ex	de,hl	/* HL -> the first line. */
+MDL30:
+	ld	a,(hl)	/* The start of the next line. */
+	or	a
+	ret	z
+	cp	0x1A
+	jr	z,MDL25
+	cp	32+1
+	jr	nc,MDL40
+	inc	hl
+	jr	MDL30
+MDL25:
+	xor	a
+	ret
+MDL40:
+	ld	d,h	/* DE -> the line, HL -> its end, */
+	ld	e,l	/* which becomes a null. */
+MDL50:
+	inc	hl
+	ld	a,(hl)
+	cp	9
+	jr	z,MDL50
+	cp	32
+	jr	nc,MDL50
+	ld	(hl),0
+	cp	13
+	jr	z,MDL55
+	cp	10
+	jr	nz,MDL60	/* The last line: stay at its null. */
+MDL55:
+	inc	hl
+MDL60:
+	ld	a,(de)
+	cp	59	/* ;: a comment. */
+	jr	z,MDL30
+	push	hl
+	push	de
+	ex	de,hl
+	cp	47	/* No /F inside the file. */
+	jr	nz,MDL70
+	inc	hl
+	ld	a,(hl)
+	dec	hl
+	or	0x20
+	cp	102
+	ld	a,E_IPARM
+	jr	z,MDL80
+MDL70:
+	ld	a,0xFF
+	call	IY_MAPDRV
+MDL80:
+	pop	de
+	pop	hl
+	or	a
+	jr	z,MDL30
+	push	af	/* The line with the error. */
+	call	PRTSTR
+	call	LPRINT
+	pop	af
+	or	a
+	ret
 
 /* Mount a file: copy the file spec to ENVDATA, take an optional */
 /* /RO, locate the file and map it with _MAPDRV B=3. */

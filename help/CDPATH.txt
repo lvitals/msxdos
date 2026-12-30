@@ -1,7 +1,5 @@
 CDPATH - search path of CD
 --------------------------
-Kernel: DOS 1 and DOS 2
-
 CDPATH [[+|-] [d:]path [[d:]path...]]
 
 (none)   shows it

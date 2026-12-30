@@ -713,14 +713,14 @@ NEW_STDBOOT_SZ = .-NEW_BOOT_STD
 
 NEW_BOOT:
 /* MSX-DOS 2.20 style boot sector code for FAT12 disks: the "VOL_ID" block */
-/* followed by the boot code that loads MSXDOS.SYS when booting in MSX-DOS 1 */
+/* followed by the boot code that loads IO.SYS when booting in MSX-DOS 1 */
 /* mode (or starts Disk BASIC if that file is not present). */
 
 /* This is what the built-in FORMAT command puts at offset 1Eh of the boot */
 /* sector, right after the disk parameters (see SET_BOOT_EX in bank6/dskfmt.c, */
 /* which copies it to the freshly formatted disk; the rest of the sector, up to byte */
 /* 511, is zeroed - the code relies on that, e.g. for the tail of the */
-/* MSXDOS.SYS FCB). */
+/* IO.SYS FCB). */
 
 /* It lives in its own file, included by bank6/dskfmt.c, so that the tools Makefile */
 /* can also assemble it standalone to make the generated tools disk image */
@@ -755,7 +755,7 @@ retry_boot:
 	ld	c,_FOPEN
 	call	BDOS
 	inc	a
-	jr	z,NOFILE	/* 'MSXDOS.SYS' does not exist */
+	jr	z,NOFILE	/* 'IO.SYS' does not exist */
 
 	ld	de,0x100
 	ld	c,_SETDTA
@@ -766,7 +766,7 @@ retry_boot:
 	ld	de,SYSFCB
 	ld	c,_RDBLK
 	call	BDOS
-	jp	0x100	/* Jump to MSXDOS.SYS */
+	jp	0x100	/* Jump to IO.SYS */
 
 BOOTERRVECT:
 	.dw	BOOTERR
@@ -798,7 +798,7 @@ BOOTERR_MSG:
 
 SYSFCB:
 	.db	0
-	.ascii	"MSXDOS  SYS"
+	.ascii	"IO      SYS"
 
 /* Rest of the FCB (25 bytes) will be initialized to zero. */
 

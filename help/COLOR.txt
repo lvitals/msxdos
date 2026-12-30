@@ -1,7 +1,5 @@
 COLOR - screen colors
 ---------------------
-Kernel: DOS 1 and DOS 2
-
 COLOR fore [back [border]]
 
 Colors 0 to 15. The border shows in

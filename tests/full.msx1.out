@@ -9,9 +9,9 @@ mode 0
 
   IO       SYS       13K 01-01-80
   MSXDOS   SYS      119K 01-01-80
-  COMMAND  COM       70K 01-01-80
-  FULLSRC  BIN      509K 01-01-80
-   711K in 4 files        0 bytes free
+  COMMAND  COM       75K 01-01-80
+  FULLSRC  BIN      490K 01-01-80
+   697K in 4 files        15K free
   A:\>.
 
 

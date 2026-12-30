@@ -1,7 +1,5 @@
 DIRB - DIR with the sizes in bytes
 ----------------------------------
-Kernel: DOS 1 and DOS 2
-
 DIRB [/S] [/H] [/W] [/P] [/2]
      [compound-filespec]
 

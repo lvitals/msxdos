@@ -1,7 +1,5 @@
 THEN - see IF and IFF
 ---------------------
-Kernel: DOS 1 and DOS 2
-
 THEN [command]
 
 Runs the command: THEN is for the

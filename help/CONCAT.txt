@@ -1,7 +1,5 @@
 CONCAT - joins files
 --------------------
-Kernel: DOS 1 and DOS 2
-
 CONCAT [/S] [/H] [/P] [/A] [/B]
        [/V] compound-filespec filespec
 

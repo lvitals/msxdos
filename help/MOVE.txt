@@ -1,7 +1,5 @@
 MOVE - moves files on a disk
 ----------------------------
-Kernel: DOS 1 and DOS 2
-
 MOVE [/S] [/H] [/P]
      compound-filespec [path]
 

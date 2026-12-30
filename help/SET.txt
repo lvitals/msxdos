@@ -1,7 +1,5 @@
 SET - environment items
 -----------------------
-Kernel: DOS 1 and DOS 2
-
 SET [/P] [name [=] [value]]
 
 (none)    lists all the items

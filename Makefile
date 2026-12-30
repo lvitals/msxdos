@@ -219,13 +219,13 @@ CFLAGS_C  = --target=z80-bare -nostartfiles -Icommand -Ikernel
 CSRC      = $(wildcard command/*.c) command/command.h kernel/sdk.h
 # the commands of the DOS 1 mode, in C (command/c), after the interpreter
 C1FLAGS   = --target=z80-bare -nostartfiles -Iinclude/libc -Iinclude -Icommand/c
-C1NAMES   = sh cmd1 fs name bdos config
+C1NAMES   = sh cmd1 cmd2 fs name bdos config
 C1OBJS    = $(C1NAMES:%=$(CB)/c1_%.o) $(CB)/c1_libc.o
 # The DOS 1 part is linked on its own at 0100h and appended to the file:
 # START moves it down there on a DOS 1 kernel, and its warm start reads
 # only it again.  The full interpreter keeps CONFIG.SYS (config2), which
 # its variables overwrite once read.
-D1OBJS    = $(CB)/c1_sh.o $(CB)/c1_cmd1.o $(CB)/c1_fs.o $(CB)/c1_name.o $(CB)/c1_bdos.o $(CB)/c1_libc.o
+D1OBJS    = $(CB)/c1_sh.o $(CB)/c1_cmd1.o $(CB)/c1_cmd2.o $(CB)/c1_fs.o $(CB)/c1_name.o $(CB)/c1_bdos.o $(CB)/c1_libc.o
 C2OBJS    = $(CB)/c1_config.o $(CB)/c1_bdos.o
 
 command: $(CB)/COMMAND.COM
@@ -234,6 +234,8 @@ $(CB)/c1_libc.o: tools/clib/libc.c $(wildcard include/libc/*.h) $(DOSTOOL)
 	$(DOSTOOL) mkdir $(CB)
 	$(ALEFC) $(C1FLAGS) -c -o $@ $<
 
+$(CB)/c1_cmd2.o: C1FLAGS += -I$(BUILD)/boot
+$(CB)/c1_cmd2.o: $(BOOTCODE)
 $(CB)/c1_%.o: command/c/%.c command/c/sh.h include/dos1work.h kernel/version.h $(wildcard include/libc/*.h) $(DOSTOOL)
 	$(DOSTOOL) mkdir $(CB)
 	$(ALEFC) $(C1FLAGS) -c -o $@ $<
@@ -252,22 +254,22 @@ $(CB)/COMMAND.COM: $(CSRC) $(C1OBJS) $(CB)/part-dos1.bin $(DOSTOOL)
 # .COM tools: each one is a .c of tools/, linked at 0100h with the
 # routines of tools/lib it calls
 XB        = $(BUILD)/tools
-XFLAGS    = --target=z80-bare -nostartfiles -Itools -Ikernel -DCOM_FILE
-XHDRS     = tools/tools.h kernel/sdk.h
-LIB_chkdsk = 
+XFLAGS    = --target=z80-bare -nostartfiles -Itools -Ikernel -Iinclude -DCOM_FILE
+XHDRS     = tools/tools.h kernel/sdk.h tools/lib/dos2on1.h include/dos1work.h include/types.h
+LIB_chkdsk = dos2on1
 LIB_conclus = 
-LIB_delall = chklet chk_msxdos extpar
+LIB_delall = dos2on1 dos2fmt chklet chk_msxdos extpar
 LIB_devinfo = byte2asc chk_msxdos extpar getslot prpad ext8 extnum
 LIB_drivers = chk_msxdos prpad prslot byte2asc
 LIB_drvinfo = byte2asc chk_msxdos prpad prslot
 LIB_fastout = chkonoff chk_msxdos extpar
-LIB_fixdisk = 
+LIB_fixdisk = dos2on1 dos2fmt
 LIB_kmode = 
 LIB_lock = chklet_noterm chkonoff chk_msxdos extpar
 LIB_mapdrv = chklet chk_msxdos ext8 extpar getslot extnum
 LIB_sysver = chk_msxdos extpar
 LIB_ralloc = chklet_noterm chkonoff chk_msxdos extpar
-LIB_undel = 
+LIB_undel = dos2on1 dos2path
 LIB_z80mode = chkonoff chk_msxdos extpar getslot ext8 extnum
 TOOLNAMES = chkdsk conclus delall devinfo drivers drvinfo fastout fixdisk kmode lock mapdrv sysver ralloc undel z80mode
 uc        = $(subst a,A,$(subst b,B,$(subst c,C,$(subst d,D,$(subst e,E,$(subst f,F,$(subst g,G,$(subst h,H,$(subst i,I,$(subst j,J,$(subst k,K,$(subst l,L,$(subst m,M,$(subst n,N,$(subst o,O,$(subst p,P,$(subst q,Q,$(subst r,R,$(subst s,S,$(subst t,T,$(subst u,U,$(subst v,V,$(subst w,W,$(subst x,X,$(subst y,Y,$(subst z,Z,$(1)))))))))))))))))))))))))))
@@ -275,6 +277,8 @@ TOOLCOMS  = $(foreach t,$(TOOLNAMES),$(XB)/$(call uc,$(t)).COM)
 
 tools: $(TOOLCOMS)
 
+$(XB)/lib_dos2fmt.o: XFLAGS += -I$(BUILD)/boot
+$(XB)/lib_dos2fmt.o: $(BOOTCODE)
 $(XB)/lib_%.o: tools/lib/%.c $(XHDRS) $(DOSTOOL)
 	$(DOSTOOL) mkdir $(XB)
 	$(ALEFC) $(XFLAGS) -c -o $@ $<
@@ -330,6 +334,7 @@ $(foreach t,$(CTOOLNAMES),$(eval $(call CTOOLRULE,$(t))))
 BIGNAMES  = diskcopy xcopy xdir
 YFLAGS_xdir = -Icommand/c
 BIGOBJS_xdir = $(D1FSOBJS)
+BIGOBJS_diskcopy = $(XB)/lib_dos2on1.o
 $(YB)/xdir.o: command/c/sh.h
 BIGCOMS   = $(foreach t,$(BIGNAMES),$(XB)/$(call uc,$(t)).COM)
 
@@ -567,8 +572,8 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/memory.msx1.ok $(TB)/memory.msx2.ok $(TB)/free510.msx1.ok $(TB)/free510.msx2.ok \
       $(TB)/full.msx1.ok $(TB)/disk-only-boot.msx2.ok $(TB)/kernel-driver.msx2.ok \
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
-      $(TB)/dos1-tools.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
-      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/device.msx2.ok \
+      $(TB)/dos1-tools.msx1.ok $(TB)/dos1-cmds.msx1.ok $(TB)/format-s.msx1.ok $(TB)/format-s.msx2.ok $(TB)/dos1-format.msx1.ok $(TB)/dos1-undel.msx1.ok $(TB)/dos1-copy.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
+      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/mapdrv-file.msx2.ok $(TB)/device.msx2.ok \
       $(TB)/dos1-fn.msx1.ok $(TB)/dos1-two.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
       $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
 
@@ -718,6 +723,20 @@ $(TB)/media-%.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)
 	    -dumpscreen $(TB)/media-$*.msx2.scr </dev/null >/dev/null 2>&1
 	$(DOSTOOL) same $(TB)/media-$*.msx2.scr tests/media-$*.msx2.out
 	$(DOSTOOL) cp tests/media-$*.msx2.out $@
+
+# MAPDRV /F: a list that mounts two images, with a comment, a blank line and
+# lower case; and one with an error in its second line, which is shown: the
+# first line is done (E: unmapped) and the third is not (no G:)
+MAPFILEKEYS = 3000:m,3014:a,3028:p,3042:d,3056:r,3070:v,3084:SPACE,3098:/,3112:f,3126:SPACE,3140:m,3154:a,3168:p,3182:s,3196:.,3210:t,3224:x,3238:t,3252:RETURN,3700:v,3714:o,3728:l,3742:SPACE,3756:e,3770:SHIFT*8,3772:;,3784:RETURN,4100:v,4114:o,4128:l,4142:SPACE,4156:f,4170:SHIFT*8,4172:;,4184:RETURN,4600:m,4614:a,4628:p,4642:d,4656:r,4670:v,4684:SPACE,4698:/,4712:f,4726:SPACE,4740:b,4754:a,4768:d,4782:.,4796:t,4810:x,4824:t,4838:RETURN,5300:d,5314:r,5328:v,5342:i,5356:n,5370:f,5384:o,5398:RETURN
+
+$(TB)/mapdrv-file.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/SMALL.DSK $(wildcard tests/files/mapdrv/*) tests/mapdrv-file.msx2.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/mapdrv-file.msx2.scr
+	$(BIN)/mkdsk -o $(TB)/mapdrv-file.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(TB)/SMALL.DSK -n SMALL2.DSK $(TB)/SMALL.DSK tests/files/mapdrv/MAPS.TXT tests/files/mapdrv/BAD.TXT
+	$(FMSXHEAD) -frames 6400 -ram 256k -msx2 -keys '$(MAPFILEKEYS)' -diska $(TB)/mapdrv-file.dsk \
+	    -dumpscreen $(TB)/mapdrv-file.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/mapdrv-file.msx2.scr tests/mapdrv-file.msx2.out
+	$(DOSTOOL) cp tests/mapdrv-file.msx2.out $@
 
 # The variables of the shell: SET leaves the directory of CD - alone, and a
 # name with wildcards goes as typed to the alias of its extension
@@ -1392,12 +1411,12 @@ $(TB)/basic-roundtrip.%.ok: $(TESTDSK) tests/basic-roundtrip.%.out $(DOSTOOL)
 	$(DOSTOOL) same $(TB)/basic-roundtrip.$*.scr tests/basic-roundtrip.$*.out
 	$(DOSTOOL) cp tests/basic-roundtrip.$*.out $@
 
-# The source takes 509 clusters; with the 119 clusters of MSXDOS.SYS, it
-# leaves 10 free. The copy must fail without publishing a partial entry or
+# The source takes 490 clusters; with those of the system files, it leaves
+# a few free (with room for them to grow). The copy must fail without publishing a partial entry or
 # losing clusters.
 $(TB)/FULLSRC.BIN: $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
-	$(DOSTOOL) fill 521216 $@
+	$(DOSTOOL) fill 501760 $@
 
 $(TB)/full.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/FULLSRC.BIN
 	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS \
@@ -1550,11 +1569,57 @@ $(TB)/dirs.%.ok: $(DIRSDSK) tests/dirs.%.out $(DOSTOOL)
 	$(DOSTOOL) fatcheck $(TB)/dirs.$*.dsk
 	$(DOSTOOL) cp tests/dirs.$*.out $@
 
+# The disk tools on the DOS 1 kernel (tools/lib/dos2on1.c), with a disk in
+# B: FORMAT by the disk ROM; a volume id by FIXDISK, and UNDEL after a DEL of
+# the shell; a whole copy, and DELALL refused
+# and the commands on the machine, and a program of another drive
+DOS1CMDSKEYS = 1800:v,1814:e,1828:r,1842:i,1856:f,1870:y,1884:SPACE,1898:o,1912:n,1926:RETURN,2000:v,2014:e,2028:r,2042:i,2056:f,2070:y,2084:RETURN,2200:m,2214:o,2228:d,2242:e,2256:SPACE,2270:8,2284:0,2298:RETURN,2400:h,2414:e,2428:r,2442:t,2456:z,2470:SPACE,2484:5,2498:0,2512:RETURN,2600:m,2614:e,2628:m,2642:RETURN,2900:b,2914:SHIFT*8,2916:;,2928:RETURN,3100:a,3114:SHIFT*8,3116:;,3128:\,3142:t,3156:o,3170:o,3184:l,3198:s,3212:\,3226:c,3240:h,3254:k,3268:d,3282:s,3296:k,3310:SPACE,3324:b,3338:SHIFT*8,3340:;,3352:RETURN,4200:v,4214:e,4228:r,4242:i,4256:f,4270:y,4284:SPACE,4298:o,4312:f,4326:f,4340:RETURN,4500:d,4514:i,4528:r,4542:RETURN
+DOS1FORMATKEYS = 1800:f,1814:o,1828:r,1842:m,1856:a,1870:t,1884:SPACE,1898:b,1912:SHIFT*8,1914:;,1926:RETURN,2400:2,2700:y,3700:d,3714:i,3728:r,3742:SPACE,3756:b,3770:SHIFT*8,3772:;,3784:RETURN,4100:c,4114:h,4128:k,4142:d,4156:s,4170:k,4184:SPACE,4198:b,4212:SHIFT*8,4214:;,4226:RETURN
+DOS1UNDELKEYS = 1800:f,1814:i,1828:x,1842:d,1856:i,1870:s,1884:k,1898:SPACE,1912:b,1926:SHIFT*8,1928:;,1940:SPACE,1954:/,1968:s,1982:RETURN,2700:SPACE,3300:d,3314:e,3328:l,3342:SPACE,3356:b,3370:SHIFT*8,3372:;,3384:SHIFT*8,3386:8,3398:.,3412:SHIFT*8,3414:8,3426:RETURN,3650:y,3900:u,3914:n,3928:d,3942:e,3956:l,3970:SPACE,3984:b,3998:SHIFT*8,4000:;,4012:RETURN,5400:d,5414:i,5428:r,5442:SPACE,5456:b,5470:SHIFT*8,5472:;,5484:RETURN,5900:c,5914:h,5928:k,5942:d,5956:s,5970:k,5984:SPACE,5998:b,6012:SHIFT*8,6014:;,6026:RETURN
+DOS1COPYKEYS = 1800:d,1814:i,1828:s,1842:k,1856:c,1870:o,1884:p,1898:y,1912:SPACE,1926:a,1940:SHIFT*8,1942:;,1954:SPACE,1968:b,1982:SHIFT*8,1984:;,1996:SPACE,2010:/,2024:x,2038:RETURN,5600:d,5614:e,5628:l,5642:a,5656:l,5670:l,5684:SPACE,5698:b,5712:SHIFT*8,5714:;,5726:RETURN,6300:n,6700:c,6714:h,6728:k,6742:d,6756:s,6770:k,6784:SPACE,6798:b,6812:SHIFT*8,6814:;,6826:RETURN
+$(TB)/dos1-b.dsk: tests/files/FLOW.BAT $(BIN)/mkdsk $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 720 -label OLD tests/files/FLOW.BAT >/dev/null
+define DOS1DISKRULE
+$(TB)/dos1-$(1).msx1.ok: $(BUILD)/msxdos.dsk $(TB)/dos1-b.dsk tests/dos1-$(1).msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/dos1-$(1).msx1.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/dos1-$(1).dsk
+	$(DOSTOOL) cp $(TB)/dos1-b.dsk $(TB)/dos1-$(1)-b.dsk
+	$(FMSXHEAD) -frames $(2) -ram 64k -msx1 -keys '$(3)' -diska $(TB)/dos1-$(1).dsk \
+	    -diskb $(TB)/dos1-$(1)-b.dsk -dumpscreen $(TB)/dos1-$(1).msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-$(1).msx1.scr tests/dos1-$(1).msx1.out
+	$(DOSTOOL) cp tests/dos1-$(1).msx1.out $$@
+endef
+$(eval $(call DOS1DISKRULE,cmds,5100,$(DOS1CMDSKEYS)))
+$(eval $(call DOS1DISKRULE,format,5600,$(DOS1FORMATKEYS)))
+$(eval $(call DOS1DISKRULE,undel,7400,$(DOS1UNDELKEYS)))
+$(eval $(call DOS1DISKRULE,copy,8200,$(DOS1COPYKEYS)))
+
+# FORMAT /S on both kernels: the new disk of B: is copied over the one of A:,
+# with its boot sector (which asks for a volume id there), and the machine
+# starts from it
+FORMATSKEYS_msx1 = 1800:f,1814:o,1828:r,1842:m,1856:a,1870:t,1884:SPACE,1898:b,1912:SHIFT*8,1914:;,1926:SPACE,1940:2,1954:SPACE,1968:/,1982:s,1996:SPACE,2010:/,2024:x,2038:RETURN,7000:f,7014:i,7028:x,7042:d,7056:i,7070:s,7084:k,7098:SPACE,7112:a,7126:SHIFT*8,7128:;,7140:SPACE,7154:/,7168:s,7182:RETURN,7600:SPACE,8000:d,8014:i,8028:s,8042:k,8056:c,8070:o,8084:p,8098:y,8112:SPACE,8126:b,8140:SHIFT*8,8142:;,8154:SPACE,8168:a,8182:SHIFT*8,8184:;,8196:SPACE,8210:/,8224:x,8238:SPACE,8252:/,8266:s,8280:RETURN,13000:r,13014:e,13028:s,13042:e,13056:t,13070:RETURN,15500:d,15514:i,15528:r,15542:RETURN
+FORMATSKEYS_msx2 = 3000:f,3014:o,3028:r,3042:m,3056:a,3070:t,3084:SPACE,3098:b,3112:SHIFT*8,3114:;,3126:SPACE,3140:2,3154:SPACE,3168:/,3182:x,3196:SPACE,3210:/,3224:s,3238:RETURN,6500:f,6514:i,6528:x,6542:d,6556:i,6570:s,6584:k,6598:SPACE,6612:a,6626:SHIFT*8,6628:;,6640:SPACE,6654:/,6668:s,6682:RETURN,7300:SPACE,8000:d,8014:i,8028:s,8042:k,8056:c,8070:o,8084:p,8098:y,8112:SPACE,8126:b,8140:SHIFT*8,8142:;,8154:SPACE,8168:a,8182:SHIFT*8,8184:;,8196:SPACE,8210:/,8224:x,8238:SPACE,8252:/,8266:s,8280:RETURN,14000:r,14014:e,14028:s,14042:e,14056:t,14070:RETURN,17800:d,17814:i,17828:r,17842:RETURN
+FORMATSOPTS_msx1 = -frames 16600 -ram 64k
+FORMATSOPTS_msx2 = -frames 18600 -ram 256k
+$(TB)/format-s.dsk: $(BUILD)/boot/bootsect.bin $(SYSFILES) $(XB)/FIXDISK.COM $(XB)/DISKCOPY.COM $(BIN)/mkdsk
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(XB)/FIXDISK.COM $(XB)/DISKCOPY.COM >/dev/null
+$(TB)/format-s.%.ok: $(TB)/format-s.dsk $(TB)/dos1-b.dsk tests/format-s.%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/format-s.$*.scr
+	$(DOSTOOL) cp $(TB)/format-s.dsk $(TB)/format-s.$*.dsk
+	$(DOSTOOL) cp $(TB)/dos1-b.dsk $(TB)/format-s.$*-b.dsk
+	$(FMSXHEAD) $(FORMATSOPTS_$*) -$* -keys '$(FORMATSKEYS_$*)' -diska $(TB)/format-s.$*.dsk \
+	    -diskb $(TB)/format-s.$*-b.dsk -dumpscreen $(TB)/format-s.$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/format-s.$*.scr tests/format-s.$*.out
+	$(DOSTOOL) cp tests/format-s.$*.out $@
+
 # In the DOS 1 mode programs return to COMMAND.COM, which is loaded again
 # without losing the work area: the current directory stays, an MSX-DOS 2
 # tool with the stack in page 0 warns about the version without bringing the
 # system down, and XDIR lists through the shell's own directory code.
-DOS1TOOLSKEYS = 1800:c,1814:d,1828:SPACE,1842:t,1856:o,1870:o,1884:l,1898:s,1912:RETURN,2812:u,2826:n,2840:d,2854:e,2868:l,2882:RETURN,3782:x,3796:d,3810:i,3824:r,3838:SPACE,3852:x,3866:d,3880:i,3894:r,3908:.,3922:c,3936:o,3950:m,3964:RETURN,4864:c,4878:d,4892:SPACE,4906:.,4920:.,4934:RETURN
+DOS1TOOLSKEYS = 1800:c,1814:d,1828:SPACE,1842:t,1856:o,1870:o,1884:l,1898:s,1912:RETURN,2812:k,2826:m,2840:o,2854:d,2868:e,2882:RETURN,3782:x,3796:d,3810:i,3824:r,3838:SPACE,3852:x,3866:d,3880:i,3894:r,3908:.,3922:c,3936:o,3950:m,3964:RETURN,4864:c,4878:d,4892:SPACE,4906:.,4920:.,4934:RETURN
 $(TB)/dos1-tools.msx1.ok: $(BUILD)/msxdos.dsk tests/dos1-tools.msx1.out $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
 	$(DOSTOOL) rm $(TB)/dos1-tools.msx1.scr

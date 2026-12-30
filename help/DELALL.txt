@@ -1,6 +1,5 @@
 DELALL - empties a drive
 ------------------------
-Kernel: only DOS 2
 
 DELALL d:
 

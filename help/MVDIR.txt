@@ -1,7 +1,5 @@
 MVDIR - moves directories on a disk
 -----------------------------------
-Kernel: DOS 1 and DOS 2
-
 MVDIR [/H] [/P] compound-filespec
       [path]
 

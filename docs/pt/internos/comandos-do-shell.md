@@ -45,7 +45,7 @@ tópico para o usuário está em [`help/`](../../../help/).
 | `MVDIR` | `MVDIR origem... destino [/S] [/P] [/H]` | Variante de `MOVE` restrita a diretórios. |
 | `ATTRIB` | `ATTRIB [{+\|-}{R\|H\|A}]... [arquivo...] [/S] [/P] [/H]` | Define ou remove os atributos de leitura, oculto e arquivamento (o de sistema não: um IO.SYS ou MSXDOS.SYS de sistema não dá a partida); sem `+`/`-` lista os arquivos com os atributos (sem arquivo: todos). `/S` inclui os subdiretórios. |
 | `ATDIR` | `ATDIR {+H\|-H}... diretório... [/S] [/P] [/H]` | Variante de `ATTRIB` restrita a diretórios. |
-| `FORMAT` | `FORMAT [unidade:] [/Q] [/X]` | Formata uma unidade; pode perguntar a unidade. `/Q` solicita formato rápido e `/X` seleciona o modo estendido suportado pelo kernel/driver. |
+| `FORMAT` | `FORMAT [unidade:] [opção] [/Q] [/X] [/S]` | Formata uma unidade; pode perguntar a unidade. `/Q` solicita formato rápido e `/X` não avisa antes de começar. `/S` também grava o setor de boot e copia `IO.SYS`, `MSXDOS.SYS` e `COMMAND.COM` da unidade de boot, que não pode ser a formatada. |
 | `VERIFY` | `VERIFY [ON\|OFF]` | Consulta ou altera a verificação de gravação do DOS. |
 | `DSKCHK` | `DSKCHK [ON\|OFF]` | Consulta ou altera a checagem de troca/estado de disco. |
 | `LOCK` | `LOCK [unidade:] [ON\|OFF]` | Consulta ou altera o bloqueio da unidade quando suportado pelo driver. |
@@ -67,7 +67,7 @@ tópico para o usuário está em [`help/`](../../../help/).
 | `PAUSE` | `PAUSE [mensagem]` | Mostra mensagem opcional e espera uma tecla. |
 | `CLS` | `CLS` | Limpa a tela. |
 | `COLOR` | `COLOR frente [fundo [borda]]` | Define cores de 0 a 15 pelas variáveis e rotina BIOS. |
-| `MODE` | `MODE colunas [linhas]` | Seleciona 1–80 colunas e 1–26 linhas; rejeita 80 colunas quando o VDP não suporta. |
+| `MODE` | `MODE colunas [linhas]` | Seleciona 1–80 colunas e 1–26 linhas; rejeita mais de 40 colunas quando o VDP não suporta (MSX1). |
 | `BEEP` | `BEEP` | Emite BEL. |
 | `HERTZ` | `HERTZ 50\|60` | Seleciona a frequência do VDP em máquinas compatíveis; é inócuo no MSX1. |
 | `INKEY` | `INKEY [prompt] %%nome [flags]` | Lê uma tecla para uma variável. Flags: `1` não espera, `2` esvazia o buffer e `4` grava o código hexadecimal; podem ser somadas (0–7). |
@@ -112,7 +112,7 @@ tópico para o usuário está em [`help/`](../../../help/).
 | Comando | Sintaxe aceita | Recursos e efeitos |
 |---|---|---|
 | `ASSIGN` | `ASSIGN`, `ASSIGN unidade:`, `ASSIGN origem: destino:` | Limpa todas as atribuições, consulta uma unidade ou cria/remove associação de unidades. |
-| `MAPDRV` | `MAPDRV [/L] unidade: partição\|d\|u\|s [dispositivo] [slot[-subslot][:segmento]]`; `MAPDRV unidade: [/]arquivo [/RO]` | Mapeia partição (`0` é dispositivo inteiro), restaura o mapa de boot (`d`), desmonta (`u`), procura partição a cada acesso (`s`) ou monta imagem. `/L` bloqueia após mapear; `/RO` monta arquivo somente para leitura; `/` força nome iniciado por dígito. |
+| `MAPDRV` | `MAPDRV [/L] unidade: partição\|d\|u\|s [dispositivo] [slot[-subslot][:segmento]]`; `MAPDRV unidade: [/]arquivo [/RO]`; `MAPDRV /F lista` | Mapeia partição (`0` é dispositivo inteiro), restaura o mapa de boot (`d`), desmonta (`u`), procura partição a cada acesso (`s`) ou monta imagem. `/L` bloqueia após mapear; `/RO` monta arquivo somente para leitura; `/` força nome iniciado por dígito. `/F` executa cada linha de um arquivo de texto como os argumentos do `MAPDRV`, até o primeiro erro; linhas que começam com `;` são comentários. |
 | `DRIVERS` | `DRIVERS` | Lista drivers instalados, slots e unidades associadas. |
 | `DRVINFO` | `DRVINFO` | Exibe informação detalhada dos drivers e suas unidades/LUNs. |
 | `DEVINFO` | `DEVINFO slot[-subslot][:segmento]\|0` | Enumera os dispositivos do driver MSX-DOS, mostrando fabricante, nomes, serial, tipo, capacidade e flags; `0` seleciona a Disk ROM mestre. |

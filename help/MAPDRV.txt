@@ -5,6 +5,7 @@ Kernel: only DOS 2
 MAPDRV [/L] d: part|D|U|S [device
        [slot[-subslot][:segment]]]
 MAPDRV d: [/]file [/RO]
+MAPDRV /F list
 
 part   the partition: 1 and up, 0 the
        whole device (no partitions)
@@ -21,13 +22,18 @@ file   a disk image file, mounted
        on the drive; / before a name
        that starts with a digit
 /RO    read only
+list   a text file: each line, what
+       is typed after MAPDRV (not /F);
+       ; starts a comment. It stops
+       at the first error.
 
 Without slot: the driver of the
 drive; without device: its device.
 Also MAPDRV.COM (TOOLS) and CALL
-MAPDRV.
+MAPDRV, without /F.
 
 MAPDRV C: 2
 MAPDRV /L E: 1 2 3-2
 MAPDRV D: GAMES.DSK /RO
 MAPDRV G: U
+MAPDRV /F GAMES.TXT

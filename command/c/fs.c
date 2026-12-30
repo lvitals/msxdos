@@ -17,6 +17,9 @@ static u16 reserved, rootents, spf, rootsec, datasec, nclus;
  * Disk ROM returns whatever DSKIO left in A, and a driver that does not
  * zero it leaves the unit number. Unit 0 (A:) looks like success; unit 1
  * (B:) is 1, which is not an error. */
+static u8 volid, freeing;	/* fs_flushfat */
+static u8 clean;	/* where the boot sector says what follows was not
+			 * done yet: 0, it was, or there is no such thing */
 static u8 absio(u8 fn, u16 de, u16 hl);
 
 __asm
@@ -88,6 +91,11 @@ fs_mount(void)
 	spf = b[22] | (u16)b[23] << 8;
 	if(spf == 0 || (b[19] | b[20]) == 0)	/* 32-bit sector counts: no */
 		return FsFormat;
+	volid = nfats > 1 && ((b[32] == 'V' && b[33] == 'O' && b[34] == 'L')
+		|| (b[38] & 0xFE) == 0x28) && b[39] != 0xFF;
+	clean = b[32] == 'V' ? 38 : 37;
+	if(!volid || b[clean])
+		clean = 0;
 	rootsec = reserved + nfats * spf;
 	datasec = rootsec + (rootents * 32 + SecSize - 1) / SecSize;
 	nclus = ((b[19] | (u16)b[20] << 8) - datasec) / spc + 2;
@@ -156,7 +164,9 @@ fatset(u16 c, u16 v)
 	fatdirty = 1;
 }
 
-/* the FAT sector in wb->fat to the disk, in every copy of the FAT */
+/* the FAT sector in wb->fat to the disk, in every copy of the FAT.  What
+ * frees clusters leaves the last copy as it was when the disk has a volume
+ * id, as MSX-DOS 2 does: UNDEL finds there the chain of a deleted file */
 u8
 fs_flushfat(void)
 {
@@ -165,10 +175,38 @@ fs_flushfat(void)
 	if(!fatdirty || fatsec == 0xFFFF)
 		return FsOk;
 	fatdirty = 0;
-	for(k = 0; k < nfats; k++)
+	for(k = 0; k < nfats - freeing; k++)
 		if(rw(0x30, reserved + k * spf + fatsec, 1, wb->fat))
 			return FsDisk;
 	bdos(0x0D, 0, 0);
+	return FsOk;
+}
+
+/* an empty disk: its FATs, with only what says the format, and its root */
+u8
+fs_wipe(void)
+{
+	u8 media;
+	u16 s;
+
+	if(fs_readsec(reserved, wb->sec))
+		return FsDisk;
+	media = wb->sec[0];
+	fatdirty = 0;
+	fatsec = 0xFFFF;
+	for(s = reserved; s < datasec; s++) {
+		memset(wb->sec, 0, SecSize);
+		if(s < rootsec && (s - reserved) % spf == 0) {
+			wb->sec[0] = media;
+			wb->sec[1] = wb->sec[2] = 0xFF;
+			if(fat16)
+				wb->sec[3] = 0xFF;
+		}
+		if(fs_writesec(s, wb->sec))
+			return FsDisk;
+	}
+	bdos(0x0D, 0, 0);
+	mounted = 0xFF;
 	return FsOk;
 }
 
@@ -223,13 +261,27 @@ u8
 fs_freechain(u16 c)
 {
 	u16 n;
+	u8 r = fs_flushfat();
 
+	if(r)
+		return r;
+	freeing = volid;
 	while(c >= 2 && c < (fat16 ? 0xFFF8 : 0xFF8)) {
 		n = fatget(c);
 		fatset(c, 0);
 		c = n;
 	}
-	return fs_flushfat();
+	r = fs_flushfat();
+	freeing = 0;
+	if(r == 0 && clean) {		/* there is something for UNDEL */
+		fatsec = 0xFFFF;
+		r = fs_readsec(0, wb->fat);
+		wb->fat[clean] = 1;
+		if(r == 0)
+			r = fs_writesec(0, wb->fat);
+		clean = 0;
+	}
+	return r;
 }
 
 /* the sector `index` of a directory: 0 past its end */
@@ -434,6 +486,15 @@ fs_mkdir(u16 dir, const u8 *name)
 	return r ? r : fs_flushfat();
 }
 
+/* a deleted entry keeps the first letter of its name, as on MSX-DOS 2: UNDEL
+ * puts it back */
+void
+fs_gone(struct dirent *e)
+{
+	e->rsv[0] = e->name[0];
+	e->name[0] = 0xE5;
+}
+
 u8
 fs_rmdir(u16 dir, const u8 *name)
 {
@@ -448,7 +509,7 @@ fs_rmdir(u16 dir, const u8 *name)
 		if(x.name[0] != '.')
 			return FsNotEmpty;
 	fs_freechain(e.cluster);
-	e.name[0] = 0xE5;
+	fs_gone(&e);
 	if(fs_putent(sec, off, &e))
 		return FsDisk;
 	return fs_flushfat();
@@ -479,7 +540,7 @@ fs_delete(u16 dir, const u8 *name)
 		if(e.attr & AttrDir)
 			return FsIsDir;
 		fs_freechain(e.cluster);
-		e.name[0] = 0xE5;
+		fs_gone(&e);
 		if(fs_putent(sec, off, &e))
 			return FsDisk;
 		any = 1;

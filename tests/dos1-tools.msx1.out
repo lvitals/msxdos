@@ -2,15 +2,15 @@ mode 0
   Starting MSX-DOS..
 
   A:\>cd tools
-  A:\TOOLS>undel
+  A:\TOOLS>kmode
 
   *** Wrong version of MSX-DOS
   A:\TOOLS>xdir xdir.com
   Volume in drive A: is MSXDOS
   X-Directory of A:\TOOLS
 
-  XDIR.COM             18K
-  18K in 1 file 268K free
+  XDIR.COM             19K
+  19K in 1 file 240K free
   A:\TOOLS>cd ..
   A:\>.
 

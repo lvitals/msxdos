@@ -1,7 +1,5 @@
 RNDIR - renames directories
 ---------------------------
-Kernel: DOS 1 and DOS 2
-
 RNDIR [/H] [/P] compound-filespec
       filename
 

@@ -1,6 +1,5 @@
 DISKCOPY - copies a whole disk
 ------------------------------
-Kernel: only DOS 2
 
 DISKCOPY src: [dest:] [/X] [/S]
 

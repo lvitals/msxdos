@@ -131,10 +131,13 @@ CALL_END:
 ; OUT_FLAGS:	.db	#0
 __endasm;
 
-/* A DOS function, through the entry at 0005h */
+/* A DOS function, through the entry at 0005h, or the one the program puts
+ * here (tools/lib/dos2on1.c) */
+uint dosentry = 0x0005;
+
 void
 DosCall(byte function, Z80_registers *regs, register_usage in, register_usage out)
 {
 	regs->Bytes.C = function;
-	AsmCall(0x0005, regs, in < REGS_MAIN ? REGS_MAIN : in, out);
+	AsmCall(dosentry, regs, in < REGS_MAIN ? REGS_MAIN : in, out);
 }

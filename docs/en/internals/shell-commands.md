@@ -46,7 +46,7 @@ Some kernel `CALL` statements also run as commands, without `CALL` (see
 | `MVDIR` | `MVDIR source... dest [/S] [/P] [/H]` | `MOVE` for directories only. |
 | `ATTRIB` | `ATTRIB [{+\|-}{R\|H\|A}]... [file...] [/S] [/P] [/H]` | Sets or clears the read-only, hidden and archive attributes. The system attribute is not offered, because a system `IO.SYS` or `MSXDOS.SYS` does not boot. Without `+`/`-` it lists the files with their attributes (without a file: all files). `/S` includes subdirectories. |
 | `ATDIR` | `ATDIR {+H\|-H}... directory... [/S] [/P] [/H]` | `ATTRIB` for directories only. |
-| `FORMAT` | `FORMAT [drive:] [/Q] [/X]` | Formats a drive, and may ask for the drive. `/Q` requests a quick format, and `/X` the extended mode supported by the kernel or driver. |
+| `FORMAT` | `FORMAT [drive:] [choice] [/Q] [/X] [/S]` | Formats a drive, and may ask for the drive. `/Q` requests a quick format, and `/X` skips the warning before it starts. `/S` also writes the boot sector and copies `IO.SYS`, `MSXDOS.SYS` and `COMMAND.COM` from the boot drive, which cannot be the one formatted. |
 | `VERIFY` | `VERIFY [ON\|OFF]` | Shows or changes DOS write verification. |
 | `DSKCHK` | `DSKCHK [ON\|OFF]` | Shows or changes the disk change check. |
 | `LOCK` | `LOCK [drive:] [ON\|OFF]` | Shows or changes the drive lock, when the driver supports it. |
@@ -68,7 +68,7 @@ Some kernel `CALL` statements also run as commands, without `CALL` (see
 | `PAUSE` | `PAUSE [message]` | Shows an optional message and waits for a key. |
 | `CLS` | `CLS` | Clears the screen. |
 | `COLOR` | `COLOR fore [back [border]]` | Sets colors 0 to 15 through the BIOS variables and routine. |
-| `MODE` | `MODE columns [lines]` | Selects 1-80 columns and 1-26 lines. Refuses 80 columns when the VDP cannot show them. |
+| `MODE` | `MODE columns [lines]` | Selects 1-80 columns and 1-26 lines. Refuses more than 40 columns when the VDP cannot show them (MSX1). |
 | `BEEP` | `BEEP` | Sends BEL. |
 | `HERTZ` | `HERTZ 50\|60` | Selects the VDP frequency on compatible machines. No effect on MSX1. |
 | `INKEY` | `INKEY [prompt] %%name [flags]` | Reads a key into a variable. Flags: `1` does not wait, `2` empties the buffer, `4` stores the hex code; they can be added (0-7). |
@@ -113,7 +113,7 @@ Some kernel `CALL` statements also run as commands, without `CALL` (see
 | Command | Syntax | Effect |
 |---|---|---|
 | `ASSIGN` | `ASSIGN`, `ASSIGN drive:`, `ASSIGN source: dest:` | Clears all assignments, shows one drive, or creates or removes a drive assignment. |
-| `MAPDRV` | `MAPDRV [/L] drive: partition\|d\|u\|s [device] [slot[-subslot][:segment]]`; `MAPDRV drive: [/]file [/RO]` | Maps a partition (`0` is the whole device), restores the boot map (`d`), unmaps (`u`), looks up the partition on every access (`s`), or mounts an image file. `/L` locks after mapping, `/RO` mounts a file read-only, and `/` forces a name that starts with a digit. |
+| `MAPDRV` | `MAPDRV [/L] drive: partition\|d\|u\|s [device] [slot[-subslot][:segment]]`; `MAPDRV drive: [/]file [/RO]`; `MAPDRV /F list` | Maps a partition (`0` is the whole device), restores the boot map (`d`), unmaps (`u`), looks up the partition on every access (`s`), or mounts an image file. `/L` locks after mapping, `/RO` mounts a file read-only, and `/` forces a name that starts with a digit. `/F` runs each line of a text file as the arguments of `MAPDRV`, up to the first error; lines that start with `;` are comments. |
 | `DRIVERS` | `DRIVERS` | Lists the installed drivers, their slots and drives. |
 | `DRVINFO` | `DRVINFO` | Shows detailed information on the drivers and their drives and LUNs. |
 | `DEVINFO` | `DEVINFO slot[-subslot][:segment]\|0` | Lists the devices of an MSX-DOS driver: manufacturer, names, serial, type, capacity and flags. `0` selects the master Disk ROM. |

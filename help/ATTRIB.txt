@@ -1,7 +1,5 @@
 ATTRIB - file attributes
 ------------------------
-Kernel: DOS 1 and DOS 2
-
 ATTRIB [+|-R|H|A] [/S] [/H] [/P]
        [compound-filespec]
 

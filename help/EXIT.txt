@@ -1,7 +1,5 @@
 EXIT - leaves the shell
 -----------------------
-Kernel: DOS 1 and DOS 2
-
 EXIT [number]
 
 Ends this COMMAND.COM with the error
