@@ -8,4 +8,4 @@ Checks the cluster count of the
 volume; if it is over the limits,
 FIX makes the volume smaller in the
 boot sector. Run it without FIX
-first.
+first. FAT32 volumes do not need it.

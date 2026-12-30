@@ -353,6 +353,9 @@ copies 512-byte blocks with a routine placed on the stack.
 
 - `DEVICE=path` in `CONFIG.SYS` loads it at boot, with MS-DOS style
   messages (`Bad or missing <file>`, not enough memory, unknown line).
+- The timer routine is optional. The kernel goes through the list of RAM drivers
+  in the interrupt only if one of them asked for it (`RDRVTM`), because reading
+  the list takes much of the time between two interrupts.
 - The signature is `MSXDOSv3_DRIVER` (16 bytes at `4100h`).
 - Each sector device gets a drive letter for its first partition. The
   other partitions are mapped with `MAPDRV`.

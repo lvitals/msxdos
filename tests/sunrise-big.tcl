@@ -13,6 +13,8 @@ run_steps 900 {
 	{"Ok" "call fdisk\r"}
 	{"device driver" "1"}
 	{"Select the device" "1"}
+	{"FAT32 partition" "t"}
+	{"FAT12 partition" "t"}
 	{"Add one 4096M" "a"}
 	{"1 defined" "a"}
 	{"2 defined" "w"}

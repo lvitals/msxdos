@@ -1,0 +1,25 @@
+mode 0
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  C:\>dir/w
+   Volume in drive C: is MSXDOS
+   Directory of C:\
+
+  MSXDOS  .SYS    IO      .SYS
+  COMMAND .COM    SDMAPPER.DRV
+  SUNRISE .DRV    tools
+  help            CONFIG  .SYS
+  AUTOEXEC.BAT
+   248K in 9 files        8385056K free
+
+  C:\>tools\chkdsk c:
+
+   8386528K total disk space
+      1376K in 35 user files
+        96K in 3 directories
+   8385056K available disk space
+
+
+  C:\>.

@@ -3,8 +3,8 @@ CHKDSK - checks a disk
 
 CHKDSK d: [/F]
 
-Checks the FAT12 or FAT16 file system
-of the drive: bad cluster numbers,
+Checks the FAT12, FAT16 or FAT32 file
+system of the drive: bad clusters,
 cross linked files, bad entries,
 different FAT copies, lost clusters
 (each lost chain becomes free space
@@ -12,5 +12,10 @@ or a file FILE0000.CHK...). Then the
 use of the space.
 /F   writes the corrections; without
      it nothing is written
+
+FAT32: also the free space kept in the
+FSInfo. A card of 8G takes about one
+minute, and more with many files.
+FAT32 needs the DOS 2 kernel.
 
 CHKDSK B: /F

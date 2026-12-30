@@ -10,6 +10,7 @@ option  the format, as the disk ROM
 /Q      quick: only the FAT and the
         root are cleared; the disk
         must be formatted already
+        (the only one for FAT32)
 /S      also writes the boot sector and
         copies IO.SYS, MSXDOS.SYS and
         COMMAND.COM: the disk boots.

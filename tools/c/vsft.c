@@ -228,6 +228,10 @@ void GetDriveInfo()
 		TerminateWithDosError(regs.Bytes.A);
 	}
 	
+	if(isMSXDOS && *((byte*)Buffer+28) == 2) {
+		Terminate("This is a FAT32 volume: its cluster count needs no check");
+	}
+
 	if(isMSXDOS) {
 		totalSectors = *((ulong*)((byte*)Buffer+24));
 		isFat16 = (*((byte*)Buffer+28) == 1) ? true : false;

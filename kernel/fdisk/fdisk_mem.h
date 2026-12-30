@@ -7,11 +7,12 @@
  *   bank 3, 4140h        FDISK_PART 2 (filesystem, partitions, driver
  *                        calls) with libc and AsmCall, linked to run at
  *                        FDISK2_ADDR, FDISK2_SIZE bytes at most
- *   page 2, FDISK_RAM    the variables, up to __end
+ *   page 2, FDISK_RAM    the variables, up to __end, and the
+ *                        table of the partitions
  *
  * Page 2 is the program area of BASIC: CALL FDISK runs only with no
  * program, and does NEW after it.  The variables take some 10.4 KB, and so
- * end near BE00h, below the stack of BASIC on every machine with the kernel
+ * end near BF00h, below the stack of BASIC on every machine with the kernel
  * (C213h on an MSX1 with 128 KB); the entry checks it. */
 #ifndef FDISK_MEM_H
 #define FDISK_MEM_H
@@ -19,8 +20,9 @@
 #define FDISK2_LOAD	0x4100
 #define FDISK2_IMAGE	0x4140
 #define FDISK2_ADDR	0x8020
-#define FDISK2_SIZE	0x1500
-#define FDISK_RAM	0x9520
+#define FDISK2_SIZE	0x1600
+#define FDISK_RAM	0x9620
+#define FDISK_PARTITIONS 0xA00	/* after __end, the table of partitions */
 #define FDISK_STACK	0x200	/* left free below the stack of BASIC */
 
 #endif

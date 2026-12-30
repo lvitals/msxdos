@@ -5,7 +5,8 @@ FIXDISK d: [/S|/B]
 
 Rewrites the disk parameters of the
 boot sector, which MSX-DOS 1 disks
-may have wrong; the files stay.
+may have wrong; the files stay. Only
+for floppies and disk images.
 /S   a whole MSX-DOS 2 boot sector,
      with a volume id (UNDEL works);
      the disk no longer boots other

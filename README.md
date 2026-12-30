@@ -13,7 +13,7 @@ written in C99 with inline Z80 assembly and built with `make` and the
 - **Runs on MSX1.** 64 KiB without a mapper runs DOS 1 mode. With 128 KiB, or
   an SD Mapper with its RAM enabled, you get the full kernel.
 - **FAT12 and FAT16**, partitions up to 4 GB, `CALL FDISK`, and `INSTALL.COM`.
-  **FAT32** volumes can be read and written, but not formatted yet.
+  **FAT32** partitions up to 2 TB, on the DOS 2 kernel.
 - **Drivers** for the SD Mapper v1/v2 and the Sunrise IDE, loaded with
   `DEVICE=` in `CONFIG.SYS`.
 - **Boot firmware** for the SD Mapper and Sunrise IDE flash, which works like

@@ -9,7 +9,7 @@
    1. the unit: every one found, the drives of the disk ROMs and every
       device of the drivers, with a drive or not, with what it holds;
    2. what goes where: on a device with no partitions, one partition of
-      the whole device, FAT12 or FAT16, or the partitions of FDISK; on a
+      the whole device, FAT12, FAT16 or FAT32, or the partitions of FDISK; on a
       device with partitions, the primary FAT one (the MBR starts
       the primary ones only), which is formatted and becomes the active
       one; a floppy disk only gets the files, so it must be formatted;
@@ -21,13 +21,13 @@
    CALL SYSTEM does, back at step 2 of the device.
 
    d:  the unit of that drive, from step 2.
-   /Y  with d:, nothing is asked: the device gets one active FAT16
-       partition (4 GB at most) and the system.
+   /Y  with d:, nothing is asked: the device gets one active partition,
+       FAT16, or FAT32 from 4 GB up, and the system.
 
    The device gets the boot code of msxdos: the code of the MBR, which
    the boot firmware runs as the BIOS of a PC runs it (and which starts
    the active partition), and the boot sector of the partition, which
-   loads IO.SYS (boot/mbr.c, boot/bootsect.c).
+   loads IO.SYS (boot/mbr.c, boot/bootsect.c, boot/boot32.c).
 
    The drive of the device is mapped again to the partition, or a free
    one is.  The files come from the root of the boot drive: MSXDOS.SYS
@@ -46,7 +46,7 @@
 #include "driver_routines.h"
 #include "driver_driver_queries.h"
 #include "driver_device_queries.h"
-#include "bootcode.h"	/* mbr_code, boot_code: made by the build */
+#include "bootcode.h"	/* mbr_code, boot_code, boot32_code: made by the build */
 
 #define _MAPDRV		0x7C
 #define _MKDIR_ATTR	0x10	/* _CREATE with this attribute: a directory */
@@ -107,13 +107,15 @@ typedef struct {
 	ulong maxSectors;
 } FileSystem;
 
-#define FILE_SYSTEMS 2
+#define FILE_SYSTEMS 3
 #define FS_FAT12 0
 #define FS_FAT16 1
+#define FS_FAT32 2
 
 const FileSystem fileSystems[FILE_SYSTEMS] = {
 	{ "FAT12", "32M", 0x01, 200, 65536UL },
-	{ "FAT16", "4G", 0x0E, 4200, MAXSECTORS }
+	{ "FAT16", "4G", 0x0E, 4200, MAXSECTORS },
+	{ "FAT32", "2T", 0x0C, 66600, 0xFFFFFFFFUL }
 };
 
 /* What sector 0 of a device holds */
@@ -146,9 +148,9 @@ byte slot, segment, device;
 ulong devsectors;
 ulong partfirst, partsectors;
 ulong fssectors;	/* of the filesystem: partsectors, or fewer */
-byte fat16;
-byte spc, rootsecs;
-uint spf;
+byte fatType;		/* 12, 16 or 32 */
+byte spc, rootsecs, reserved;
+ulong spf;
 
 char path[80], path2[80];
 byte fib[64];
@@ -312,12 +314,19 @@ void Put32(byte *p, ulong v)
 
 byte IsFat(byte type)
 {
-	return type == 0x01 || type == 0x04 || type == 0x06 || type == 0x0E;
+	return type == 0x01 || type == 0x04 || type == 0x06 || type == 0x0E ||
+	       type == 0x0B || type == 0x0C;
+}
+
+/* The file system of a type of partition, FS_* */
+byte FsOfType(byte type)
+{
+	return type == 0x01 ? FS_FAT12 : type == 0x0B || type == 0x0C ? FS_FAT32 : FS_FAT16;
 }
 
 char *FatName(byte type)
 {
-	return type == 0x01 ? "FAT12" : "FAT16";
+	return fileSystems[FsOfType(type)].name;
 }
 
 /* Sector 0 of the selected device: P_*, and the primary FAT partitions
@@ -588,6 +597,14 @@ void UnitText(Unit *u, char *text)
 	}
 }
 
+/* The usual file system for a device: the smallest that holds it all, but
+   FAT12 only when there is no other */
+byte UsualFileSystem(void)
+{
+	return devsectors - 1 > fileSystems[FS_FAT16].maxSectors ? FS_FAT32 :
+	       devsectors - 1 > fileSystems[FS_FAT12].maxSectors ? FS_FAT16 : FS_FAT12;
+}
+
 /* Step 2, for one partition of the whole device: its file system, FS_*,
    or NOCHOICE */
 byte ChooseFileSystem(void)
@@ -600,14 +617,15 @@ byte ChooseFileSystem(void)
 		f = &fileSystems[n];
 		if(devsectors - 1 < f->minSectors)
 			continue;
-		if(n == FS_FAT16 && devsectors - 1 > fileSystems[FS_FAT12].maxSectors)
-			sel = count;	/* bigger than FAT12 */
+		if(n == UsualFileSystem())
+			sel = count;
 		fs[count++] = n;
 		printf("  %u %s, up to %s\r\n", count, f->name, f->upTo);
 	}
 	Locate(0, TOP + count + 1);
-	Print("  FAT16 is the usual one; FAT12 is\r\n"
-	      "  for small units and for DOS 1.");
+	Print("  FAT16 is the usual one; FAT32 is\r\n"
+	      "  for units of more than 4G, FAT12\r\n"
+	      "  for small ones and for DOS 1.");
 	if(count == 0) {
 		Note("The unit is too small.");
 		return NOCHOICE;
@@ -617,12 +635,35 @@ byte ChooseFileSystem(void)
 	return n == NOCHOICE ? NOCHOICE : fs[n];
 }
 
-/* The FAT geometry of partsectors sectors (fat16): spc, spf, rootsecs,
-   fssectors.  0 if it fits. */
+/* FAT32, as FDISK makes it: 262144 clusters at most while they are not of
+   32 KB (the smaller the FAT, the sooner it is read) */
+int Geometry32(void)
+{
+	ulong clusters;
+
+	reserved = 32;
+	for(spc = 1; spc < 64 && partsectors / spc > 262144UL; spc <<= 1)
+		;
+	rootsecs = spc;		/* the root is the first cluster */
+	spf = ((partsectors - reserved) / spc + 2 + 127) / 128;
+	clusters = (partsectors - reserved - 2 * spf) / spc;
+	fssectors = reserved + 2 * spf + clusters * spc;
+	return clusters < 65525UL;
+}
+
+/* The FAT geometry of partsectors sectors (fatType): spc, spf, reserved,
+   rootsecs, fssectors.  0 if it fits. */
 int Geometry(void)
 {
 	uint fat;
 	ulong clusters, need, max;
+	byte fat16 = fatType == 16;
+
+	if(partsectors < 100)
+		return 1;
+	if(fatType == 32)
+		return partsectors < fileSystems[FS_FAT32].minSectors || Geometry32();
+	reserved = 1;
 
 	rootsecs = fat16 ? 32 : 7;	/* 512 entries; 112 */
 	/* FAT12 up to 16 MB in 3 sectors a FAT, which DOS 1 can boot */
@@ -703,52 +744,83 @@ int SetActive(byte entry)
 	return DeviceRW(0, 1, SECBUF, 1);
 }
 
-/* The filesystem of the partition (partfirst, partsectors, fat16, with
+/* The filesystem of the partition (partfirst, partsectors, fatType, with
    the Geometry): the boot sector, as FDISK makes it, the FATs and the
    root */
 int Format(void)
 {
-	int i;
+	byte i, fat32 = fatType == 32;
+	byte *ext = SECBUF + (fat32 ? 0x40 : 0x24);
 	ulong s;
 
 	memset(ZEROBUF, 0, ZEROSECS * 512);
-	memcpy(SECBUF, boot_code, 512);	/* its code, with the parameters */
-	memset(SECBUF + 0x0B, 0, 0x3E - 0x0B);	/* of a partition */
+	/* its code, with the parameters of a partition */
+	memcpy(SECBUF, fat32 ? boot32_code : boot_code, 512);
+	memset(SECBUF + 0x0B, 0, (fat32 ? 0x5A : 0x3E) - 0x0B);
 	Put16(SECBUF + 0x0B, 512);
 	SECBUF[0x0D] = spc;
-	Put16(SECBUF + 0x0E, 1);
+	Put16(SECBUF + 0x0E, reserved);
 	SECBUF[0x10] = 2;
-	Put16(SECBUF + 0x11, rootsecs * 16);
-	if(fssectors < 0x10000UL)
-		Put16(SECBUF + 0x13, (uint)fssectors);
-	else
-		Put32(SECBUF + 0x20, fssectors);
 	SECBUF[0x15] = 0xF0;
-	Put16(SECBUF + 0x16, spf);
-	SECBUF[0x24] = 0x80;
-	SECBUF[0x26] = 0x29;
-	Put32(SECBUF + 0x27, fssectors ^ 0x12345678UL);
-	memcpy(SECBUF + 0x2B, "MSXDOS     ", 11);
-	memcpy(SECBUF + 0x36, fat16 ? "FAT16   " : "FAT12   ", 8);
+	if(fat32) {
+		Put32(SECBUF + 0x20, fssectors);
+		Put32(SECBUF + 0x24, spf);
+		SECBUF[0x2C] = 2;	/* the root */
+		SECBUF[0x30] = 1;	/* the FSInfo */
+		SECBUF[0x32] = 6;	/* the copy of this sector */
+	} else {
+		Put16(SECBUF + 0x11, rootsecs * 16);
+		if(fssectors < 0x10000UL)
+			Put16(SECBUF + 0x13, (uint)fssectors);
+		else
+			Put32(SECBUF + 0x20, fssectors);
+		Put16(SECBUF + 0x16, (uint)spf);
+	}
+	ext[0] = 0x80;
+	ext[2] = 0x29;
+	Put32(ext + 3, fssectors ^ 0x12345678UL);
+	memcpy(ext + 7, "MSXDOS     FAT     ", 19);
+	ext[21] = '0' + fatType / 10;
+	ext[22] = '0' + fatType % 10;
 	SECBUF[510] = 0x55;
 	SECBUF[511] = 0xAA;
 	if(DeviceRW(partfirst, 1, SECBUF, 1))
 		return 1;
+	if(fat32) {
+		if(WriteZeros(partfirst + 1, reserved - 1) ||
+		   DeviceRW(partfirst + 6, 1, SECBUF, 1))
+			return 1;
+		memset(SECBUF, 0, 512);		/* the FSInfo and its copy */
+		memcpy(SECBUF, "RRaA", 4);
+		memcpy(SECBUF + 484, "rrAa", 4);
+		Put32(SECBUF + 488, (fssectors - reserved - 2 * spf) / spc - 1);
+		SECBUF[492] = 2;
+		SECBUF[510] = 0x55;
+		SECBUF[511] = 0xAA;
+		if(DeviceRW(partfirst + 1, 1, SECBUF, 1) ||
+		   DeviceRW(partfirst + 7, 1, SECBUF, 1))
+			return 1;
+	}
 
+	s = partfirst + reserved;
 	for(i = 0; i < 2; i++) {	/* the FATs: the media byte, the end */
-		s = partfirst + 1 + (ulong)i * spf;
 		if(WriteZeros(s, spf))
 			return 1;
 		memset(SECBUF, 0, 512);
 		SECBUF[0] = 0xF0;
 		SECBUF[1] = 0xFF;
 		SECBUF[2] = 0xFF;
-		if(fat16)
+		if(fatType == 16)
 			SECBUF[3] = 0xFF;
+		if(fat32) {		/* and the root */
+			memset(SECBUF, 0xFF, 12);
+			SECBUF[0] = 0xF0;
+			SECBUF[3] = SECBUF[7] = SECBUF[11] = 0x0F;
+		}
 		if(DeviceRW(s, 1, SECBUF, 1))
 			return 1;
+		s += spf;
 	}
-	s = partfirst + 1 + 2UL * spf;
 	if(WriteZeros(s, rootsecs))	/* the root, and its label */
 		return 1;
 	memset(SECBUF, 0, 512);
@@ -945,7 +1017,7 @@ int InstallOnDevice(byte entry, byte type)
 		return 1;
 	}
 	if(Geometry()) {
-		printf("The partition does not fit %s\r\n", fat16 ? "FAT16" : "FAT12");
+		printf("The partition does not fit FAT%u\r\n", fatType);
 		return 1;
 	}
 	printf("Formatting...\r\n");
@@ -961,6 +1033,8 @@ int InstallOnDevice(byte entry, byte type)
 	return CopySystem();
 }
 
+const byte fatTypes[FILE_SYSTEMS] = { 12, 16, 32 };
+
 /* One partition of the whole device, of file system fs */
 void WholeDevice(byte fs)
 {
@@ -968,7 +1042,7 @@ void WholeDevice(byte fs)
 	partsectors = devsectors - 1;
 	if(partsectors > fileSystems[fs].maxSectors)
 		partsectors = fileSystems[fs].maxSectors;
-	fat16 = fs == FS_FAT16;
+	fatType = fatTypes[fs];
 }
 
 /* Step 3: what is going to be done, and the work if it is confirmed; 1
@@ -1007,7 +1081,7 @@ void RunFdisk(Unit *u)
 	printf("FDISK opens on this unit:\r\n"
 	       "%s\r\n\r\n"
 	       "In FDISK:\r\n"
-	       "  T  chooses FAT12 or FAT16\r\n"
+	       "  T  chooses FAT12, FAT16 or FAT32\r\n"
 	       "  A  adds one partition (P: a size)\r\n"
 	       "  W  writes the partitions\r\n"
 	       "  ESC  back here, to install on the\r\n"
@@ -1092,7 +1166,7 @@ int DeviceScreen(Unit *u)
 		p = &parts[n];
 		partfirst = p->first;
 		partsectors = p->count;
-		fat16 = p->type != 0x01;
+		fatType = fatTypes[FsOfType(p->type)];
 		SizeText(p->count, size);
 		sprintf(text, "partition %u, %s %s", p->entry + 1, FatName(p->type), size);
 		if(ConfirmScreen(u, text, "ALL THE DATA OF THE PARTITION IS\r\nERASED.",
@@ -1135,7 +1209,7 @@ Unit *DeviceArgument(char *s)
 int Install(char **argv, int argc)
 {
 	int i;
-	byte yes = 0, sel = 0, drive = NODRIVE;
+	byte yes = 0, sel = 0, drive = NODRIVE, fs;
 	char *back = NULL;
 	Unit *u = NULL;
 
@@ -1170,9 +1244,12 @@ int Install(char **argv, int argc)
 				return 0;
 			}
 			SelectUnit(u);
-			WholeDevice(FS_FAT16);
-			printf("\r\n%c: %s: one FAT16 partition\r\n", 'A' + drive, u->name);
-			return InstallOnDevice(NOCHOICE, fileSystems[FS_FAT16].type);
+			fs = UsualFileSystem();
+			if(fs == FS_FAT12)
+				fs = FS_FAT16;
+			WholeDevice(fs);
+			printf("\r\n%c: %s: one %s partition\r\n", 'A' + drive, u->name, fileSystems[fs].name);
+			return InstallOnDevice(NOCHOICE, fileSystems[fs].type);
 		}
 		if(u->boot) {
 			printf("\r\nThe system is running on %c:\r\n", 'A' + drive);

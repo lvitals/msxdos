@@ -1,0 +1,25 @@
+mode 0
+  isk.
+  A:\>delall c:
+
+  WARNING!!
+
+  ALL data on drive C: will be permanen
+  tly deleted.
+  There is no way to undo this operatio
+  n.
+
+  Are you sure? (y/n) y
+  A:\>copy *.com c:
+  COMMAND.COM
+  INSTALL.COM
+        2 files copied
+  A:\>chkdsk c:
+
+     64510.5K total disk space
+       127K   in 2 user files
+         0.5K in 1 directory
+     64383K   available disk space
+
+
+  A:\>.

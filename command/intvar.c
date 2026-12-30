@@ -605,15 +605,15 @@ FN_CHAR:
 /* follows it, or string is empty. New in 2.44. */
 FN_STRING:
 	call	GET8	/* E = repeat count. */
-	jr	nz,FND90
+	jp	nz,FND90
 	ld	a,(hl)
 	cp	44	/* A comma must follow the count. */
-	jr	nz,FND90
+	jp	nz,FND90
 	inc	hl
 	ld	a,e
 	dec	a	/* Reject 0 and anything above 122. */
 	cp	122
-	jr	nc,FND90
+	jp	nc,FND90
 	push	de
 	call	PRSSTR	/* Copy the string argument to XBUF1 */
 	pop	bc	/* (unquoting it), C = repeat count. */
@@ -646,43 +646,56 @@ FN_HEX:
 	pop	de
 	ret
 
-/* FND50-FND80 are shared by the disk and file size functions: the */
-/* 32-bit byte count in HL:DE is divided by 1024 once for "K" or twice for */
-/* "M" (unit letter in AF') and rendered in decimal at ENVNAME. */
+/* FND50 to FND90 are shared by the disk and file size functions: the */
+/* byte count in C:HL:DE (40 bits, for FAT32; FND50: 32 bits in HL:DE) is */
+/* divided by 1024 once for "K" or twice for "M" (unit letter in AF') and */
+/* rendered in decimal at ENVNAME. */
 FND50:
-	ld	(VALUEL),de	/* Store the 32-bit byte count. */
-	ld	(VALUEH),hl
+	ld	c,0x0
+FND55:
 	ex	af,af	/* Get the unit letter. */
 	cp	66
 	jr	z,FND80	/* Bytes. */
 	ld	b,10
+	cp	75
+	jr	z,FND60	/* Kilobytes. */
+	ld	b,20	/* Megabytes. */
 FND60:
-	srl	h	/* Divide by 1024 => kilobytes. */
+	srl	c
+	rr	h
 	rr	l
 	rr	d
 	rr	e
 	djnz	FND60
-	ld	(VALUEL),de
-	ld	(VALUEH),hl
-	cp	75
-	jr	z,FND80	/* Kilobytes. */
-	ld	b,10
-FND70:
-	srl	h	/* Divide by 1024 => megabytes. */
-	rr	l
-	rr	d
-	rr	e
-	djnz	FND70
-	ld	(VALUEL),de
-	ld	(VALUEH),hl
 FND80:
-	ld	de,VALUEL
-	xor	a	/* No leading characters. */
-	ld	ix,ENVNAME	/* Render in decimal here. */
+	ld	ix,ENVNAME+15	/* Render in decimal, backwards. */
+	ld	(ix),0x0
+FND82:
+	xor	a	/* A digit: the remainder of C:HL:DE */
+	ld	b,40	/* divided by 10. */
+FND84:
+	sla	e
+	rl	d
+	adc	hl,hl
+	rl	c
+	rla
+	cp	10
+	jr	c,FND86
+	sub	10
+	inc	e
+FND86:
+	djnz	FND84
+	add	a,48
+	dec	ix
+	ld	(ix),a
+	ld	a,c
+	or	h
+	or	l
+	or	d
+	or	e
+	jr	nz,FND82
 	push	ix
-	call	D32
-	pop	de
-	xor	a
+	pop	de	/* (A is 0 here.) */
 	ret
 
 /* Shared error exit: return a null string (CMDTEND is a zero byte, */
@@ -742,7 +755,7 @@ GSP10:
 /* guarded _DSPACE call, which reports a 32-bit kilobyte count in HL:DE */
 /* plus up to 512 extra bytes in BC when the allocation unit is not a */
 /* whole number of kilobytes. IY is reloaded with REDIRST. */
-/* On exit,  Cy set => bad drive. Otherwise HL:DE = the space as a 32-bit */
+/* On exit,  Cy set => bad drive. Otherwise C:HL:DE = the space as a 40-bit */
 /* byte count. */
 GSCALL:
 	call	SETABT
@@ -753,19 +766,19 @@ GSCALL:
 	or	a
 	scf
 	ret	nz	/* Error => Cy. */
-	ld	a,0xA	/* HL:DE = KB * 1024 + the extra */
+	push	bc
+	ld	b,0xA	/* C:HL:DE = KB * 1024 + the extra */
 GSC10:
 	sla	e	/* bytes in BC = the byte count. */
 	rl	d
 	adc	hl,hl
-	dec	a
-	jr	nz,GSC10
+	rla
+	djnz	GSC10
+	pop	bc
 	ex	de,hl
-	add	hl,bc
+	add	hl,bc	/* (Less than 1024: no carry.) */
 	ex	de,hl
-	ret	nc
-	inc	hl
-	or	a	/* NC (A is 0 here). */
+	ld	c,a
 	ret
 
 /* %@DISKTOTAL[d:,b|k|m]%: the total size of a drive. The total */
@@ -773,11 +786,9 @@ GSC10:
 /* allocation information mode, and correct beyond 32MB on FAT16. */
 FN_DISKTOTAL:
 	call	GSPARSE
-	jr	c,FND90	/* Bad argument => null string. */
+	jp	c,FND90	/* Bad argument => null string. */
 	ld	a,0x1
-	call	GSCALL
-	jp	c,FND90
-	jp	FND50
+	jr	FNDF10
 
 /* %@DISKFREE[d:,b|k|m]%: the free space on a drive ("@:" = current */
 /* drive) in bytes, kilobytes or megabytes. Under the zero allocation */
@@ -786,9 +797,10 @@ FN_DISKFREE:
 	call	GSPARSE
 	jp	c,FND90
 	xor	a
+FNDF10:
 	call	GSCALL
 	jp	c,FND90
-	jp	FND50
+	jp	FND55
 
 /* %@DISKUSED[d:,b|k|m]%: the space in use on a drive: total minus */
 /* free bytes. */
@@ -796,30 +808,35 @@ FN_DISKUSED:
 	call	GSPARSE
 	jp	c,FND90
 	push	de	/* Save the drive number. */
-	ld	a,0x1
-	call	GSCALL	/* HL:DE = total bytes. */
-	pop	bc	/* C = drive number. */
-	jp	c,FND90
-	push	hl
-	push	de	/* Stack: the total byte count. */
-	ld	e,c
 	xor	a
-	call	GSCALL	/* HL:DE = free bytes. */
-	pop	bc	/* BC = total low word. */
+	call	GSCALL	/* C:HL:DE = free bytes. */
+	pop	ix
+	jp	c,FND90
+	push	bc	/* Stack: the free byte count. */
+	push	hl
+	push	de
+	push	ix
+	pop	de	/* E = drive number. */
+	ld	a,0x1
+	call	GSCALL	/* C:HL:DE = total bytes. */
 	jr	nc,FNDU10
 	pop	hl	/* Bad drive now (?): clean up the */
-	jp	FND90	/* stack and return a null string. */
+	pop	hl	/* stack and return a null string. */
+	pop	hl
+	jp	FND90
 FNDU10:
-	ld	a,c	/* Used = total - free: first the */
-	sub	e	/* low word into DE, keeping the */
-	ld	e,a	/* borrow... */
-	ld	a,b
-	sbc	a,d
-	ld	d,a
-	ex	(sp),hl	/* HL = total high; stack: free high. */
-	pop	bc	/* BC = free high word. */
-	sbc	hl,bc	/* ...then the high word. */
-	jp	FND50
+	ld	a,c	/* Used = total - free. */
+	pop	bc
+	ex	de,hl
+	or	a
+	sbc	hl,bc
+	ex	de,hl
+	pop	bc
+	sbc	hl,bc
+	pop	bc
+	sbc	a,c
+	ld	c,a
+	jp	FND55
 
 /* %@FILEDATE[filespec]% and %@FILETIME[filespec]%: the date or time */
 /* of last modification of a file (one shared body; Cy in AF' selects the */

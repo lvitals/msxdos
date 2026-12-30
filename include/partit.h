@@ -18,6 +18,9 @@
 #define MAX_FAT12_PARTITION_SIZE_IN_K 32768
 //At least 4085 clusters of one sector, with the FATs and the root
 #define MIN_FAT16_PARTITION_SIZE_IN_K 2100
+//At least 65525 clusters of one sector, with the FATs
+#define MIN_FAT32_PARTITION_SIZE_IN_K 33300
+#define MAX_FAT32_PARTITION_SIZE_IN_K ((ulong)0x7FFFFFFF)
 #define MAX_SECTORS_PER_TRACK 63
 //Each partition has 1 extra sector for MBR
 #define EXTRA_PARTITION_SECTORS 1
@@ -29,6 +32,8 @@
 #define PARTYPE_EXTENDED_LBA 15
 #define PARTYPE_FAT16 6
 #define PARTYPE_FAT16_LBA 0x0E
+#define PARTYPE_FAT32 0x0B
+#define PARTYPE_FAT32_LBA 0x0C
 
 #define PSTATE_EXISTS 0
 #define PSTATE_ADDED 1
@@ -42,6 +47,8 @@
 #define MAX_FAT12_SECTORS_PER_FAT 12
 #define MAX_FAT16_SECTORS_PER_FAT 256
 #define FAT_COPIES 2
+#define FAT32_RESERVED_SECTORS 32
+#define FAT32_BACKUP_SECTOR 6
 
 /*
  * On-disk FAT boot sector layout (sector 0 of a FAT partition).
@@ -80,8 +87,25 @@ typedef struct {
 			char fatTypeString[8];
 			byte z80BootCode;
 		} DOS220;
+		struct {
+			ulong hiddenSectors;
+			ulong bigSectorCount;
+			ulong sectorsPerFat;
+			uint flags;
+			uint version;
+			ulong rootCluster;
+			uint fsInfoSector;
+			uint backupBootSector;
+			byte reserved[12];
+			byte physicalDriveNum;
+			byte reserved2;
+			byte extendedBlockSignature;
+			ulong serialNumber;
+			char volumeLabelString[11];
+			char fatTypeString[8];
+		} fat32;
 	} params;
-   	byte emptySpace[447];
+	byte emptySpace[512 - 2 - 28 - 62];	/* 62: the largest one, fat32 */
 	uint mbrSignature;
 } fatBootSector;
 

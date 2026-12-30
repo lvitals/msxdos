@@ -198,6 +198,11 @@ make -n test | grep -c '\.ok'
 | `fat32-shell` | `COPY`, `MD`, `MOVE`, `REN`, `DEL`, `RD` e `ATTRIB` depois dos 8 GB. |
 | `fat32-mount` | `MAPDRV` de uma imagem de disquete que está depois dos 8 GB: copiar para ela, e o erro ao apagá-la montada. |
 | `fat32-undel` | `UNDEL` recupera um arquivo, um diretório e o que havia nele; um nome já em uso vira `FILE0001.UDL`. |
+| `fat32-format` | `FORMAT C: /Q`, cópia de arquivos e `CHKDSK` sem erros. |
+| `fat32-delall` | O mesmo, com o `DELALL`. |
+| `fat32-bad` | `CHKDSK /F` em um volume estragado pelo `dostool fatbreak`: tamanho, cadeia, primeiro cluster, clusters cruzados e perdidos, `..`, FATs diferentes e FSInfo. Depois de apagar os dois arquivos cruzados não resta erro. |
+| `fat32-tools` | `CONCLUS`, `VSFT`, `XCOPY`, `XDIR` e as variáveis `@DISK*` em um volume de 20 GB. |
+| `fat32-install` | Um cartão de 8 GB: `FDISK` com uma partição FAT32, `INSTALL`, partida pelo cartão e `CHKDSK`. |
 | `install-sunrise-fmsx` | O `INSTALL.COM` no slave do Sunrise; a partida seguinte é pelo slave, que vira C:. |
 
 ## Integração contínua

@@ -1,20 +1,26 @@
 # FAT32
 
-Como o FAT32 funciona no kernel. Ele lê e grava. O `FORMAT` ainda não cria
-volumes FAT32, e o `CHKDSK` ainda não os confere. O `mkdsk -part32` cria
-imagens de teste, e o `dostool fatcheck` as confere.
+Como o FAT32 funciona no kernel, nas ferramentas e na partida. O `FDISK` e o
+`INSTALL` criam volumes FAT32, o `FORMAT /Q` os limpa e o `CHKDSK` os confere.
+Nos testes, o `mkdsk -part32` cria imagens, e o `dostool fatcheck` as confere.
 
-Um volume FAT32 é recusado no modo DOS 1, nas unidades dos drivers antigos,
-que recebem setores de 23 bits, e dentro de um arquivo montado. O arquivo de
-imagem montado, ele sim, pode estar em um volume FAT32.
+## Limites
 
-Fora do escopo: nomes longos (só o nome 8.3 aparece), exFAT, o kernel DOS 1 e
-setores que não sejam de 512 bytes.
+| | |
+|---|---|
+| Volume | de 33 MB a 2 TB, o máximo da tabela de partições |
+| Arquivo | 4 GB menos 1 byte |
+| Kernel | só o DOS 2: o modo DOS 1 recusa o volume |
+| Driver | só os do msxdos: um driver antigo recebe setores de 23 bits |
+| Imagem montada | não pode ser FAT32, mas o arquivo dela pode estar em um volume FAT32 |
+
+Fora do escopo: nomes longos (só o nome 8.3 aparece), exFAT e setores que não
+sejam de 512 bytes.
 
 ## Espaço
 
 Bytes livres em cada banco do kernel antes do FAT32. Com a leitura e a
-gravação prontas restam 52 no banco 2, 2239 no 4 e 3046 no 6:
+gravação e as ferramentas prontas restam 52 no banco 2, 2233 no 4 e 2420 no 6:
 
 | Banco | Livre | Uso para o FAT32 |
 |---|---|---|
@@ -99,8 +105,8 @@ que a raiz não cresce.
 - **FSInfo:** a quantidade de clusters livres e o último alocado são gravados
   depois de cada alocação e de cada liberação. Um valor maior que o volume, ou
   `FFFFFFFFh`, não é usado: a FAT inteira é contada, mas só quando alguém
-  pergunta pelo espaço livre; até lá o FSInfo fica com `FFFFFFFFh`. Em 300 MB com um setor por cluster isso leva mais
-  de um minuto. Depois de uma gravação por `_WRDRV` ou `_WRABS` a quantidade
+  pergunta pelo espaço livre; até lá o FSInfo fica com `FFFFFFFFh`. Veja
+  [Velocidade](#velocidade). Depois de uma gravação por `_WRDRV` ou `_WRABS` a quantidade
   é lida de novo.
 - **Tamanho:** um arquivo tem no máximo 4 GB menos 1 byte.
 
@@ -114,6 +120,58 @@ kernel não reusa logo os que acabaram de ser liberados. O código está em
 
 Em uma imagem montada, a palavra alta do primeiro cluster e o byte alto do
 primeiro setor ficam no lugar de `UD_FIRST_DEVICE_SECTOR`, que ali não tem uso.
+
+## Formatação
+
+- **`FDISK`** propõe o primeiro sistema de arquivos em que cabe o espaço livre:
+  FAT12 até 32 MB, FAT16 até 4 GB e FAT32 daí em diante. A tecla `T` escolhe
+  outro. A partição FAT32 é do tipo `0Ch`, com 32 setores reservados.
+- **`INSTALL`** usa a mesma geometria.
+- **Tamanho do cluster:** o que deixa cada FAT com 2048 setores no máximo, até
+  o limite de 32 KB por cluster. Um cartão de 8 GB ou menor tem até 262 mil
+  clusters.
+- **`FORMAT /Q`** (escolha `FBh` do `_FORMAT`) limpa as FATs e a raiz e refaz o
+  FSInfo; o setor de boot não muda. As FATs são longas, e gravá-las setor a
+  setor é lento: a escolha `FAh` é a mesma, mas quem chama entrega um buffer
+  **já cheio de zeros**, que é gravado muitos setores de cada vez. O `FORMAT` e
+  o `DELALL` usam a `FAh`.
+- As escolhas `FCh` a `FFh`, que trocam o setor de boot, são recusadas com
+  `.IFORM`: apagariam os campos novos do BPB. O `FIXDISK` as usa.
+
+## Partida
+
+O código do MBR lê o setor de boot da partição ativa. O de um volume FAT32
+(`boot/boot32.c`) começa em `5Ah`, depois do BPB maior, e cabe em um setor. Ele
+segue a cadeia da raiz, acha o `IO.SYS` e o lê; o `IO.SYS` deve estar em
+clusters seguidos e ter 15872 bytes no máximo. O `IO.SYS` procura o
+`MSXDOS.SYS` com clusters e setores de 32 bits, em qualquer lugar do volume.
+
+A cópia do setor de boot fica no setor 6, e a do FSInfo, no 7.
+
+## CHKDSK
+
+O código está em `tools/lib/chkdsk32.c`. Um bit por cluster não cabe na memória
+em todo volume, e por isso o `CHKDSK` confere o volume em janelas de cerca de
+120 mil clusters. Em cada janela ele percorre os diretórios, para saber que
+clusters estão em uso, e depois lê a parte da FAT que é da janela, para achar
+os perdidos e comparar as cópias.
+
+- Um cartão de 8 GB feito pelo `FDISK` tem três janelas. Com muitos arquivos,
+  o tempo cresce com o número de janelas.
+- Com `/F`, cada correção é gravada na hora, e não no fim, como em FAT12 e
+  FAT16.
+- Uma cadeia de clusters perdidos que passa de uma janela para outra vira dois
+  arquivos `.CHK`.
+- O espaço livre do FSInfo é comparado com o contado e corrigido.
+
+## Outros programas
+
+| Programa | Em FAT32 |
+|---|---|
+| `CONCLUS`, `UNDEL`, `XCOPY`, `XDIR` | Usam clusters de 32 bits. O `XDIR` mostra o espaço livre em K a partir de 4 GB. |
+| `@DISKFREE`, `@DISKTOTAL`, `@DISKUSED` | Exatos acima de 4 GB, também em bytes |
+| `VSFT` | Recusa: a contagem de clusters não precisa de correção |
+| `FIXDISK` | Recusa: é para disquetes e imagens |
 
 ## Maior volume
 
@@ -133,6 +191,21 @@ depois do FAT32:
 | Ler em blocos de 512 bytes | +1,3 % |
 | Ler em blocos de 50 bytes | +3 % |
 | Abrir um arquivo que não existe | +1,5 % |
+
+Em um cartão de 8 GB feito pelo `FDISK` (262 mil clusters de 32 KB, FAT de 2048
+setores), com o sistema instalado, medido no fMSX:
+
+| Operação | Tempo |
+|---|---|
+| `DIR` da raiz, com 9 arquivos | 1,3 s |
+| O primeiro `DIR` ou `FREE` se o FSInfo não diz o espaço livre | mais 32 s |
+| `CHKDSK`, com 35 arquivos | 47 s |
+
+Os dois últimos crescem com o tamanho da FAT: em um cartão de 64 GB ela é oito
+vezes maior, e em um volume de 2 TB, 256 vezes: o `CHKDSK` levaria horas. Foram
+criados e conferidos volumes de até 64 GB; daí até 2 TB, só os cálculos do
+`FDISK`. O `FDISK`, o `INSTALL` e o `FORMAT` deixam o FSInfo certo, e por
+isso a contagem é rara.
 
 ## Compatibilidade
 

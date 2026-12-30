@@ -812,8 +812,7 @@ IO_READ_ONE:
 	jr	z,IO_READ_DSK
 	ld	hl,(OVERLAY_DTA)
 	ld	a,b
-	ld	bc,0
-	jp	OVERLAY_FW_READ
+	jp	OVERLAY_FW_SYS
 IO_READ_DSK:
 	ld	a,(OVERLAY_DOS_DRIVE)
 	ld	l,a
@@ -3407,8 +3406,7 @@ OVERLAY_DRIVER_ONE:
 	or	a
 	jr	z,OVERLAY_DRIVER_DSK
 	ld	a,b
-	ld	bc,0
-	call	OVERLAY_FW_READ
+	call	OVERLAY_FW_SYS
 	or	a
 	ret	z
 	scf
@@ -3978,6 +3976,18 @@ OVERLAY_FW_NONE:
 	or	1
 	ret
 
+/* The same, from the sector DE of MSXDOS.SYS */
+OVERLAY_FW_SYS:
+	push	hl
+	ld	hl,(OVERLAY_FW_BASE)
+	add	hl,de
+	ex	de,hl
+	ld	hl,(OVERLAY_FW_BASE+2)
+	ld	bc,0
+	adc	hl,bc
+	ld	b,h
+	ld	c,l
+	pop	hl
 /* Read A sectors, from BC DE of the partition, to HL: A = 0 if read */
 OVERLAY_FW_READ:
 	jp	0
@@ -3985,19 +3995,31 @@ OVERLAY_FW_READ:
 /* Find the name at HL (11 characters, as in a directory entry) in the */
 /* root of the partition: A = 0 and HL = its first sector (4 bytes, of the */
 /* partition), size (4), nonzero if its clusters follow each other (1); */
-/* else A = FFh.  The sectors go through IO_SECBUF; FAT12 or FAT16. */
+/* else A = FFh.  The sectors go through IO_SECBUF.  A sector or a cluster */
+/* is BC DE; the root of FAT32 is a chain of clusters, and is read as one */
+/* fixed root for each. */
 OVERLAY_FW_FIND:
 	ld	(OVERLAY_FAT_NAME),hl
 	ld	a,(OVERLAY_FAT_OK)
 	or	a
 	call	z,OVERLAY_FAT_OPEN
-	jr	c,OVERLAY_FIND_FAIL
+	jp	c,OVERLAY_FIND_FAIL
 	ld	de,(OVERLAY_FAT_ROOT)
-	ld	bc,(OVERLAY_FAT_ROOTCNT)
+	ld	bc,(OVERLAY_FAT_ROOT+2)
+	ld	hl,(OVERLAY_FAT_ROOTCNT)
+	ld	a,(OVERLAY_FAT_TYPE)
+	cp	2
+	jr	nz,OVERLAY_FIND_SEC
+OVERLAY_FIND_CHAIN:
+	ld	(OVERLAY_FAT_CLUS),de
+	ld	(OVERLAY_FAT_CLUS+2),bc
+	call	OVERLAY_CLUS_SEC
+	ld	hl,(OVERLAY_FAT_ROOTCNT)
 OVERLAY_FIND_SEC:
-	ld	a,b
-	or	c
-	jr	z,OVERLAY_FIND_FAIL
+	ld	a,h
+	or	l
+	jr	z,OVERLAY_FIND_MORE
+	push	hl
 	push	bc
 	push	de
 	call	OVERLAY_FAT_READ
@@ -4036,50 +4058,102 @@ OVERLAY_FIND_NEXT:
 	djnz	OVERLAY_FIND_ENT
 	pop	de
 	pop	bc
+	pop	hl
 	inc	de
-	dec	bc
+	ld	a,d
+	or	e
+	jr	nz,OVERLAY_FIND_LEFT
+	inc	bc
+OVERLAY_FIND_LEFT:
+	dec	hl
 	jr	OVERLAY_FIND_SEC
+OVERLAY_FIND_MORE:
+	ld	a,(OVERLAY_FAT_TYPE)
+	cp	2
+	jr	nz,OVERLAY_FIND_FAIL
+	ld	de,(OVERLAY_FAT_CLUS)
+	ld	bc,(OVERLAY_FAT_CLUS+2)
+	call	OVERLAY_FAT_NEXT
+	jr	c,OVERLAY_FIND_FAIL
+	call	OVERLAY_IS_END
+	jr	nc,OVERLAY_FIND_CHAIN
+	jr	OVERLAY_FIND_FAIL
 OVERLAY_FIND_FAIL2:
 	pop	de
 	pop	bc
+	pop	hl
 OVERLAY_FIND_FAIL:
 	ld	a,0xFF
 	ret
 OVERLAY_FIND_GOT:
 	pop	de
 	pop	bc
-	ld	de,26
+	pop	de
+	ld	de,20
 	add	hl,de
-	ld	e,(hl)	/* its first cluster */
+	ld	c,(hl)	/* its first cluster: the high word, of FAT32 */
+	inc	hl
+	ld	b,(hl)
+	ld	a,(OVERLAY_FAT_TYPE)
+	cp	2
+	jr	z,OVERLAY_FIND_HIGH
+	ld	bc,0
+OVERLAY_FIND_HIGH:
+	ld	de,5
+	add	hl,de
+	ld	e,(hl)
 	inc	hl
 	ld	d,(hl)
 	inc	hl
-	ld	(OVERLAY_FAT_CLUS),de
+	push	bc
+	push	de
 	ld	de,OVERLAY_FAT_RESULT+4	/* its size */
 	ld	bc,4
 	ldir
-	ld	hl,(OVERLAY_FAT_CLUS)
+	pop	de
+	pop	bc
+	push	bc
+	push	de
 	call	OVERLAY_CLUS_SEC
 	ld	(OVERLAY_FAT_RESULT),de
 	ld	(OVERLAY_FAT_RESULT+2),bc
+	pop	de
+	pop	bc
 	ld	a,1	/* do its clusters follow? */
 	ld	(OVERLAY_FAT_RESULT+8),a
-	ld	hl,(OVERLAY_FAT_CLUS)
-	ld	a,h
-	or	l
+	ld	a,b
+	or	c
+	or	d
+	or	e
 	jr	z,OVERLAY_FIND_DONE	/* an empty file */
 OVERLAY_FIND_CONT:
-	push	hl
+	inc	de	/* the one that should follow */
+	ld	a,d
+	or	e
+	jr	nz,OVERLAY_FIND_CONT1
+	inc	bc
+OVERLAY_FIND_CONT1:
+	ld	(OVERLAY_FAT_CLUS),de
+	ld	(OVERLAY_FAT_CLUS+2),bc
+	dec	de
+	ld	a,d
+	and	e
+	inc	a
+	jr	nz,OVERLAY_FIND_CONT2
+	dec	bc
+OVERLAY_FIND_CONT2:
 	call	OVERLAY_FAT_NEXT
-	pop	de
-	jr	c,OVERLAY_FIND_FAIL
+	jp	c,OVERLAY_FIND_FAIL
 	call	OVERLAY_IS_END
 	jr	c,OVERLAY_FIND_DONE
-	inc	de
+	ld	hl,(OVERLAY_FAT_CLUS)
 	or	a
 	sbc	hl,de
-	add	hl,de
+	jr	nz,OVERLAY_FIND_SPLIT
+	ld	hl,(OVERLAY_FAT_CLUS+2)
+	sbc	hl,bc
 	jr	z,OVERLAY_FIND_CONT
+OVERLAY_FIND_SPLIT:
 	xor	a
 	ld	(OVERLAY_FAT_RESULT+8),a
 OVERLAY_FIND_DONE:
@@ -4091,6 +4165,8 @@ OVERLAY_FIND_DONE:
 /* a FAT one. */
 OVERLAY_FAT_OPEN:
 	ld	de,0
+	ld	b,d
+	ld	c,e
 	call	OVERLAY_FAT_READ
 	ret	c
 	ld	ix,IO_SECBUF
@@ -4133,6 +4209,9 @@ OVERLAY_FAT_SHIFTD:
 	ld	(OVERLAY_FAT_RES),hl
 	ld	e,(ix+22)
 	ld	d,(ix+23)
+	ld	a,d
+	or	e
+	jp	z,OVERLAY_FAT_OPEN32	/* 0 only in FAT32 */
 OVERLAY_FAT_FATS:
 	add	hl,de
 	djnz	OVERLAY_FAT_FATS
@@ -4176,30 +4255,62 @@ OVERLAY_FAT_CLUSL:
 	dec	a
 	jr	OVERLAY_FAT_CLUSL
 OVERLAY_FAT_CLUSD:
+	ld	(OVERLAY_FAT_ROOT+2),bc	/* (BC = 0 up to FAT16) */
+	ld	(OVERLAY_FAT_DATA+2),bc
 	ld	a,b	/* clusters: FAT16 from 4085 on */
 	or	c
 	ld	a,1
-	jr	nz,OVERLAY_FAT_TYPE
+	jr	nz,OVERLAY_FAT_OPENED
 	ld	de,4085
 	or	a
 	sbc	hl,de
 	ld	a,0
-	jr	c,OVERLAY_FAT_TYPE
+	jr	c,OVERLAY_FAT_OPENED
 	inc	a
-OVERLAY_FAT_TYPE:
-	ld	(OVERLAY_FAT_16),a
+OVERLAY_FAT_OPENED:
+	ld	(OVERLAY_FAT_TYPE),a
 	ld	a,1
 	ld	(OVERLAY_FAT_OK),a
 	or	a
 	ret
 
-/* Read the sector DE (16 bits, of the partition) to IO_SECBUF, which is */
-/* then no FAT sector.  Cy on error. */
+OVERLAY_FAT_OPEN32:
+	ld	c,a	/* A = 0: BC HL = the reserved sectors */
+	ld	a,b
+	ld	b,c
+OVERLAY_FAT_FATS32:
+	ld	e,(ix+36)
+	ld	d,(ix+37)
+	add	hl,de
+	push	hl
+	ld	l,(ix+38)
+	ld	h,(ix+39)
+	adc	hl,bc
+	ld	b,h
+	ld	c,l
+	pop	hl
+	dec	a
+	jr	nz,OVERLAY_FAT_FATS32
+	ld	(OVERLAY_FAT_DATA),hl
+	ld	(OVERLAY_FAT_DATA+2),bc
+	ld	l,(ix+44)	/* the root: its first cluster */
+	ld	h,(ix+45)
+	ld	(OVERLAY_FAT_ROOT),hl
+	ld	l,(ix+46)
+	ld	h,(ix+47)
+	ld	(OVERLAY_FAT_ROOT+2),hl
+	ld	l,(ix+13)
+	ld	h,0
+	ld	(OVERLAY_FAT_ROOTCNT),hl
+	ld	a,2
+	jr	OVERLAY_FAT_OPENED
+
+/* Read the sector BC DE of the partition to IO_SECBUF, which is then no */
+/* FAT sector.  Cy on error. */
 OVERLAY_FAT_READ:
 	ld	hl,0xFFFF
-	ld	(OVERLAY_FAT_SEC),hl
+	ld	(OVERLAY_FAT_SEC+2),hl
 	ld	hl,IO_SECBUF
-	ld	bc,0
 	ld	a,1
 	call	OVERLAY_FW_READ
 	or	a
@@ -4207,12 +4318,14 @@ OVERLAY_FAT_READ:
 	scf
 	ret
 
-/* BC DE := the first sector of cluster HL */
+/* BC DE := the first sector of cluster BC DE */
 OVERLAY_CLUS_SEC:
-	dec	hl
-	dec	hl
+	ld	hl,0-2
+	add	hl,de
 	ex	de,hl
-	ld	bc,0
+	jr	c,OVERLAY_CLUS_SEC1
+	dec	bc
+OVERLAY_CLUS_SEC1:
 	ld	a,(OVERLAY_FAT_SHIFT)
 OVERLAY_CLUS_SECL:
 	or	a
@@ -4227,42 +4340,56 @@ OVERLAY_CLUS_SECD:
 	ld	hl,(OVERLAY_FAT_DATA)
 	add	hl,de
 	ex	de,hl
-	ld	hl,0
+	ld	hl,(OVERLAY_FAT_DATA+2)
 	adc	hl,bc
 	ld	b,h
 	ld	c,l
 	ret
 
-/* Cy if HL ends a chain (or is not a cluster) */
+/* Cy if BC DE ends a chain (or is not a cluster) */
 OVERLAY_IS_END:
-	ld	a,h
-	or	a
+	ld	a,b
+	or	c
+	or	d
 	jr	nz,OVERLAY_IS_END_HI
-	ld	a,l
+	ld	a,e
 	cp	2
 	ret
 OVERLAY_IS_END_HI:
-	push	de
-	ld	de,0xFFF8
-	ld	a,(OVERLAY_FAT_16)
+	ld	a,(OVERLAY_FAT_TYPE)	/* 0FF8h, FFF8h or 0FFFFFF8h */
 	or	a
-	jr	nz,OVERLAY_IS_END_CMP
-	ld	de,0x0FF8
-OVERLAY_IS_END_CMP:
-	or	a
-	sbc	hl,de
-	add	hl,de
-	pop	de
+	ld	a,d
+	jr	nz,OVERLAY_IS_END_16
+	or	0xF0
+OVERLAY_IS_END_16:
+	inc	a
+	jr	nz,OVERLAY_IS_END_NO
+	ld	a,(OVERLAY_FAT_TYPE)
+	cp	2
+	jr	nz,OVERLAY_IS_END_LOW
+	ld	a,b
+	or	0xF0
+	and	c
+	inc	a
+	jr	nz,OVERLAY_IS_END_NO
+OVERLAY_IS_END_LOW:
+	ld	a,e
+	cp	0xF8
 	ccf
 	ret
+OVERLAY_IS_END_NO:
+	or	a
+	ret
 
-/* HL := the FAT entry of cluster HL.  Cy on error. */
+/* BC DE := the FAT entry of cluster BC DE.  Cy on error. */
 OVERLAY_FAT_NEXT:
-	ld	a,(OVERLAY_FAT_16)
+	ld	a,(OVERLAY_FAT_TYPE)
 	or	a
 	jr	z,OVERLAY_FAT12_NEXT
-	push	hl	/* FAT16: sector = cluster / 256 */
-	ld	e,h
+	push	de
+	dec	a
+	jr	nz,OVERLAY_FAT32_NEXT
+	ld	e,d	/* FAT16: sector = cluster / 256 */
 	ld	d,0
 	call	OVERLAY_FAT_SECTOR
 	pop	hl
@@ -4271,13 +4398,44 @@ OVERLAY_FAT_NEXT:
 	add	hl,hl
 	ld	de,IO_SECBUF
 	add	hl,de
-	ld	a,(hl)
+	ld	e,(hl)
 	inc	hl
-	ld	h,(hl)
+	ld	d,(hl)
+	ld	bc,0
+	ret
+OVERLAY_FAT32_NEXT:
+	ld	a,e	/* sector = cluster / 128 */
+	ld	e,d
+	ld	d,c
+	ld	c,b
+	ld	b,0
+	rla
+	rl	e
+	rl	d
+	rl	c
+	call	OVERLAY_FAT_SECTOR
+	pop	hl
+	ret	c
+	ld	a,l
+	and	127
 	ld	l,a
-	or	a
+	ld	h,0
+	add	hl,hl
+	add	hl,hl
+	ld	de,IO_SECBUF
+	add	hl,de
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	c,(hl)
+	inc	hl
+	ld	a,(hl)
+	and	0x0F	/* (Cy := 0) */
+	ld	b,a
 	ret
 OVERLAY_FAT12_NEXT:
+	ex	de,hl
 	push	hl	/* byte offset = cluster * 3 / 2 */
 	ld	d,h
 	ld	e,l
@@ -4297,21 +4455,21 @@ OVERLAY_FAT12_NEXT:
 	ld	b,a
 	pop	hl
 	bit	0,l
-	ld	h,b
-	ld	l,c
+	ld	d,b
+	ld	e,c
+	ld	bc,0
 	jr	z,OVERLAY_FAT12_EVEN
 	ld	b,4
 OVERLAY_FAT12_ODD:
-	srl	h
-	rr	l
+	srl	d
+	rr	e
 	djnz	OVERLAY_FAT12_ODD
 	or	a
 	ret
 OVERLAY_FAT12_EVEN:
-	ld	a,h
+	ld	a,d
 	and	0x0F
-	ld	h,a
-	or	a
+	ld	d,a
 	ret
 OVERLAY_FAT12_ERR:
 	pop	hl
@@ -4324,6 +4482,8 @@ OVERLAY_FAT_BYTE:
 	ld	e,h	/* sector = offset / 512 */
 	srl	e
 	ld	d,0
+	ld	b,d
+	ld	c,d
 	call	OVERLAY_FAT_SECTOR
 	pop	hl
 	ret	c
@@ -4336,26 +4496,35 @@ OVERLAY_FAT_BYTE:
 	or	a
 	ret
 
-/* The FAT sector DE (from the first one) in IO_SECBUF.  Cy on error. */
+/* The FAT sector BC DE (from the first one) in IO_SECBUF.  Cy on error. */
 OVERLAY_FAT_SECTOR:
 	ld	hl,(OVERLAY_FAT_RES)
 	add	hl,de
-	ld	de,(OVERLAY_FAT_SEC)
+	ex	de,hl
+	jr	nc,OVERLAY_FAT_SECTOR1
+	inc	bc
+OVERLAY_FAT_SECTOR1:
+	ld	hl,(OVERLAY_FAT_SEC)
 	or	a
 	sbc	hl,de
-	add	hl,de
+	jr	nz,OVERLAY_FAT_SECTOR2
+	ld	hl,(OVERLAY_FAT_SEC+2)
+	sbc	hl,bc
 	ret	z
-	ex	de,hl
+OVERLAY_FAT_SECTOR2:
+	push	bc
 	push	de
 	call	OVERLAY_FAT_READ
 	pop	de
+	pop	bc
 	ret	c
 	ld	(OVERLAY_FAT_SEC),de
+	ld	(OVERLAY_FAT_SEC+2),bc
 	ret
 
 /* MSXDOS.SYS through the firmware, instead of the bootstrap BDOS: the same
- * checks, and it must be contiguous and start in the first 65536 sectors
- * of the partition. */
+ * checks, and it must be contiguous.  Its sectors count from its first one
+ * (OVERLAY_FW_BASE), which 16 bits may not hold: OVERLAY_SECTOR is 0. */
 OVERLAY_FW_PROBE:
 	xor	a
 	ld	(OVERLAY_DOS_DRIVE),a
@@ -4368,9 +4537,6 @@ OVERLAY_FW_PROBE:
 	ld	a,(ix+8)
 	or	a
 	jp	z,OVERLAY_CLOSE
-	ld	a,(ix+2)
-	or	(ix+3)
-	jp	nz,OVERLAY_CLOSE
 	ld	a,(ix+7)	/* 114688 bytes, or more: see above */
 	or	a
 	jp	nz,OVERLAY_CLOSE
@@ -4380,8 +4546,12 @@ OVERLAY_FW_PROBE:
 	ld	a,(ix+6)
 	cp	1
 	jp	nz,OVERLAY_CLOSE
-	ld	l,(ix+0)
-	ld	h,(ix+1)
+	ld	hl,OVERLAY_FAT_RESULT
+	ld	de,OVERLAY_FW_BASE
+	ld	bc,4
+	ldir
+	ld	h,b
+	ld	l,c
 	ld	(OVERLAY_SECTOR),hl
 	ld	a,1
 	ld	(OVERLAY_RESULT),a
@@ -4672,22 +4842,24 @@ OVERLAY_FAT_OK:	/* 1 once OVERLAY_FAT_OPEN has read the filesystem */
 	.db	0
 OVERLAY_FAT_SHIFT:	/* log2 of the sectors per cluster */
 	.db	0
-OVERLAY_FAT_16:	/* 1: FAT16, 0: FAT12 */
+OVERLAY_FAT_TYPE:	/* 0: FAT12, 1: FAT16, 2: FAT32 */
 	.db	0
 OVERLAY_FAT_RES:	/* the first FAT sector */
 	.dw	0
-OVERLAY_FAT_ROOT:	/* the first root sector */
-	.dw	0
-OVERLAY_FAT_ROOTCNT:	/* the root sectors */
+OVERLAY_FAT_ROOT:	/* the first root sector; of FAT32, its cluster */
+	.dw	0, 0
+OVERLAY_FAT_ROOTCNT:	/* the root sectors; of FAT32, of a cluster */
 	.dw	0
 OVERLAY_FAT_DATA:	/* the first data sector */
-	.dw	0
-OVERLAY_FAT_SEC:	/* the FAT sector in IO_SECBUF, FFFFh: none */
-	.dw	0xFFFF
+	.dw	0, 0
+OVERLAY_FAT_SEC:	/* the FAT sector in IO_SECBUF, FFFFxxxxh: none */
+	.dw	0, 0xFFFF
 OVERLAY_FAT_NAME:
 	.dw	0
 OVERLAY_FAT_CLUS:
-	.dw	0
+	.dw	0, 0
+OVERLAY_FW_BASE:	/* the first sector of MSXDOS.SYS */
+	.dw	0, 0
 OVERLAY_FAT_RESULT:	/* of OVERLAY_FW_FIND */
 	.ds	9
 OVERLAY_DTA:

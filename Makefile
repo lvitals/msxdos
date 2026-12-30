@@ -74,7 +74,8 @@ OMSXTRTESTS = $(if $(OMSXTRROMS),$(TB)/turbor-1mb.ok)
 # tests out of make test
 FMSXSD   ?= $(FMSX)
 FAT32WRNAMES = files fat1 dirs full huge shell mount undel
-SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok $(TB)/chkdsk-lfn.ok $(TB)/big-file.ok $(TB)/fat32-read.ok $(TB)/fat32-big.ok $(TB)/fat32-far.ok $(FAT32WRNAMES:%=$(TB)/fat32-%.ok))
+FAT32TLNAMES = format bad tools delall
+SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok $(TB)/chkdsk-lfn.ok $(TB)/big-file.ok $(TB)/fat32-read.ok $(TB)/fat32-big.ok $(TB)/fat32-far.ok $(FAT32WRNAMES:%=$(TB)/fat32-%.ok) $(FAT32TLNAMES:%=$(TB)/fat32-%.ok) $(TB)/fat32-install.ok)
 
 # the kernel: Z80, with no startup code and no library
 KFLAGS    = --target=z80-bare -nostartfiles -Ikernel -Iinclude
@@ -131,6 +132,14 @@ $(BUILD)/boot/bootsect.bin: boot/bootsect.c $(DOSTOOL)
 	    -o $@ $(BUILD)/boot/bootsect.o
 	$(DOSTOOL) below $(BUILD)/boot/bootsect.map bs_first_end 0 0xC100 || { rm -f $@; exit 1; }
 
+# The one of a FAT32 partition, which only the MBR starts
+BOOT32    = $(BUILD)/boot/boot32.bin
+$(BOOT32): boot/boot32.c $(DOSTOOL)
+	$(DOSTOOL) mkdir $(BUILD)/boot
+	$(ALEFC) --target=z80-bare -nostartfiles -c -o $(BUILD)/boot/boot32.o boot/boot32.c
+	$(ALEFC) --target=z80-bare -nostartfiles --org=0xC000 -o $@ $(BUILD)/boot/boot32.o
+	$(DOSTOOL) max 512 $@ || { rm -f $@; exit 1; }
+
 # The code of the MBR of the disk images (SD, IDE), linked at C200h, where
 # it moves itself before loading the boot sector of the partition at C000h;
 # the build checks that it fits before the disk signature (440 bytes)
@@ -141,12 +150,13 @@ $(MBR): boot/mbr.c $(DOSTOOL)
 	$(ALEFC) --target=z80-bare -nostartfiles --org=0xC200 -o $@ $(BUILD)/boot/mbr.o
 	$(DOSTOOL) max 440 $@ || { rm -f $@; exit 1; }
 
-# The two, as C arrays, for INSTALL.COM, which writes them on the disk
+# The three, as C arrays, for INSTALL.COM, which writes them on the disk
 BOOTCODE  = $(BUILD)/boot/bootcode.h
-$(BOOTCODE): $(MBR) $(BUILD)/boot/bootsect.bin $(DOSTOOL)
+$(BOOTCODE): $(MBR) $(BUILD)/boot/bootsect.bin $(BOOT32) $(DOSTOOL)
 	$(DOSTOOL) cbytes mbr_code $(MBR) $(BUILD)/boot/mbr.h
 	$(DOSTOOL) cbytes boot_code $(BUILD)/boot/bootsect.bin $(BUILD)/boot/bootsect.h
-	$(DOSTOOL) cat -o $@ $(BUILD)/boot/mbr.h $(BUILD)/boot/bootsect.h
+	$(DOSTOOL) cbytes boot32_code $(BOOT32) $(BUILD)/boot/boot32.h
+	$(DOSTOOL) cat -o $@ $(BUILD)/boot/mbr.h $(BUILD)/boot/bootsect.h $(BUILD)/boot/boot32.h
 
 # IO.SYS: the loader and the hardware layer, linked twice (the bytes that
 # differ are the high bytes of addresses), and the messages. Each of the
@@ -263,7 +273,7 @@ $(CB)/COMMAND.COM: $(CSRC) $(C1OBJS) $(CB)/part-dos1.bin $(CB)/part-dos1b.bin $(
 XB        = $(BUILD)/tools
 XFLAGS    = --target=z80-bare -nostartfiles -Itools -Ikernel -Iinclude -DCOM_FILE
 XHDRS     = tools/tools.h kernel/sdk.h tools/lib/dos2on1.h include/dos1work.h include/types.h
-LIB_chkdsk = dos2on1
+LIB_chkdsk = dos2on1 chkdsk32
 LIB_conclus = dos2on1 dos2file
 LIB_delall = dos2on1 dos2fmt chklet chk_msxdos extpar
 LIB_devinfo = byte2asc chk_msxdos extpar getslot prpad ext8 extnum
@@ -436,7 +446,7 @@ $(KB)/fdisk5.bin $(KB)/fdisk3.bin &: $(FOBJS) kernel/fdisk/fdisk.mem
 	$(ALEFC) $(FFLAGS) --script=kernel/fdisk/fdisk.mem -Wl,-Map=$(FB)/fdisk.map \
 	    -o $(FB)/fdisk.img $(FOBJS)
 	$(DOSTOOL) cut $(FB)/fdisk.img 0 0x3E90 $(KB)/fdisk5.bin
-	$(DOSTOOL) cut $(FB)/fdisk.img 0x4000 0x1500 $(KB)/fdisk3.bin
+	$(DOSTOOL) cut $(FB)/fdisk.img 0x4000 0x1600 $(KB)/fdisk3.bin
 
 $(KERNEL): $(KOBJS) $(KB)/fdisk5.bin $(KB)/fdisk3.bin kernel/kernel.mem $(DOSTOOL)
 	$(ALEFC) $(KFLAGS) --script=kernel/kernel.mem -Wl,-Map=$(KB)/msxdos.map \
@@ -735,7 +745,7 @@ $(TB)/device.msx2.ok: $(DEVICEDSK) tests/device.msx2.out $(DOSTOOL)
 # found it.  media-mount: C: is the second partition and D: the first; C:
 # keeps its partition, as a file of it is mounted in E:
 MEDIAKEYS_change = 4000:m,4014:a,4028:p,4042:d,4056:r,4070:v,4084:SPACE,4098:d,4112:SHIFT*8,4114:;,4126:SPACE,4140:2,4154:SPACE,4168:6,4182:4,4196:SPACE,4210:3,4224:-,4238:2,4252:SHIFT*8,4254:;,4266:1,4280:5,4294:RETURN,4800:v,4814:o,4828:l,4842:SPACE,4856:c,4870:SHIFT*8,4872:;,4884:RETURN,5100:v,5114:o,5128:l,5142:SPACE,5156:d,5170:SHIFT*8,5172:;,5184:RETURN,5400:GRAPH*20,5460:v,5474:o,5488:l,5502:SPACE,5516:d,5530:SHIFT*8,5532:;,5544:RETURN,5800:v,5814:o,5828:l,5842:SPACE,5856:c,5870:SHIFT*8,5872:;,5884:RETURN,6100:GRAPH*20,6160:v,6174:o,6188:l,6202:SPACE,6216:c,6230:SHIFT*8,6232:;,6244:RETURN,6500:v,6514:o,6528:l,6542:SPACE,6556:d,6570:SHIFT*8,6572:;,6584:RETURN,6900:m,6914:a,6928:p,6942:d,6956:r,6970:v,6984:SPACE,6998:d,7012:SHIFT*8,7014:;,7026:SPACE,7040:2,7054:SPACE,7068:6,7082:4,7096:SPACE,7110:3,7124:-,7138:2,7152:SHIFT*8,7154:;,7166:1,7180:5,7194:RETURN,7700:v,7714:o,7728:l,7742:SPACE,7756:d,7770:SHIFT*8,7772:;,7784:RETURN,8000:GRAPH*20,8060:v,8074:o,8088:l,8102:SPACE,8116:c,8130:SHIFT*8,8132:;,8144:RETURN,8500:a,8514:RETURN,8900:v,8914:o,8928:l,8942:SPACE,8956:d,8970:SHIFT*8,8972:;,8984:RETURN
-MEDIAKEYS_mount = 4000:m,4014:a,4028:p,4042:d,4056:r,4070:v,4084:SPACE,4098:c,4112:SHIFT*8,4114:;,4126:SPACE,4140:u,4154:RETURN,4600:m,4614:a,4628:p,4642:d,4656:r,4670:v,4684:SPACE,4698:d,4712:SHIFT*8,4714:;,4726:SPACE,4740:1,4754:SPACE,4768:6,4782:4,4796:SPACE,4810:3,4824:-,4838:2,4852:SHIFT*8,4854:;,4866:1,4880:5,4894:RETURN,5400:m,5414:a,5428:p,5442:d,5456:r,5470:v,5484:SPACE,5498:c,5512:SHIFT*8,5514:;,5526:SPACE,5540:2,5554:SPACE,5568:6,5582:4,5596:SPACE,5610:3,5624:-,5638:2,5652:SHIFT*8,5654:;,5666:1,5680:5,5694:RETURN,6200:c,6214:o,6228:p,6242:y,6256:SPACE,6270:s,6284:m,6298:a,6312:l,6326:l,6340:.,6354:d,6368:s,6382:k,6396:SPACE,6410:c,6424:SHIFT*8,6426:;,6438:RETURN,6800:m,6814:a,6828:p,6842:d,6856:r,6870:v,6884:SPACE,6898:e,6912:SHIFT*8,6914:;,6926:SPACE,6940:c,6954:SHIFT*8,6956:;,6968:s,6982:m,6996:a,7010:l,7024:l,7038:.,7052:d,7066:s,7080:k,7094:RETURN,7600:GRAPH*20,7660:v,7674:o,7688:l,7702:SPACE,7716:c,7730:SHIFT*8,7732:;,7744:RETURN,8100:v,8114:o,8128:l,8142:SPACE,8156:d,8170:SHIFT*8,8172:;,8184:RETURN,8500:d,8514:i,8528:r,8542:/,8556:w,8570:SPACE,8584:e,8598:SHIFT*8,8600:;,8612:RETURN
+MEDIAKEYS_mount = 4000:m,4014:a,4028:p,4042:d,4056:r,4070:v,4084:SPACE,4098:c,4112:SHIFT*8,4114:;,4126:SPACE,4140:u,4154:RETURN,4600:m,4614:a,4628:p,4642:d,4656:r,4670:v,4684:SPACE,4698:d,4712:SHIFT*8,4714:;,4726:SPACE,4740:1,4754:SPACE,4768:6,4782:4,4796:SPACE,4810:3,4824:-,4838:2,4852:SHIFT*8,4854:;,4866:1,4880:5,4894:RETURN,5400:m,5414:a,5428:p,5442:d,5456:r,5470:v,5484:SPACE,5498:c,5512:SHIFT*8,5514:;,5526:SPACE,5540:2,5554:SPACE,5568:6,5582:4,5596:SPACE,5610:3,5624:-,5638:2,5652:SHIFT*8,5654:;,5666:1,5680:5,5694:RETURN,6200:c,6214:o,6228:p,6242:y,6256:SPACE,6270:s,6284:m,6298:a,6312:l,6326:l,6340:.,6354:d,6368:s,6382:k,6396:SPACE,6410:c,6424:SHIFT*8,6426:;,6438:RETURN,6800:m,6814:a,6828:p,6842:d,6856:r,6870:v,6884:SPACE,6898:e,6912:SHIFT*8,6914:;,6926:SPACE,6940:c,6954:SHIFT*8,6956:;,6968:s,6982:m,6996:a,7010:l,7024:l,7038:.,7052:d,7066:s,7080:k,7094:RETURN,7600:GRAPH*20,7660:v,7674:o,7688:l,7702:SPACE,7716:c,7730:SHIFT*8,7732:;,7744:RETURN,8100:v,8114:o,8128:l,8142:SPACE,8156:d,8170:SHIFT*8,8172:;,8184:RETURN,8500:d,8514:i,8528:r,8542:/,8556:w,8570:SPACE,8584:e,8598:SHIFT*8,8600:;,8622:RETURN
 
 $(TB)/MEDIACHG.DRV: tests/mediachg.c $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
@@ -949,7 +959,7 @@ $(TB)/sdmapper.ok: $(TB)/sdmapper-boot.dsk $(BIN)/mkdsk tests/files/sunrise/HELL
 # card 2 of 8300 MB, empty: CALL FDISK makes two FAT16 partitions of 4 GB;
 # in the next boot D: is the first, and MAPDRV gives E: the second, which
 # begins past 4 GB (sector 800002h); both get files
-SDMBIGKEYS1 = 3000:b,3014:a,3028:s,3042:i,3056:c,3070:RETURN,3400:c,3414:a,3428:l,3442:l,3456:SPACE,3470:f,3484:d,3498:i,3512:s,3526:k,3540:RETURN,4200:1,4800:2,5600:a,6000:a,6400:w,6800:y
+SDMBIGKEYS1 = 3000:b,3014:a,3028:s,3042:i,3056:c,3070:RETURN,3400:c,3414:a,3428:l,3442:l,3456:SPACE,3470:f,3484:d,3498:i,3512:s,3526:k,3540:RETURN,4200:1,4800:2,5200:t,5400:t,5600:a,6000:a,6400:w,6800:y
 SDMBIGKEYS2 = 3000:m,3014:a,3028:p,3042:d,3056:r,3070:v,3084:SPACE,3098:e,3112:SHIFT*8,3114:;,3126:SPACE,3140:2,3154:SPACE,3168:2,3182:SPACE,3196:3,3210:-,3224:2,3238:SHIFT*8,3240:;,3252:1,3266:5,3280:RETURN,3400:c,3414:o,3428:p,3442:y,3456:SPACE,3470:c,3484:o,3498:m,3512:m,3526:a,3540:n,3554:d,3568:.,3582:c,3596:o,3610:m,3624:SPACE,3638:d,3652:SHIFT*8,3654:;,3666:RETURN,4300:c,4314:o,4328:p,4342:y,4356:SPACE,4370:c,4384:o,4398:m,4412:m,4426:a,4440:n,4454:d,4468:.,4482:c,4496:o,4510:m,4524:SPACE,4538:e,4552:SHIFT*8,4554:;,4566:RETURN,5200:c,5214:o,5228:p,5242:y,5256:SPACE,5270:c,5284:o,5298:n,5312:f,5326:i,5340:g,5354:.,5368:s,5382:y,5396:s,5410:SPACE,5424:e,5438:SHIFT*8,5440:;,5452:RETURN,5700:c,5714:l,5728:s,5742:RETURN,5800:d,5814:i,5828:r,5842:/,5856:w,5870:SPACE,5884:d,5898:SHIFT*8,5900:;,5912:RETURN,6300:d,6314:i,6328:r,6342:/,6356:w,6370:SPACE,6384:e,6398:SHIFT*8,6400:;,6412:RETURN,6800:t,6814:y,6828:p,6842:e,6856:SPACE,6870:e,6884:SHIFT*8,6886:;,6898:c,6912:o,6926:n,6940:f,6954:i,6968:g,6982:.,6996:s,7010:y,7024:s,7038:RETURN
 
 $(TB)/sdmapper-big.ok: $(TB)/sdmapper-boot.dsk $(BIN)/mkdsk tests/files/sunrise/HELLO.TXT tests/sdmapper-big.out $(DOSTOOL)
@@ -1069,6 +1079,39 @@ $(FAT32WRTESTS): $(TB)/fat32-%.ok: tests/fat32-%.out $(TB)/fat32wr.dsk $(TB)/FAT
 	$(DOSTOOL) cp $(TB)/fat32wr.dsk $(TB)/fat32-$*.dsk
 	$(BIN)/mkdsk -o $(TB)/fat32-$*.img $(FAT32WRIMG_$*)
 	$(FMSXSDRUN) -frames $(FAT32WRFRAMES_$*) -keys '$(FAT32WRKEYS_$*)' -diska $(TB)/fat32-$*.dsk \
+	    -sdcard $(TB)/fat32-$*.img -dumpscreen $(TB)/fat32-$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/fat32-$*.scr tests/fat32-$*.out
+	$(DOSTOOL) fatcheck $(TB)/fat32-$*.img
+	$(DOSTOOL) rm $(TB)/fat32-$*.img
+	$(DOSTOOL) cp tests/fat32-$*.out $@
+
+# The disk tools on a FAT32 card, from the install floppy: FORMAT /Q and
+# DELALL, with a CHKDSK of the result; CHKDSK /F of a volume that has all it
+# can correct (dostool fatbreak), where the two files that share clusters are
+# deleted then, and again; and those that look at the clusters or at the free
+# space of a volume of 20 GB (CONCLUS, VSFT, XCOPY, XDIR, @DISKFREE...).  The
+# card has no errors at the end.
+FAT32TLKEYS_format = 3000:f,3014:o,3028:r,3042:m,3056:a,3070:t,3084:SPACE,3098:c,3112:SHIFT*8,3114:;,3126:SPACE,3140:/,3154:q,3168:/,3182:x,3196:RETURN,3400:y,4300:c,4314:o,4328:p,4342:y,4356:SPACE,4370:SHIFT*8,4372:8,4384:.,4398:c,4412:o,4426:m,4440:SPACE,4454:c,4468:SHIFT*8,4470:;,4482:RETURN,5700:c,5714:h,5728:k,5742:d,5756:s,5770:k,5784:SPACE,5798:c,5812:SHIFT*8,5814:;,5826:RETURN
+FAT32TLFRAMES_format = 8000
+FAT32TLIMG_format = -clus 1 -part32 64 NOTICE README.md -d SUB README.md NOTICE
+FAT32TLKEYS_bad = 3000:c,3014:h,3028:k,3042:d,3056:s,3070:k,3084:SPACE,3098:c,3112:SHIFT*8,3114:;,3126:SPACE,3140:/,3154:f,3168:RETURN,4900:y,5900:d,5914:e,5928:l,5942:SPACE,5956:c,5970:SHIFT*8,5972:;,5984:f,5998:4,6012:.,6026:t,6040:x,6054:t,6068:RETURN,6200:d,6214:e,6228:l,6242:SPACE,6256:c,6270:SHIFT*8,6272:;,6284:f,6298:5,6312:.,6326:t,6340:x,6354:t,6368:RETURN,6600:c,6614:h,6628:k,6642:d,6656:s,6670:k,6684:SPACE,6698:c,6712:SHIFT*8,6714:;,6726:SPACE,6740:/,6754:f,6768:RETURN
+FAT32TLFRAMES_bad = 8900
+FAT32TLIMG_bad = -clus 1 -part32 64 $(foreach n,1 2 3 4 5 6,-n F$(n).TXT NOTICE) -d SUB README.md -d BADDIR NOTICE
+FAT32TLKEYS_delall = 3000:d,3014:e,3028:l,3042:a,3056:l,3070:l,3084:SPACE,3098:c,3112:SHIFT*8,3114:;,3126:RETURN,3500:y,4400:c,4414:o,4428:p,4442:y,4456:SPACE,4470:SHIFT*8,4472:8,4484:.,4498:c,4512:o,4526:m,4540:SPACE,4554:c,4568:SHIFT*8,4570:;,4582:RETURN,5800:c,5814:h,5828:k,5842:d,5856:s,5870:k,5884:SPACE,5898:c,5912:SHIFT*8,5914:;,5926:RETURN
+FAT32TLFRAMES_delall = 8000
+FAT32TLIMG_delall = $(FAT32TLIMG_format)
+FAT32TLKEYS_tools = 3000:e,3014:c,3028:h,3042:o,3056:SPACE,3070:SHIFT*8,3072:5,3084:SHIFT*8,3086:2,3098:d,3112:i,3126:s,3140:k,3154:t,3168:o,3182:t,3196:a,3210:l,3224:[,3238:c,3252:SHIFT*8,3254:;,3266:b,3280:],3294:SHIFT*8,3296:5,3308:SPACE,3322:SHIFT*8,3324:5,3336:SHIFT*8,3338:2,3350:d,3364:i,3378:s,3392:k,3406:f,3420:r,3434:e,3448:e,3462:[,3476:c,3490:SHIFT*8,3492:;,3504:k,3518:],3532:SHIFT*8,3534:5,3546:RETURN,4100:e,4114:c,4128:h,4142:o,4156:SPACE,4170:SHIFT*8,4172:5,4184:SHIFT*8,4186:2,4198:d,4212:i,4226:s,4240:k,4254:u,4268:s,4282:e,4296:d,4310:[,4324:c,4338:SHIFT*8,4340:;,4352:b,4366:],4380:SHIFT*8,4382:5,4394:SPACE,4408:SHIFT*8,4410:5,4422:SHIFT*8,4424:2,4436:d,4450:i,4464:s,4478:k,4492:f,4506:r,4520:e,4534:e,4548:[,4562:a,4576:SHIFT*8,4578:;,4590:b,4604:],4618:SHIFT*8,4620:5,4632:RETURN,5200:c,5214:o,5228:n,5242:c,5256:l,5270:u,5284:s,5298:SPACE,5312:c,5326:SHIFT*8,5328:;,5340:\,5354:f,5368:a,5382:r,5396:\,5410:n,5424:o,5438:t,5452:i,5466:c,5480:e,5494:RETURN,5800:v,5814:s,5828:f,5842:t,5856:SPACE,5870:c,5884:SHIFT*8,5886:;,5898:RETURN,6200:x,6214:c,6228:o,6242:p,6256:y,6270:SPACE,6284:c,6298:SHIFT*8,6300:;,6312:f,6326:a,6340:r,6354:SPACE,6368:a,6382:SHIFT*8,6384:;,6396:RETURN,6900:x,6914:d,6928:i,6942:r,6956:SPACE,6970:c,6984:SHIFT*8,6986:;,6998:f,7012:a,7026:r,7040:RETURN
+FAT32TLFRAMES_tools = 7600
+FAT32TLIMG_tools = -part32 20000 README.md -at 1200000 -d FAR README.md NOTICE
+
+FAT32TLTESTS = $(foreach t,$(FAT32TLNAMES),$(TB)/fat32-$(t).ok)
+$(FAT32TLTESTS): $(TB)/fat32-%.ok: tests/fat32-%.out $(BUILD)/install.dsk $(BIN)/mkdsk $(DOSTOOL) NOTICE README.md
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/fat32-$*.scr
+	$(DOSTOOL) cp $(BUILD)/install.dsk $(TB)/fat32-$*.dsk
+	$(BIN)/mkdsk -o $(TB)/fat32-$*.img $(FAT32TLIMG_$*)
+	$(if $(filter bad,$*),$(DOSTOOL) fatbreak $(TB)/fat32-$*.img)
+	$(FMSXSDRUN) -frames $(FAT32TLFRAMES_$*) -keys '$(FAT32TLKEYS_$*)' -diska $(TB)/fat32-$*.dsk \
 	    -sdcard $(TB)/fat32-$*.img -dumpscreen $(TB)/fat32-$*.scr </dev/null >/dev/null 2>&1
 	$(DOSTOOL) same $(TB)/fat32-$*.scr tests/fat32-$*.out
 	$(DOSTOOL) fatcheck $(TB)/fat32-$*.img
@@ -1355,7 +1398,7 @@ $(TB)/install-sdmapper.ok: $(FWB)/SDMAPPERv1.ROM $(BUILD)/install.dsk tests/inst
 # A), written (W, Y); ESC leaves FDISK back at the card in INSTALL, and
 # the system goes on the FAT12 one (RETURN, Y); then, with no floppy, the
 # boot firmware starts it
-INSTFDKEYS = 3200:i,3214:n,3228:s,3242:t,3256:a,3270:l,3284:l,3298:RETURN,4300:3,4500:2,4700:RETURN,5600:t,5700:a,5800:t,5900:a,6000:w,6100:y,8500:SPACE,8700:ESC,9900:RETURN,10100:y
+INSTFDKEYS = 3200:i,3214:n,3228:s,3242:t,3256:a,3270:l,3284:l,3298:RETURN,4300:3,4500:2,4700:RETURN,5500:t,5600:t,5700:a,5800:t,5900:a,6000:w,6100:y,8500:SPACE,8700:ESC,9900:RETURN,10100:y
 
 $(TB)/install-fdisk.ok: $(FWB)/SDMAPPERv1.ROM $(BUILD)/install.dsk tests/install-fdisk.out $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
@@ -1370,6 +1413,25 @@ $(TB)/install-fdisk.ok: $(FWB)/SDMAPPERv1.ROM $(BUILD)/install.dsk tests/install
 	$(DOSTOOL) fatcheck $(TB)/install-fdisk.img
 	$(DOSTOOL) rm $(TB)/install-fdisk.img
 	$(DOSTOOL) cp tests/install-fdisk.out $@
+
+# The same with a card of 8 GB: FDISK proposes one FAT32 partition of all of
+# it (A, W, Y), and the boot is from it; CHKDSK finds no errors
+INSTF32KEYS1 = 3200:i,3214:n,3228:s,3242:t,3256:a,3270:l,3284:l,3298:RETURN,4300:3,4500:2,4700:RETURN,5600:a,6000:w,6100:y,9500:SPACE,9700:ESC,10900:RETURN,11100:y
+INSTF32KEYS2 = 3000:d,3014:i,3028:r,3042:/,3056:w,3070:RETURN,3500:t,3514:o,3528:o,3542:l,3556:s,3570:\,3584:c,3598:h,3612:k,3626:d,3640:s,3654:k,3668:SPACE,3682:c,3696:SHIFT*8,3698:;,3710:RETURN
+
+$(TB)/fat32-install.ok: $(FWB)/SDMAPPERv1.ROM $(BUILD)/install.dsk tests/fat32-install.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/fat32-install.scr
+	$(DOSTOOL) cp $(BUILD)/install.dsk $(TB)/fat32-install.dsk
+	$(DOSTOOL) sparse 8192 $(TB)/fat32-install.img
+	$(FMSXSDRUN) -frames 17000 -keys '$(INSTF32KEYS1)' -diska $(TB)/fat32-install.dsk -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard $(TB)/fat32-install.img </dev/null >/dev/null 2>&1
+	$(FMSXSDRUN) -frames 9500 -keys '$(INSTF32KEYS2)' -rom 5 $(FWB)/SDMAPPERv1.ROM \
+	    -sdcard $(TB)/fat32-install.img -dumpscreen $(TB)/fat32-install.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/fat32-install.scr tests/fat32-install.out
+	$(DOSTOOL) fatcheck $(TB)/fat32-install.img
+	$(DOSTOOL) rm $(TB)/fat32-install.img
+	$(DOSTOOL) cp tests/fat32-install.out $@
 
 # INSTALL.COM with the Sunrise IDE of the fMSX of the fork (slot 2, the
 # boot firmware in its flash): the system goes on the slave, D:; the master

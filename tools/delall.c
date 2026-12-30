@@ -97,12 +97,42 @@ LETTER:
 
 /* --- Do the disk cleaning */
 
+	call	D2TOP	/* The memory after the program, with */
+	ld	de,-512	/* zeros, is the buffer of FAh (FBh is */
+	add	hl,de	/* the same without a buffer, and is */
+	ld	de,__end	/* what the DOS 1 kernel knows) */
+	or	a
+	sbc	hl,de
+	push	hl
+	ld	b,h
+	ld	c,l
+	dec	bc
+	ld	h,d
+	ld	l,e
+	inc	de
+	ld	(hl),0
+	ldir
+	pop	de
 	pop	bc
+	push	bc
+	ld	c,_FORMAT
+	ld	a,0xFA
+	ld	hl,__end
+	call	D2CALL
+	pop	bc
+	or	a
+	jr	z,DONE
+	cp	E_IPARM
+	jr	z,DO_FB
+	cp	E_IFORM
+	jr	nz,DONE
+DO_FB:
 	ld	c,_FORMAT
 	ld	a,0xFB
 	ld	hl,L_BUF
 	ld	de,0
 	call	D2CALL
+DONE:
 
 	ld	b,a
 	ld	c,_TERM

@@ -6653,6 +6653,10 @@ RDR_STORE:
 	ei
 	ld	a,(MFLAGS)
 	or	RDRVM	/* Mark that RAM drivers exist */
+	bit	RDRV_TIMER_BIT,d
+	jr	z,RDR_NOTIMER
+	or	RDRVTM	/* and that one has a timer routine */
+RDR_NOTIMER:
 	ld	(MFLAGS),a
 	xor	a
 	ret
@@ -6791,7 +6795,7 @@ RDU_ENT:
 
 RDU_NONE:
 	ld	a,(MFLAGS)
-	and	RDRVM ^ 0xFF	/* Clear RDRV flag */
+	and	(RDRVM | RDRVTM) ^ 0xFF	/* Clear the flags */
 	ld	(MFLAGS),a
 RDU_HAS:
 	pop	af	/* Restore A=0 (success) */
@@ -7303,7 +7307,7 @@ DRUMD_NEXT:
 Q_CTIMI_RAM:
 
 /* Timer interrupt handler for RAM-loaded drivers. */
-/* Called from bank 0 via CALBNK when MFLAGS.RDRV is set. */
+/* Called from bank 0 via CALBNK when the RDRVTM bit of MFLAGS is set. */
 /* Walks the registration list and calls TIMER_INT on each driver */
 /* that has the timer flag (bit 4) set. */
 

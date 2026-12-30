@@ -71,13 +71,13 @@ O menu tem três etapas:
 
 1. **Unidade:** todas as unidades e todos os dispositivos dos drivers
    carregados, com o que cada um tem.
-2. **Disposição:** num dispositivo vazio, uma partição (FAT12 ou FAT16) ou as
-   suas próprias partições pelo FDISK. Num dispositivo particionado, a
+2. **Disposição:** num dispositivo vazio, uma partição (FAT12, FAT16 ou FAT32) ou
+   as suas próprias partições pelo FDISK. Num dispositivo particionado, a
    partição FAT primária vira a ativa e é formatada.
 3. **Confirmação.**
 
 Sem perguntas: `INSTALL d: /Y` dá ao dispositivo da unidade `d:` uma partição
-FAT16 ativa (até 4 GB) e instala o sistema. O INSTALL grava o código do MBR e
+ativa, FAT16 até 4 GB e FAT32 acima disso, e instala o sistema. O INSTALL grava o código do MBR e
 do setor de boot, para que o firmware de partida possa partir pelo disco.
 
 Um segundo cartão SD, com o sistema no ar:

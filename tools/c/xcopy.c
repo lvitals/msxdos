@@ -96,6 +96,7 @@
 #define FIB_TIME	15
 #define FIB_DATE	17
 #define FIB_CLUSTER	19
+#define FIB_CLUSTER32	56	/* when the other one is FFFFh (FAT32) */
 #define FIB_SIZE	21
 #define FIB_DRIVE	25
 
@@ -180,7 +181,7 @@ byte open_err;			/* error of the last do_open() */
 byte process_id;		/* parent process id of the current fork */
 
 byte t_drive;			/* physical drive of the target directory */
-byte tl_cluster, th_cluster;	/* its start cluster (recursion guard) */
+ulong t_cluster;	/* its start cluster (recursion guard) */
 
 char s_path[MAX_CMD_LEN];	/* source path */
 char t_path[MAX_CMD_LEN];	/* target path */
@@ -896,6 +897,14 @@ byte* src_parse(void)
     return (byte*)s_path;
 }
 
+/* start_cluster: of the file or directory of a FIB */
+ulong start_cluster(byte* fib)
+{
+    uint c = *(uint*)(fib + FIB_CLUSTER);
+
+    return c == 0xFFFF ? *(ulong*)(fib + FIB_CLUSTER32) : c;
+}
+
 /* dst_parse: resolve the target specification: an existing directory
    (its FIB is returned, no renaming) or a path with an optional rename
    pattern (the path string is returned; tf_name keeps the pattern).
@@ -918,8 +927,7 @@ byte* dst_parse(void)
     if ((dp_fib[FIB_ATTRIBUTES] & MASK_SUB_DIR) && !t_ambig_flag
             && error_flag == 0) {
         tf_name[0] = '\0';		/* no renaming */
-        tl_cluster = dp_fib[FIB_CLUSTER];
-        th_cluster = dp_fib[FIB_CLUSTER + 1];
+        t_cluster = start_cluster(dp_fib);
         return dp_fib;
     }
 
@@ -932,8 +940,7 @@ byte* dst_parse(void)
     *d = '\0';
     if (*t_path && *(d - 1) == '\\') *(d - 1) = '\0';
     first(dirnam, tf_name, dp_tempfib, 0x16);
-    tl_cluster = dp_tempfib[FIB_CLUSTER];
-    th_cluster = dp_tempfib[FIB_CLUSTER + 1];
+    t_cluster = start_cluster(dp_tempfib);
     return (byte*)t_path;
 }
 
@@ -1350,8 +1357,7 @@ void xcopy(byte level, byte* s_fib, byte* t_fib)
                     && (hidden_flag || !(attributes & MASK_HIDDEN))
                     && !(attributes & MASK_SYSTEM)
                     && (t_drive != log2phy(s_next_fib[FIB_DRIVE])
-                        || tl_cluster != s_next_fib[FIB_CLUSTER]
-                        || th_cluster != s_next_fib[FIB_CLUSTER + 1])) {
+                        || t_cluster != start_cluster(s_next_fib))) {
                 /* a subdirectory to copy (and not the target directory
                    itself: that would recurse forever) */
                 put_spaces(level * 3);

@@ -9,8 +9,10 @@ device. In its menu:
 S  shows the partitions
 D  deletes all the partitions
 T  file system of new ones: FAT12
-   (up to 32M) or FAT16 (up to 4G);
-   FAT16 by default above 32M
+   (up to 32M), FAT16 (up to 4G) or
+   FAT32 (from 33M; DOS 2 only); by
+   default, the first one that is
+   large enough for the free space
 A  adds one partition, of all the
    free space (the most the file
    system allows)

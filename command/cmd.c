@@ -1024,7 +1024,7 @@ NCIQ:
 	inc	hl	/* /Q: quick format. Only the FAT */
 	ld	a,(hl)	/* and the root directory are */
 	call	MKUPPER	/* cleared, so the disk must */
-	cp	81	/* already have a valid FAT12/16 */
+	cp	81	/* already have a valid FAT */
 	ld	a,E_IOPT	/* boot sector. */
 	ret	nz
 	inc	hl
@@ -1175,11 +1175,29 @@ FMTCOPY:
 	.db	0
 
 NST20:
+	push	bc
+	push	af
 	ld	de,WORKBUF	/* Format, using all memory from */
 	ld	hl,(EXITADDR)	/* there up to the resident code as */
 	or	a	/* the work buffer. */
 	sbc	hl,de
-	ex	de,hl
+	push	hl
+	ld	b,h	/* It gets zeros, which is what FAh */
+	ld	c,l	/* (FBh, with a buffer) wants. */
+	dec	bc
+	ld	h,d
+	ld	l,e
+	inc	de
+	ld	(hl),0
+	ldir
+	pop	de
+	ld	hl,WORKBUF
+	pop	af
+	pop	bc
+	cp	0xFB
+	jr	nz,NST30
+	dec	a
+NST30:
 	ld	c,_FORMAT
 	jp	BDOS
 
@@ -1232,8 +1250,8 @@ QCHK:
 	or	a	/* return the error code. */
 	ret
 QCK05:
-	ld	a,(ENVDATA+64+28)	/* The disk must hold a FAT12/16 */
-	cp	0x2	/* filesystem, or the quick */
+	ld	a,(ENVDATA+64+28)	/* The disk must hold a FAT12/16/32 */
+	cp	0x3	/* filesystem, or the quick */
 	jr	c,QCK06	/* format would refuse it */
 	pop	de	/* anyway. */
 	ld	a,E_NDOS	/* 'Not a DOS disk'. */

@@ -70,13 +70,13 @@ The menu has three steps:
 
 1. **Unit:** every drive and every device of the loaded drivers, with what
    it holds.
-2. **Layout:** on an empty device, one partition (FAT12 or FAT16) or your own
-   partitions through FDISK. On a partitioned device, the primary FAT
+2. **Layout:** on an empty device, one partition (FAT12, FAT16 or FAT32) or
+   your own partitions through FDISK. On a partitioned device, the primary FAT
    partition becomes the active one and is formatted.
 3. **Confirm.**
 
 Non-interactive: `INSTALL d: /Y` gives the device of drive `d:` one active
-FAT16 partition (4 GB at most) and installs the system. INSTALL writes the MBR
+partition, FAT16 up to 4 GB and FAT32 above that, and installs the system. INSTALL writes the MBR
 and boot sector code, so the boot firmware can start the disk.
 
 A second SD card, from a running system:

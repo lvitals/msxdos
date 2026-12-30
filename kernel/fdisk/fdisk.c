@@ -25,6 +25,7 @@
 #include "drivercall.h"
 #include "partit.h"
 #include "fdisk.h"
+#include "fdisk_mem.h"
 
 #define MESSAGE_ROW 9
 #define PARTITIONS_PER_PAGE 15
@@ -67,7 +68,11 @@ GLOBAL ScreenConfiguration currentScreenConfig;
 GLOBAL bool is80ColumnsDisplay;
 GLOBAL char* spaceOrNewLine;
 GLOBAL byte screenLinesCount;
-GLOBAL partitionInfo partitions[MAX_PARTITIONS_TO_HANDLE];
+//* The partitions, the last thing in memory: what is free after those in use,
+//* up to the stack of BASIC, is a buffer for ClearSectors
+extern byte __end[];
+#define partitions ((partitionInfo*)__end)
+_Static_assert(MAX_PARTITIONS_TO_HANDLE * sizeof(partitionInfo) == FDISK_PARTITIONS, "FDISK_PARTITIONS");
 GLOBAL int partitionsCount;
 GLOBAL bool partitionsExistInDisk;
 GLOBAL bool partitionsDeletedFromDisk;
@@ -94,7 +99,8 @@ GLOBAL byte* fdiskRequest;	//CALL FDISK: slot, segment, device (0: none)
  * menu; another one goes here and in CalculateFatFileSystemParameters. */
 const fileSystemInfo fileSystems[FILE_SYSTEMS_COUNT] = {
 	{ "FAT12", PARTYPE_FAT12, MIN_PARTITION_SIZE_IN_K, MAX_FAT12_PARTITION_SIZE_IN_K },
-	{ "FAT16", PARTYPE_FAT16_LBA, MIN_FAT16_PARTITION_SIZE_IN_K, MAX_FAT16_PARTITION_SIZE_IN_K }
+	{ "FAT16", PARTYPE_FAT16_LBA, MIN_FAT16_PARTITION_SIZE_IN_K, MAX_FAT16_PARTITION_SIZE_IN_K },
+	{ "FAT32", PARTYPE_FAT32_LBA, MIN_FAT32_PARTITION_SIZE_IN_K, MAX_FAT32_PARTITION_SIZE_IN_K }
 };
 #endif
 
@@ -165,14 +171,13 @@ void print(char* string);
 #define ReadSectorFromDevice(firstDeviceSector) DeviceSectorRW(firstDeviceSector, 0)
 #define WriteSectorToDevice(firstDeviceSector) DeviceSectorRW(firstDeviceSector, 1)
 
+byte ClearSectors(ulong firstDeviceSector, ulong count);
 byte CreateFatFileSystem(ulong firstDeviceSector, ulong fileSystemSizeInK, byte partitionType);
 void CreateFatBootSector(dosFilesystemParameters* parameters);
 ulong GetNewSerialNumber();
 void ClearSectorBuffer();
 void SectorBootCode();
 void CalculateFatFileSystemParameters(ulong fileSystemSizeInK, byte partitionType, dosFilesystemParameters* parameters);
-int CalculateFatFileSystemParametersFat12(ulong fileSystemSizeInK, dosFilesystemParameters* parameters);
-int CalculateFatFileSystemParametersFat16(ulong fileSystemSizeInK, dosFilesystemParameters* parameters);
 byte DeviceSectorRW(ulong firstDeviceSector, byte write);
 int CreatePartition(int index);
 int ToggleStatusBit(byte partitionTableEntryIndex, ulong partitonTablesector);
@@ -634,7 +639,11 @@ void InitializePartitioningVariables(byte deviceIndex)
 	canCreatePartitions = (selectedDeviceParams->sectorCount >= (MIN_DEVICE_SIZE_FOR_PARTITIONS_IN_K * 2));
 	canDoDirectFormat = (selectedDeviceParams->sectorCount <= MAX_DEVICE_SIZE_FOR_DIRECT_FORMAT_IN_K * 2);
 	unpartitionnedSpaceInSectors = selectedDeviceParams->sectorCount;
-	selectedFileSystem = (unpartitionnedSpaceInSectors / 2 > MAX_FAT12_PARTITION_SIZE_IN_K) ? FS_FAT16 : FS_FAT12;
+	selectedFileSystem = FS_FAT12;
+	while(selectedFileSystem < (dos1 ? FS_FAT16 : FS_FAT32) &&
+		unpartitionnedSpaceInSectors / 2 > fileSystems[selectedFileSystem].maxSizeInK) {
+		selectedFileSystem++;
+	}
 	RecalculateAutoPartitionSize(true);
 }
 
@@ -888,7 +897,7 @@ byte GetDiskPartitionsInfo()
 //validation is as in CHECK_FAT_BOOT (bank4/partit.mac, but without
 //the DOS 1 specific restrictions), and the FAT12/FAT16 decision
 //is as in _NEW_UPB (bank2/val.mac).
-//Returns 0 (no FAT filesystem), 12 or 16,
+//Returns 0 (no FAT filesystem), 12, 16 or 32,
 //and if not 0 sets rootFilesystemSizeInK.
 //It's written in assembler because the C version is way bigger
 //and there's very little free space in this ROM bank.
@@ -927,7 +936,7 @@ gbsft_body:
 		ld hl,(sectorBuffer+17)	;Zero root directory entries
 		ld a,h						;means FAT32
 		or l
-		jr z,gbsft_none
+		jr z,gbsft_fat32
 
 		ld de,(sectorBuffer+22)	;Sectors per FAT must be 1...256
 		dec de
@@ -936,6 +945,17 @@ gbsft_body:
 		jr z,gbsft_valid
 gbsft_none:
 		xor a
+		ret
+gbsft_fat32:
+		ld de,(sectorBuffer+34)	;Size in K: total sectors / 2
+		ld hl,(sectorBuffer+32)
+		srl d
+		rr e
+		rr h
+		rr l
+		ld (rootFilesystemSizeInK),hl
+		ld (rootFilesystemSizeInK+2),de
+		ld a,32
 		ret
 gbsft_valid:
 		inc de
@@ -1195,7 +1215,7 @@ void PrintOnePartitionInfo(partitionInfo* info)
 		print("FAT12");
 	} else if(info->partitionType == PARTYPE_FAT16 || info->partitionType == PARTYPE_FAT16_SMALL || info->partitionType == PARTYPE_FAT16_LBA) {
 		print("FAT16");
-	} else if(info->partitionType == 0xB || info->partitionType == 0xC) {
+	} else if(info->partitionType == PARTYPE_FAT32 || info->partitionType == PARTYPE_FAT32_LBA) {
 		print("FAT32");
 	} else if(info->partitionType == 7) {
 		print("NTFS");
@@ -1277,12 +1297,14 @@ void AddPartition()
 	const fileSystemInfo* fileSystem = &fileSystems[selectedFileSystem];
 	uint minPartitionSizeInK = (uint)fileSystem->minSizeInK;
 
-	maxPartitionSizeInM = (uint)((unpartitionnedSpaceInSectors / 2) >> 10);
-	maxPartitionSizeInK = unpartitionnedSpaceExceptAlignmentInK > (ulong)32767 ? (uint)32767 : unpartitionnedSpaceExceptAlignmentInK;
+	//What fits in five digits
+	temp = (unpartitionnedSpaceInSectors / 2) >> 10;
+	maxPartitionSizeInM = temp > (ulong)65535 ? (uint)65535 : (uint)temp;
+	maxPartitionSizeInK = unpartitionnedSpaceExceptAlignmentInK > (ulong)65535 ? (uint)65535 : (uint)unpartitionnedSpaceExceptAlignmentInK;
 
 	lessThan1MAvailable = (maxPartitionSizeInM == 0);
 
-	if(maxPartitionSizeInM > (uint)(fileSystem->maxSizeInK >> 10)) {
+	if((ulong)maxPartitionSizeInM > fileSystem->maxSizeInK >> 10) {
 		maxPartitionSizeInM = (uint)(fileSystem->maxSizeInK >> 10);
 	}
 
@@ -1303,10 +1325,10 @@ void AddPartition()
 		if(lessThan1MAvailable) {
 			print("Enter");
 		} else {
-			printf("Enter partition size in MB (1-%i)\r\nor",
+			printf("Enter partition size in MB (1-%u)\r\nor",
 				maxPartitionSizeInM);
 		}
-		printf(" partition size in KB followed by%s\"K\" (%i-%i): ",
+		printf(" partition size in KB followed by%s\"K\" (%u-%u): ",
 			spaceOrNewLine,
 			minPartitionSizeInK,
 			maxPartitionSizeInK);
@@ -1372,7 +1394,7 @@ void NextFileSystem()
 
 	do {
 		selectedFileSystem = (selectedFileSystem + 1) % FILE_SYSTEMS_COUNT;
-	} while(fileSystems[selectedFileSystem].minSizeInK > maxAbsolutePartitionSizeInK);
+	} while(fileSystems[selectedFileSystem].minSizeInK > maxAbsolutePartitionSizeInK || (dos1 && selectedFileSystem == FS_FAT32));
 	RecalculateAutoPartitionSize(true);
 }
 
@@ -1760,34 +1782,59 @@ __endasm;
 
 #if FDISK_PART == 2
 
+//* Zeros to the sectors, as many in each call to the driver as fit
+//* between the variables and the stack of BASIC: a call takes about as
+//* long for one sector as for some.  It leaves sectorBuffer with zeros.
+byte ClearSectors(ulong firstDeviceSector, ulong count)
+{
+	byte* zeros = (byte*)&partitions[partitionsCount];
+	byte n = (byte)(((uint)&zeros - FDISK_STACK - (uint)zeros) >> 9);
+
+	if(n > 16) {
+		n = 16;
+	}
+	if(n == 0) {
+		n = 1;
+		zeros = sectorBuffer;
+	}
+	ClearSectorBuffer();
+	memset(zeros, 0, (uint)n << 9);
+	while(count != 0) {
+		if(count < n) {
+			n = (byte)count;
+		}
+		regs.Flags.C = 1;
+		regs.Bytes.A = selectedDevice->deviceNumber;
+		regs.Bytes.B = n;
+		regs.Words.HL = (int)zeros;
+		regs.Words.DE = (int)&firstDeviceSector;
+		DriverCall(selectedDriver->slot, selectedDriver->segment, DRIVER_READ_WRITE_ENTRY);
+		if(regs.Bytes.A != 0) {
+			return regs.Bytes.A;
+		}
+		firstDeviceSector += n;
+		count -= n;
+	}
+	return 0;
+}
+
+
 byte CreateFatFileSystem(ulong firstDeviceSector, ulong fileSystemSizeInK, byte partitionType)
 {
 	dosFilesystemParameters parameters;
 	byte error;
 	ulong sectorNumber;
-	uint zeroSectorsToWrite;
-	uint i;
+	ulong* entry;
+	byte i;
 
 	CalculateFatFileSystemParameters(fileSystemSizeInK, partitionType, &parameters);
-	
-	//* Boot sector
 
-	CreateFatBootSector(&parameters);
+	//* Everything before the data (in FAT32, with the first cluster, which
+	//* is the root directory), except the boot sector
 
-	if((error = WriteSectorToDevice(firstDeviceSector)) != 0) {
+	if((error = ClearSectors(firstDeviceSector + 1,
+	    (parameters.sectorsPerFat * FAT_COPIES) + parameters.sectorsPerRootDirectory + parameters.reservedSectors - 1)) != 0) {
 		return error;
-	}
-
-	//* FAT (except 1st sector) and root directory sectors
-
-	ClearSectorBuffer();
-	zeroSectorsToWrite = (parameters.sectorsPerFat * FAT_COPIES) + (parameters.sectorsPerRootDirectory) - 1;
-	sectorNumber = firstDeviceSector + 2;
-	for(i = 0; i < zeroSectorsToWrite; i++) {
-		if((error = WriteSectorToDevice(sectorNumber)) != 0) {
-			return error;
-		}
-		sectorNumber++;
 	}
 
 	//* First sector of each FAT
@@ -1795,19 +1842,47 @@ byte CreateFatFileSystem(ulong firstDeviceSector, ulong fileSystemSizeInK, byte 
 	sectorBuffer[0] = 0xF0;
 	sectorBuffer[1] = 0xFF;
 	sectorBuffer[2] = 0xFF;
-	if(parameters.isFat16) {
+	if(parameters.fatType != 12) {
 		sectorBuffer[3] = 0xFF;
 	}
-	if((error = WriteSectorToDevice(firstDeviceSector + 1)) != 0) {
-		return error;
+	if(parameters.fatType == 32) {
+		entry = (ulong*)sectorBuffer;
+		*entry++ = 0x0FFFFFF0;
+		*entry++ = 0x0FFFFFFF;
+		*entry = 0x0FFFFFFF;		//the root directory
 	}
-	if((error = WriteSectorToDevice(firstDeviceSector + 1 + parameters.sectorsPerFat)) != 0) {
-		return error;
+	sectorNumber = firstDeviceSector + parameters.reservedSectors;
+	for(i = 0; i < FAT_COPIES; i++) {
+		if((error = WriteSectorToDevice(sectorNumber)) != 0) {
+			return error;
+		}
+		sectorNumber += parameters.sectorsPerFat;
 	}
 
-	//* Done
+	//* FSInfo, and its copy
 
-	return 0;
+	if(parameters.fatType == 32) {
+		ClearSectorBuffer();
+		*(ulong*)sectorBuffer = 0x41615252;
+		entry = (ulong*)(sectorBuffer + 484);
+		*entry++ = 0x61417272;
+		*entry++ = parameters.clusterCount - 1;
+		*entry = 2;
+		((fatBootSector*)sectorBuffer)->mbrSignature = 0xAA55;
+		if((error = WriteSectorToDevice(firstDeviceSector + 1)) != 0 ||
+		   (error = WriteSectorToDevice(firstDeviceSector + FAT32_BACKUP_SECTOR + 1)) != 0) {
+			return error;
+		}
+	}
+
+	//* Boot sector
+
+	CreateFatBootSector(&parameters);
+	if(parameters.fatType == 32 &&
+	   (error = WriteSectorToDevice(firstDeviceSector + FAT32_BACKUP_SECTOR)) != 0) {
+		return error;
+	}
+	return WriteSectorToDevice(firstDeviceSector);
 }
 
 
@@ -1823,19 +1898,32 @@ void CreateFatBootSector(dosFilesystemParameters* parameters)
 	strcpy(sector->oemNameString, "MSXDOS20");
 	sector->sectorSize = 512;
 	sector->sectorsPerCluster = parameters->sectorsPerCluster;
-	sector->reservedSectors = 1;
+	sector->reservedSectors = parameters->reservedSectors;
 	sector->numberOfFats = FAT_COPIES;
+	sector->mediaId = 0xF0;
+	sector->mbrSignature = 0xAA55;
+
+	if(parameters->fatType == 32) {
+		sector->params.fat32.bigSectorCount = parameters->totalSectors;
+		sector->params.fat32.sectorsPerFat = parameters->sectorsPerFat;
+		sector->params.fat32.rootCluster = 2;
+		sector->params.fat32.fsInfoSector = 1;
+		sector->params.fat32.backupBootSector = FAT32_BACKUP_SECTOR;
+		sector->params.fat32.extendedBlockSignature = 0x29;
+		sector->params.fat32.serialNumber = GetNewSerialNumber();
+		strcpy(sector->params.fat32.volumeLabelString, "NO NAME    FAT32   ");
+		return;
+	}
+
 	sector->rootDirectoryEntries = parameters->sectorsPerRootDirectory * DIR_ENTRIES_PER_SECTOR;
 	if((parameters->totalSectors & 0xFFFF0000) == 0) {
 		sector->smallSectorCount = parameters->totalSectors;
 	}
-	sector->mediaId = 0xF0;
-	sector->sectorsPerFat = parameters->sectorsPerFat;
+	sector->sectorsPerFat = (uint)parameters->sectorsPerFat;
 	strcpy(sector->params.standard.volumeLabelString, "MSXDOS 3.0 "); //it is same for DOS 2.20 format
 	sector->params.standard.serialNumber = GetNewSerialNumber(); //it is same for DOS 2.20 format
-	sector->mbrSignature = 0xAA55;
 
-	if(parameters->isFat16) {
+	if(parameters->fatType == 16) {
 		sector->params.standard.bigSectorCount = parameters->totalSectors;
 		sector->params.standard.extendedBlockSignature = 0x29;
 		strcpy(sector->params.standard.fatTypeString, "FAT16   ");
@@ -1965,152 +2053,87 @@ SectorBootCode:
 
 void CalculateFatFileSystemParameters(ulong fileSystemSizeInK, byte partitionType, dosFilesystemParameters* parameters)
 {
-	if(partitionType == PARTYPE_FAT12) {
-		CalculateFatFileSystemParametersFat12(fileSystemSizeInK, parameters);
-	} else {
-		CalculateFatFileSystemParametersFat16(fileSystemSizeInK, parameters);
-	}
-}
-
-
-int CalculateFatFileSystemParametersFat12(ulong fileSystemSizeInK, dosFilesystemParameters* parameters)
-{
-	//Note: Partitions <=16M are defined to have at most 3 sectors per FAT,
-	//so that they can boot DOS 1. This limits the cluster count to 1021.
-
-	uint sectorsPerCluster;
-	uint sectorsPerFat;
-	uint clusterCount;
+	byte power = 0;			//of 2: the sectors per cluster
+	byte maxPower;
+	ulong limitInK;			//the largest size with that power
+	ulong maxClusterCount;
 	ulong dataSectorsCount;
-	uint difference;
-	uint sectorsPerClusterPower;
-	uint maxClusterCount = MAX_FAT12_CLUSTER_COUNT;
-	uint maxSectorsPerFat = 12;
-
-	if(fileSystemSizeInK <= (2 * (ulong)1024)) {
-		sectorsPerClusterPower = 0;
-		sectorsPerCluster = 1;
-	} else if(fileSystemSizeInK <= (4 * (ulong)1024)) {
-		sectorsPerClusterPower = 1;
-		sectorsPerCluster = 2;
-	} else if(fileSystemSizeInK <= (8 * (ulong)1024)) {
-		sectorsPerClusterPower = 2;
-		sectorsPerCluster = 4;
-	} else if(fileSystemSizeInK <= (16 * (ulong)1024)) {
-		sectorsPerClusterPower = 3;
-		sectorsPerCluster = 8;
-	} else {
-		sectorsPerClusterPower = 4;
-		sectorsPerCluster = 16;
-	}
-
-    if(fileSystemSizeInK <= (16 * (ulong)1024)) {
-        maxClusterCount = 1021;
-		maxSectorsPerFat = 3;
-        sectorsPerCluster *= 4;
-        sectorsPerClusterPower += 2;
-    }
-
-	dataSectorsCount = (fileSystemSizeInK * 2) - (FAT12_ROOT_DIR_ENTRIES / DIR_ENTRIES_PER_SECTOR) - 1;
-
-	clusterCount = dataSectorsCount >> sectorsPerClusterPower;
-	sectorsPerFat = ((uint)clusterCount + 2) * 3;
-
-	if((sectorsPerFat & 0x3FF) == 0) {
-		sectorsPerFat >>= 10;
-	} else {
-		sectorsPerFat >>= 10;
-		sectorsPerFat++;
-	}
-	
-	clusterCount = (dataSectorsCount - FAT_COPIES * sectorsPerFat) >> sectorsPerClusterPower;
-	dataSectorsCount = (uint)clusterCount * (uint)sectorsPerCluster;
-
-	if(clusterCount > maxClusterCount) {
-		difference = clusterCount - maxClusterCount;
-		clusterCount = maxClusterCount;
-		sectorsPerFat = maxSectorsPerFat;
-		dataSectorsCount -= difference * sectorsPerCluster;
-	}
-
-	parameters->totalSectors = dataSectorsCount + 1 + (sectorsPerFat * FAT_COPIES) + (FAT12_ROOT_DIR_ENTRIES / DIR_ENTRIES_PER_SECTOR);
-	parameters->dataSectors = dataSectorsCount;
-	parameters->clusterCount = clusterCount;
-	parameters->sectorsPerFat = sectorsPerFat;
-	parameters->sectorsPerCluster = sectorsPerCluster;
-	parameters->sectorsPerRootDirectory = (FAT12_ROOT_DIR_ENTRIES / DIR_ENTRIES_PER_SECTOR);
-	parameters->isFat16 = false;
-
-	return 0;
-}
-
-
-int CalculateFatFileSystemParametersFat16(ulong fileSystemSizeInK, dosFilesystemParameters* parameters)
-{
-	byte sectorsPerCluster;
-	uint sectorsPerFat;
 	ulong clusterCount;
-	ulong dataSectorsCount;
-	uint sectorsPerClusterPower;
-	ulong fileSystemSizeInM = fileSystemSizeInK >> 10;
-	ulong difference;
+	ulong sectorsPerFat;
 
-	//Up to 32M only when chosen in place of FAT12: clusters of one
-	//sector from MIN_FAT16_PARTITION_SIZE_IN_K, so that there are 4085
-	if(fileSystemSizeInM < (ulong)16) {
-		sectorsPerClusterPower = 0;
-		sectorsPerCluster = 1;
-	} else if(fileSystemSizeInM < (ulong)32) {
-		sectorsPerClusterPower = 1;
-		sectorsPerCluster = 2;
-	} else if(fileSystemSizeInM <= (ulong)128) {
-		sectorsPerClusterPower = 2;
-		sectorsPerCluster = 4;
-	} else if(fileSystemSizeInM <= (ulong)256) {
-		sectorsPerClusterPower = 3;
-		sectorsPerCluster = 8;
-	} else if(fileSystemSizeInM <= (ulong)512) {
-		sectorsPerClusterPower = 4;
-		sectorsPerCluster = 16;
-	} else if(fileSystemSizeInM <= (ulong)1024) {
-		sectorsPerClusterPower = 5;
-		sectorsPerCluster = 32;
-	} else if(fileSystemSizeInM <= (ulong)2048) {
-		sectorsPerClusterPower = 6;
-		sectorsPerCluster = 64;
+	parameters->reservedSectors = 1;
+	if(partitionType == PARTYPE_FAT12) {
+		parameters->fatType = 12;
+		parameters->sectorsPerRootDirectory = FAT12_ROOT_DIR_ENTRIES / DIR_ENTRIES_PER_SECTOR;
+		maxClusterCount = MAX_FAT12_CLUSTER_COUNT;
+		limitInK = 2 * (ulong)1024;
+		maxPower = 4;
+	} else if(partitionType == PARTYPE_FAT32_LBA) {
+		//Up to 262144 clusters while they are not of 32K: the smaller
+		//the FAT, the sooner it is read
+		parameters->fatType = 32;
+		parameters->reservedSectors = FAT32_RESERVED_SECTORS;
+		parameters->sectorsPerRootDirectory = 0;
+		maxClusterCount = 0x0FFFFFF5;
+		limitInK = 128 * (ulong)1024;
+		maxPower = 6;
 	} else {
-		sectorsPerClusterPower = 7;
-		sectorsPerCluster = 128;
+		//Up to 32M only when chosen in place of FAT12: clusters of one
+		//sector from MIN_FAT16_PARTITION_SIZE_IN_K, so that there are 4085
+		parameters->fatType = 16;
+		parameters->sectorsPerRootDirectory = FAT16_ROOT_DIR_ENTRIES / DIR_ENTRIES_PER_SECTOR;
+		maxClusterCount = MAX_FAT16_CLUSTER_COUNT;
+		limitInK = 16 * (ulong)1024 - 1;
+		maxPower = 7;
+		if(fileSystemSizeInK > limitInK) {
+			limitInK = 32 * (ulong)1024 - 1;
+			power = 1;
+		}
+		if(fileSystemSizeInK > limitInK) {
+			limitInK = 129 * (ulong)1024 - 1;
+			power = 2;
+		}
+	}
+	while(fileSystemSizeInK > limitInK && power < maxPower) {
+		limitInK <<= 1;
+		if(parameters->fatType == 16) {
+			limitInK -= 1023;	//as many megabytes, and what is left
+		}
+		power++;
 	}
 
-	dataSectorsCount = (fileSystemSizeInK * 2) - (FAT16_ROOT_DIR_ENTRIES / DIR_ENTRIES_PER_SECTOR) - 1;
-	clusterCount = dataSectorsCount >> sectorsPerClusterPower;
-	sectorsPerFat = (clusterCount + 2) >> 8;
-
-	if(((clusterCount + 2) & 0xFF) != 0) {
-		sectorsPerFat++;
+	//FAT12 up to 16M has at most 3 sectors per FAT, so that it can boot
+	//DOS 1. This limits the cluster count to 1021.
+	if(parameters->fatType == 12 && fileSystemSizeInK <= (16 * (ulong)1024)) {
+		maxClusterCount = 1021;
+		power += 2;
 	}
 
-	clusterCount = (dataSectorsCount - FAT_COPIES * sectorsPerFat);
-	clusterCount >>= sectorsPerClusterPower;
-    dataSectorsCount = clusterCount << sectorsPerClusterPower;
-
-	if(clusterCount > MAX_FAT16_CLUSTER_COUNT) {
-		difference = clusterCount - MAX_FAT16_CLUSTER_COUNT;
-		clusterCount = MAX_FAT16_CLUSTER_COUNT;
-		sectorsPerFat = 256;
-		dataSectorsCount -= difference << sectorsPerClusterPower;
+	dataSectorsCount = (fileSystemSizeInK * 2) - parameters->sectorsPerRootDirectory - parameters->reservedSectors;
+	clusterCount = dataSectorsCount >> power;
+	if(clusterCount > maxClusterCount) {
+		clusterCount = maxClusterCount;
+	}
+	if(parameters->fatType == 12) {
+		sectorsPerFat = ((clusterCount + 2) * 3 + 1023) >> 10;
+	} else if(parameters->fatType == 16) {
+		sectorsPerFat = (clusterCount + 2 + 255) >> 8;
+	} else {
+		sectorsPerFat = (clusterCount + 2 + 127) >> 7;
 	}
 
-	parameters->totalSectors = dataSectorsCount + 1 + (sectorsPerFat * FAT_COPIES) + (FAT16_ROOT_DIR_ENTRIES / DIR_ENTRIES_PER_SECTOR);
-	parameters->dataSectors = dataSectorsCount;
+	clusterCount = (dataSectorsCount - FAT_COPIES * sectorsPerFat) >> power;
+	if(clusterCount > maxClusterCount) {
+		clusterCount = maxClusterCount;
+	}
+
+	parameters->totalSectors = (clusterCount << power) + parameters->reservedSectors + (sectorsPerFat * FAT_COPIES) + parameters->sectorsPerRootDirectory;
 	parameters->clusterCount = clusterCount;
 	parameters->sectorsPerFat = sectorsPerFat;
-	parameters->sectorsPerCluster = sectorsPerCluster;
-	parameters->sectorsPerRootDirectory = (FAT16_ROOT_DIR_ENTRIES / DIR_ENTRIES_PER_SECTOR);
-	parameters->isFat16 = true;
-
-	return 0;
+	parameters->sectorsPerCluster = 1 << power;
+	if(parameters->fatType == 32) {
+		parameters->sectorsPerRootDirectory = parameters->sectorsPerCluster;
+	}
 }
 
 

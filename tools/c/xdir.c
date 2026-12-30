@@ -432,6 +432,33 @@ ulong get_bytes_free(byte drive)
     return ((ulong)regs.UWords.HL * regs.Bytes.A) << 9;
 }
 
+/* put_free: the free space of the given logical drive.  _DSPACE gives it
+   in K (and the bytes left), so that it is right on a FAT32 volume with
+   4 GB free or more, which is always shown in K; a kernel that is not
+   ours has no _DSPACE. */
+void put_free(byte drive)
+{
+    ulong k;
+
+    if (!dos1) {
+        regs.Bytes.E = drive;
+        regs.Bytes.A = 0;
+        DosCall(_DSPACE, &regs, REGS_MAIN, REGS_MAIN);
+        if (regs.Bytes.A == 0) {
+            k = ((ulong)regs.UWords.HL << 16) | regs.UWords.DE;
+            if (k < 0x400000) {
+                put_total((k << 10) + regs.UWords.BC, M_KFREE, M_BFREE, M_BFREE);
+                return;
+            }
+            put_u32(k);
+            put_string(k_suffix);
+            put_msg(M_KFREE);
+            return;
+        }
+    }
+    put_total(get_bytes_free(drive), M_KFREE, M_BFREE, M_BFREE);
+}
+
 /* get_env: the value of the environment item into the buffer (which
    must hold 256 bytes); an empty string when it does not exist. */
 void get_env(const char* name, char* buffer)
@@ -1100,6 +1127,6 @@ int main(char** argv, int argc)
     put_msg(f_count == 1 ? M_FIL1 : M_FIL2);		/* " file(s)" */
 
     /* "<n>K free" or "<n> bytes free" */
-    put_total(get_bytes_free(source_drive), M_KFREE, M_BFREE, M_BFREE);
+    put_free(source_drive);
     return 0;
 }

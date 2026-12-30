@@ -14,8 +14,8 @@
  *              files are not written (a sparse file).
  * -part32 MB   the same with a FAT32 partition: 32 reserved sectors, the
  *              FSInfo in sector 1 and the copy of the boot sector in 6,
- *              the root in cluster 2, and the cluster size of a PC.  It
- *              takes no -boot (there is no FAT32 boot sector yet).
+ *              the root in cluster 2, and the cluster size of a PC.
+ *              Its -boot is the one of FAT32 (boot/boot32.c).
  * -clus N      before -part32: N sectors per cluster, a power of 2.
  * -badinfo     with -part32, the FSInfo has a free cluster count and a next
  *              cluster that can not be true.
@@ -23,7 +23,7 @@
  *              one is active; the first one is left empty.
  * -boot file   the boot sector (512 bytes or less); the disk parameters
  *              are written over its offsets 0Bh to 1Dh (to 3Dh in a
- *              partition). Without it the disk has no boot code.
+ *              partition, 59h in FAT32). Without it the disk has no boot code.
  * -mbr file    with -part, the code of the MBR (440 bytes or less), which
  *              the boot firmware runs; without it the MBR has none.
  * -label NAME  the volume name.
@@ -580,8 +580,6 @@ main(int argc, char **argv)
 	}
 	if(out == NULL)
 		die("no output (%s)", usage);
-	if(Fat32 && boot != NULL)
-		die("-boot: %s", "not with -part32");
 	disk = calloc(DataSector, SecSize);
 	clus = calloc(Clusters + 2, sizeof *clus);
 	if(disk == NULL || clus == NULL)
@@ -595,7 +593,9 @@ main(int argc, char **argv)
 			die("'%s': more than 512 bytes", boot);
 		memcpy(disk, b, (size_t)n);
 		free(b);
-		if(Start)	/* the DOS 4 BPB of a partition: nothing else */
+		if(Fat32 && disk[1] != 0x58)
+			die("'%s': not the boot sector of FAT32", boot);
+		if(Start && !Fat32)	/* the DOS 4 BPB of a partition: nothing else */
 			memset(disk + 0x1E, 0, 0x3E - 0x1E);
 	}else{
 		disk[0] = 0xEB;

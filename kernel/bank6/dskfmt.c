@@ -28,7 +28,7 @@ Q_F_FMT:
 /* 00h = get choice string pointer (MSX-DOS drivers only) */
 /* 80h = get choice string into buffer */
 /* 01h..09h = do format with given choice */
-/* FBh..FFh = new boot sector / quick format */
+/* FAh..FFh = new boot sector / quick format */
 /* B = Logical drive number */
 /* HL = Pointer to working buffer area (if A=01h..09h) */
 /* DE = Size of working buffer area (if A=01h..09h) */
@@ -194,6 +194,11 @@ DSK_FORMAT:
 /* and root directory, thus effectively making the disk as if it were */
 /* just formatted. */
 
+/* The choice FAh is the same, but the caller has filled the whole buffer */
+/* with ZEROS: on FAT32, whose FATs are long, they are cleared from it, many */
+/* sectors in each call to the driver.  (FBh does not touch the buffer, and */
+/* its callers may have none.) */
+
 /* Disk errors will be reported as a return error code. DISK_ERR */
 /* will not be invoked. */
 
@@ -204,6 +209,21 @@ DSK_FORMAT:
 /* HL =  Address of unit descriptor */
 /* Returns:    A = Error code (flags not set) */
 /* Corrupts:  AF,BC,DE,IX,AF' */
+
+	ld	(RW_DTA),ix	/* For FAh, see qf32_clear */
+	ld	e,a
+	ld	a,d
+	ld	(RW_SZ_DONE),a
+	xor	a
+	ld	(RW_SIZE),a
+	ld	a,e
+	cp	0xFA
+	jr	nz,fmt_not_fa
+	ld	a,b	/* Sectors in the buffer: 32 at most, it is */
+	srl	a	/* all in page 2 */
+	ld	(RW_SIZE),a
+	ld	a,0xFB
+fmt_not_fa:
 
 	push	iy	/* IY must keep pointing to */
 	push	hl	/* RAM_BASE after the gate */
@@ -404,13 +424,19 @@ new_choices:
 	call	K_BUILR_UPB
 	jr	nz,std_boot_err
 	call	Q_NEW_UPB6	/* In upb.c */
-	ld	a,(UPB_BUF+UPB_NUM_ROOT_DIR_ENTRIES)	/* A FAT32 volume can not be */
-	ld	b,a	/* changed yet */
-	ld	a,(UPB_BUF+UPB_NUM_ROOT_DIR_ENTRIES+1)
-	or	b
-	ld	a,E_WPROT
-	jr	z,std_boot_err
+	ld	a,(UPB_BUF+UPB_NUM_ROOT_DIR_ENTRIES)	/* On FAT32 only the quick */
+	ld	b,a	/* format: its boot sector is */
+	ld	a,(UPB_BUF+UPB_NUM_ROOT_DIR_ENTRIES+1)	/* the one of INSTALL.COM, */
+	or	b	/* and it has a copy */
+	jr	nz,choice_f12_16
+	pop	af
+	cp	0xFB
+	jp	z,do_quick_format32
+	ld	a,E_IFORM
+	or	a
+	ret
 
+choice_f12_16:
 	pop	af
 	cp	0xFB
 	jr	z,do_quick_format
@@ -597,6 +623,387 @@ qf_wrsec_loop:
 	djnz	qf_wrsec_loop	/* Sets Z flag when B=0 */
 qf_wrsec_end:
 	pop	ix
+	ret
+
+/* ------------------------------------ */
+
+/* The same on FAT32: the FATs, the root directory (one cluster, the one */
+/* of the boot sector) and the FSInfo.  The boot sector does not change. */
+/* A sector is BC:DE here.  UD32_FREE counts the sectors left to clear; at */
+/* the end it says "not known", and the FSInfo is read again. */
+
+do_quick_format32:
+	push	hl
+	pop	ix
+	ld	hl,UPB_BUF
+	ld	de,UPB_BUF+1
+	ld	(hl),0
+	ld	bc,512-1
+	ldir
+	call	qf32_format
+	push	af
+	xor	a
+	ld	(DIO_EX_SECTOR),a
+	ld	(DIO_SEC_HI),a
+	ld	(ix+UD_ALLOCATION_CLUSTER+1),a
+	ld	(ix+UD32_ALLOC_HI),a
+	ld	(ix+UD32_ALLOC_HI+1),a
+	inc	a
+	ld	(ix+UD_ALLOCATION_CLUSTER),a
+	ld	a,0xFF
+	ld	(ix+UD32_FREE),a
+	ld	(ix+UD32_FREE+1),a
+	ld	(ix+UD32_FREE+2),a
+	ld	(ix+UD32_FREE+3),a
+	push	ix
+	pop	hl
+	call	K_ZAP_CD	/* The current directory is gone */
+	pop	af
+	ret
+
+qf32_format:
+
+/* --- The FATs, one after the other */
+
+	call	qf32_first_fat
+qf32_fats:
+	push	af
+	ld	a,(ix+UD32_SECTORS_PER_FAT)
+	ld	(ix+UD32_FREE),a
+	ld	a,(ix+UD32_SECTORS_PER_FAT+1)
+	ld	(ix+UD32_FREE+1),a
+	ld	a,(ix+UD32_SECTORS_PER_FAT+2)
+	ld	(ix+UD32_FREE+2),a
+	ld	a,(ix+UD32_SECTORS_PER_FAT+3)
+	ld	(ix+UD32_FREE+3),a
+	call	qf32_clear
+	jp	nz,qf32_pop
+	pop	af
+	dec	a
+	jr	nz,qf32_fats
+
+/* --- The entries 0 and 1 of each one, and the root directory */
+
+	call	qf32_first_fat
+qf32_marks:
+	push	af
+	push	bc
+	push	de
+	ld	hl,UPB_BUF
+	ld	a,(ix+UD_MEDIA_DESC_BYTE)
+	call	qf32_entry
+	ld	a,0xFF
+	call	qf32_entry
+	ld	a,(ix+UD32_ROOT)	/* Its entry is in the sector A:HL := */
+	add	a,a	/* cluster / 128 of the FAT */
+	ld	a,(ix+UD32_ROOT+1)
+	adc	a,a
+	ld	l,a
+	ld	a,(ix+UD32_ROOT+2)
+	adc	a,a
+	ld	h,a
+	ld	a,(ix+UD32_ROOT+3)
+	adc	a,a
+	ld	c,a
+	or	h
+	or	l
+	ld	a,c
+	pop	de
+	pop	bc
+	push	bc
+	push	de
+	jr	z,qf32_same
+	push	af	/* Another sector: this one now */
+	push	hl
+	call	qf32_write
+	pop	hl
+	pop	bc	/* B := bits 16-23 */
+	jp	nz,qf32_pop3
+	ld	a,b
+	push	hl
+	ld	hl,UPB_BUF
+	ld	b,8
+qf32_unmark:
+	ld	(hl),0
+	inc	hl
+	djnz	qf32_unmark
+	pop	hl
+	pop	de
+	pop	bc
+	push	bc
+	push	de
+	add	hl,de
+	ex	de,hl
+	adc	a,c
+	ld	c,a
+	jr	nc,qf32_same
+	inc	b
+qf32_same:
+	ld	a,(ix+UD32_ROOT)
+	and	127
+	ld	l,a
+	ld	h,0
+	add	hl,hl
+	add	hl,hl
+	push	de
+	ld	de,UPB_BUF
+	add	hl,de
+	pop	de
+	push	hl
+	ld	a,0xFF
+	call	qf32_entry
+	call	qf32_write
+	pop	hl
+	jp	nz,qf32_pop3
+	xor	a	/* The sector buffer has zeros again */
+	ld	b,4
+qf32_unroot:
+	ld	(hl),a
+	inc	hl
+	djnz	qf32_unroot
+	ld	hl,UPB_BUF
+	ld	b,8
+qf32_unmark2:
+	ld	(hl),a
+	inc	hl
+	djnz	qf32_unmark2
+	pop	hl	/* BC:DE := the next FAT */
+	ld	e,(ix+UD32_SECTORS_PER_FAT)
+	ld	d,(ix+UD32_SECTORS_PER_FAT+1)
+	add	hl,de
+	ex	de,hl
+	pop	hl
+	ld	c,(ix+UD32_SECTORS_PER_FAT+2)
+	ld	b,(ix+UD32_SECTORS_PER_FAT+3)
+	adc	hl,bc
+	ld	b,h
+	ld	c,l
+	pop	af
+	dec	a
+	jp	nz,qf32_marks
+
+/* --- The root directory */
+
+	ld	l,(ix+UD32_ROOT)	/* BC:DE := (cluster - 2) */
+	ld	h,(ix+UD32_ROOT+1)
+	ld	c,(ix+UD32_ROOT+2)
+	ld	b,(ix+UD32_ROOT+3)
+	ld	de,0-2
+	add	hl,de
+	ex	de,hl
+	jr	c,qf32_no_borrow
+	dec	bc
+qf32_no_borrow:
+	ld	a,(ix+UD_CLUSTER_SHIFT)
+	jr	qf32_shift_start
+qf32_shift:
+	sla	e
+	rl	d
+	rl	c
+	rl	b
+qf32_shift_start:
+	dec	a
+	jr	nz,qf32_shift
+	ld	l,(ix+UD_FIRST_DATA_SECTOR)
+	ld	h,(ix+UD_FIRST_DATA_SECTOR+1)
+	add	hl,de
+	ex	de,hl
+	ld	l,(ix+UD32_DATA_HI)
+	ld	h,(ix+UD32_DATA_HI+1)
+	adc	hl,bc
+	ld	b,h
+	ld	c,l
+	xor	a
+	ld	(ix+UD32_FREE+1),a
+	ld	(ix+UD32_FREE+2),a
+	ld	(ix+UD32_FREE+3),a
+	ld	a,(ix+UD_CLUSTER_MASK)
+	inc	a
+	ld	(ix+UD32_FREE),a
+	call	qf32_clear
+	ret	nz
+
+/* --- The FSInfo, if there is one */
+
+	ld	e,(ix+UD32_FSINFO)
+	ld	d,(ix+UD32_FSINFO+1)
+	ld	a,d
+	or	e
+	ret	z
+	ld	a,d
+	and	e
+	inc	a
+	ret	z
+	push	de
+	ld	hl,qf32_sig
+	ld	de,UPB_BUF
+	ld	bc,4
+	ldir
+	ld	de,UPB_BUF+484
+	ld	c,4
+	ldir
+	ex	de,hl	/* The free clusters: all but one.  UD_CLUSTER_COUNT */
+	ld	a,(ix+UD_CLUSTER_COUNT)	/* is the last one, clusters + 1 */
+	sub	2
+	ld	(hl),a
+	inc	hl
+	ld	a,(ix+UD_CLUSTER_COUNT+1)
+	sbc	a,b
+	ld	(hl),a
+	inc	hl
+	ld	a,(ix+UD32_COUNT_HI)
+	sbc	a,b
+	ld	(hl),a
+	inc	hl
+	ld	a,(ix+UD32_COUNT_HI+1)
+	sbc	a,b
+	ld	(hl),a
+	inc	hl
+	ld	(hl),2	/* The last one given */
+	ld	hl,0xAA55
+	ld	(UPB_BUF+510),hl
+	pop	de
+	ld	c,b	/* (B = 0) */
+	jp	qf32_write
+
+qf32_sig:
+	.ascii	"RRaArrAa"
+
+qf32_pop3:
+	pop	de
+	pop	bc
+qf32_pop:
+	pop	bc	/* (NZ and A = the error) */
+	ret
+
+/* BC:DE := the first sector of the FATs, A := how many there are */
+
+qf32_first_fat:
+	ld	bc,0
+	ld	e,(ix+UD_RESERVED_SECTORS)
+	ld	d,(ix+UD_RESERVED_SECTORS+1)
+	ld	a,(ix+UD_NUMBER_OF_FATS)
+	ret
+
+/* The entry 0FFFFFxxh at HL, xx in A.  Advances HL */
+
+qf32_entry:
+	ld	(hl),a
+	inc	hl
+	ld	(hl),0xFF
+	inc	hl
+	ld	(hl),0xFF
+	inc	hl
+	ld	(hl),0x0F
+	inc	hl
+	ret
+
+/* UPB_BUF, with zeros, to UD32_FREE sectors from BC:DE.  NZ and A on error; */
+/* else BC:DE := the next one */
+
+qf32_clear:
+	ld	a,(RW_SIZE)	/* A := how many in this call */
+	or	a
+	jr	nz,qf32_many
+	call	qf32_write
+	ret	nz
+	inc	a
+	jr	qf32_done
+qf32_many:
+	ld	l,a
+	ld	a,(ix+UD32_FREE+1)
+	or	(ix+UD32_FREE+2)
+	or	(ix+UD32_FREE+3)
+	ld	a,l
+	jr	nz,qf32_full
+	ld	a,(ix+UD32_FREE)
+	cp	l
+	jr	c,qf32_full
+	ld	a,l
+qf32_full:
+	push	ix
+	push	bc
+	push	de
+	ld	(DIO_EX_SECTOR),bc	/* With DIO_SEC_HI */
+	ld	b,a
+	ld	a,(RW_SZ_DONE)	/* The segment of the buffer */
+	ld	c,a
+	push	bc
+	push	ix
+	pop	hl
+	ld	ix,(RW_DTA)
+	ld	a,WR_CMD
+	call	K_CALL_UNIT
+	pop	hl
+	pop	de
+	pop	bc
+	pop	ix
+	or	a
+	ret	nz
+	ld	l,h
+	ld	h,0
+	ld	a,l
+	add	hl,de	/* BC:DE := the next one */
+	ex	de,hl
+	jr	nc,qf32_done
+	inc	bc
+qf32_done:	/* A sectors done */
+	push	ix
+	pop	hl
+	push	bc
+	ld	bc,UD32_FREE
+	add	hl,bc
+	pop	bc
+	push	bc
+	ld	b,a
+	ld	a,(hl)
+	sub	b
+	ld	(hl),a
+	pop	bc
+	inc	hl
+	ld	a,(hl)
+	sbc	a,0
+	ld	(hl),a
+	inc	hl
+	ld	a,(hl)
+	sbc	a,0
+	ld	(hl),a
+	inc	hl
+	ld	a,(hl)
+	sbc	a,0
+	ld	(hl),a
+	or	(ix+UD32_FREE)
+	or	(ix+UD32_FREE+1)
+	or	(ix+UD32_FREE+2)
+	jr	nz,qf32_clear
+	ret
+
+/* UPB_BUF to the sector BC:DE.  NZ and A on error; else BC:DE := the next */
+
+qf32_write:
+	push	ix
+	push	bc
+	push	de
+	ld	(DIO_EX_SECTOR),bc	/* With DIO_SEC_HI */
+	push	ix
+	pop	hl
+	ld	ix,UPB_BUF
+	ld	bc,(DATA_SEG)
+	ld	b,1
+	ld	a,WR_CMD
+	call	K_CALL_UNIT
+	pop	de
+	pop	bc
+	pop	ix
+	or	a
+	ret	nz
+	inc	de
+	ld	a,d
+	or	e
+	jr	nz,qf32_next
+	inc	bc
+qf32_next:
+	xor	a
 	ret
 
 /* ------------------------------------ */

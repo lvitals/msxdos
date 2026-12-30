@@ -11,8 +11,8 @@ and RETURN, or the number; ESC back):
    Sunrise IDE...), drive or not
 2. where: a unit without partitions
    gets one partition of all of it,
-   FAT16 or FAT12, or FDISK opens on
-   it and ESC comes back here; on a
+   FAT12, FAT16 or FAT32, or FDISK
+   opens on it and ESC returns; on a
    partitioned one, a primary FAT
    partition, which is formatted and
    becomes the active one; a floppy
@@ -20,7 +20,8 @@ and RETURN, or the number; ESC back):
 3. the summary, to confirm
 d:   that unit, from step 2
 /Y   with d:, nothing asked: one
-     FAT16 partition (4G at most)
+     partition of all of it, FAT16,
+     or FAT32 if larger than 4G
 
 Copied from the boot drive: MSXDOS.SYS,
 IO.SYS, COMMAND.COM, the .DRV files,

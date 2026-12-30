@@ -14,7 +14,7 @@ FDISK_ENTRY:
 	ld	hl,0x10000-FDISK_STACK	/* The stack of BASIC must be above */
 	add	hl,sp	/* the variables, with room for FDISK. */
 	jr	nc,fdisk_nomem
-	ld	de,__end
+	ld	de,__end+FDISK_PARTITIONS
 	or	a
 	sbc	hl,de
 	jr	c,fdisk_nomem

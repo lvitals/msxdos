@@ -4,7 +4,7 @@ __asm
 	.text
 start:
 /* CHKDSK - Check and optionally fix the integrity of a FAT12 or FAT16 */
-/* filesystem. */
+/* filesystem.  (A FAT32 one: lib/chkdsk32.c.) */
 
 /* This is a port of the original MSX-DOS 2 CHKDSK program by ASCII */
 /* Corporation (which lived in source/command/chkdsk in older revisions of */
@@ -37,12 +37,14 @@ start:
 /* Sharing the common routines as linkable modules would be an improvement */
 /* opportunity. */
 
+	.globl	main	/* (the compiler wants one: lib/chkdsk32.c) */
+main:
 	jp	START
 
 /* ------------------------------------------------------- */
 
 	.db	13
-	.ascii	"CHKDSK for MSXDOS v1.0- Check FAT12/FAT16 disk integrity"
+	.ascii	"CHKDSK for MSXDOS v1.1 - Check FAT disk integrity"
 	.db	13, 10
 	.db	13, 10
 	.ascii	"Checks the integrity of the filesystem of a disk and optionally fixes"
@@ -325,6 +327,322 @@ inv_param_err:
 	ld	a,E_IPARM	/* Any invalid parameters, give */
 	jp	EXIT	/* a general error. */
 
+/* For lib/chkdsk32.c, which has the C convention: IX and IY are its own, and */
+/* the arguments are in c32n and the like. */
+
+c32rd:
+	ld	c,_RDDRV
+	jr	c32io
+c32wr:
+	ld	a,1
+	ld	(c32n),a
+	ld	c,_WRDRV
+c32io:
+	push	ix
+	push	iy
+	push	bc
+	ld	de,(c32buf)
+	ld	c,_SETDTA
+	call	D2CALL
+	pop	bc
+	ld	de,(CUR_SEC)
+	ld	hl,(CUR_SEC+2)
+	ld	a,(c32n)
+	ld	b,a
+	ld	a,(DRIVE)
+	dec	a
+	call	D2CALL
+	jp	nz,EXIT
+	jr	c32ret
+c32msg:
+	ld	hl,WR_MSG
+	jr	c32do
+c32qmsg:
+	ld	hl,QWR_MSG
+	jr	c32do
+c32err:
+	ld	a,__NUL_MSG
+	ld	(c32n),a
+	ld	hl,ER_MSG
+	jr	c32do
+c32show:
+	ld	hl,PROG_SHOW
+	jr	c32do
+c32clear:
+	ld	hl,PROG_CLEAR
+	jr	c32do
+c32collect:
+	ld	hl,STATUS_COLLECT
+	jr	c32do
+c32chr:
+	ld	hl,WR_CHAR
+c32do:
+	push	ix
+	push	iy
+	ld	de,c32ret
+	push	de
+	ld	a,(c32n)
+	jp	(hl)
+c32ret:
+	pop	iy
+	pop	ix
+	ret
+c32yn:
+	push	ix
+	push	iy
+	call	GET_YN	/* Cy: neither; Z: yes */
+	ld	a,2
+	jr	c,c32yn_done
+	ld	a,1
+	jr	z,c32yn_done
+	xor	a
+c32yn_done:
+	ld	(c32n),a
+	jr	c32ret
+c32time:
+	push	ix
+	push	iy
+	ld	hl,c32num
+	call	NOW
+	jr	c32ret
+
+c32zero:	/* The entries of 4 zeros at (c32buf), c32n at most */
+	ld	hl,(c32buf)
+	ld	a,(c32n)
+	ld	b,a
+	ld	c,a
+	xor	a
+c32zero_loop:
+	or	(hl)
+	inc	hl
+	or	(hl)
+	inc	hl
+	or	(hl)
+	inc	hl
+	or	(hl)
+	inc	hl
+	jr	nz,c32zero_end
+	dec	b
+	jr	z,c32zero_end
+	or	(hl)	/* (twice, since it is most of the time) */
+	inc	hl
+	or	(hl)
+	inc	hl
+	or	(hl)
+	inc	hl
+	or	(hl)
+	inc	hl
+	jr	nz,c32zero_end
+	djnz	c32zero_loop
+c32zero_end:
+	ld	a,c
+	sub	b
+	ld	(c32n),a
+	ret
+
+/* The clusters of a chain that go one after the other: from c32num, whose */
+/* entry is at (c32buf), c32n at most, while each one leads to the next and its */
+/* bit (c32bit, in the byte at c32map, and on from there) is clear; it is set. */
+/* c32n := how many.  They must end before the last entry of the sector, so */
+/* that only the low byte of the numbers changes.  With c32bit = 0 there is */
+/* no map. */
+c32run:
+	ld	hl,(c32num)
+	inc	hl
+	ex	de,hl
+	ld	hl,(c32num+2)
+	ld	a,h
+	ld	(c32run_top+1),a
+	ld	c,l
+	ld	hl,(c32buf)
+	ld	a,(c32n)
+	ld	b,a
+	exx
+	ld	hl,(c32map)
+	ld	a,(c32bit)
+	ld	c,a
+	exx
+c32run_loop:
+	ld	a,(hl)
+	cp	e
+	jr	nz,c32run_end
+	inc	hl
+	ld	a,(hl)
+	cp	d
+	jr	nz,c32run_end
+	inc	hl
+	ld	a,(hl)
+	cp	c
+	jr	nz,c32run_end
+	inc	hl
+	ld	a,(hl)
+	and	0x0F
+c32run_top:
+	cp	0
+	jr	nz,c32run_end
+	inc	hl
+	exx
+	ld	a,(hl)
+	and	c
+	jr	nz,c32run_set
+	ld	a,(hl)
+	or	c
+	ld	(hl),a
+	rlc	c
+	jr	nc,c32run_same
+	inc	hl
+c32run_same:
+	exx
+	inc	e
+	djnz	c32run_loop
+	jr	c32run_end
+c32run_set:
+	exx
+c32run_end:
+	ld	a,(c32n)
+	sub	b
+	ld	(c32n),a
+	ret
+
+/* c32n := how many bits are set from c32bit of the byte at c32map on, c32n */
+/* at most */
+c32used:
+	ld	hl,(c32map)
+	ld	a,(c32bit)
+	ld	c,a
+	ld	a,(c32n)
+	ld	b,a
+c32used_loop:
+	ld	a,(hl)
+	and	c
+	jr	z,c32used_end
+	rlc	c
+	jr	nc,c32used_same
+	inc	hl
+c32used_byte:
+	ld	a,(hl)	/* whole bytes */
+	inc	a
+	jr	nz,c32used_same
+	ld	a,b
+	sub	9
+	jr	c,c32used_same
+	inc	a
+	ld	b,a
+	inc	hl
+	jr	c32used_byte
+c32used_same:
+	djnz	c32used_loop
+c32used_end:
+	ld	a,(c32n)
+	sub	b
+	ld	(c32n),a
+	ret
+
+/* Zeros to the c32len bytes (2 or more) from (c32map) on */
+c32fill:
+	ld	hl,(c32map)
+	ld	bc,(c32len)
+	dec	bc
+	ld	d,h
+	ld	e,l
+	inc	de
+	ld	(hl),0
+	ldir
+	ret
+
+c32empty:	/* c32n := 1 if the sector at (c32buf) is all zeros */
+	ld	(c32empty_sp+1),sp
+	ld	hl,(c32buf)
+	di
+	ld	sp,hl
+	xor	a
+	ld	b,16
+c32empty_loop:
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	pop	hl
+	or	h
+	or	l
+	jr	nz,c32empty_sp
+	djnz	c32empty_loop
+c32empty_sp:
+	ld	sp,0
+	ei
+	sub	1	/* Cy: it was 0 */
+	ld	a,0
+	rla
+	ld	(c32n),a
+	ret
+
+c32same:	/* c32n := 1 if the sectors at (c32buf) and (c32buf2) are the same */
+	ld	hl,(c32buf)
+	ld	de,(c32buf2)
+	ld	bc,512
+c32same_loop:
+	ld	a,(de)
+	inc	de
+	cpi
+	jr	nz,c32same_no
+	ld	a,(de)
+	inc	de
+	cpi
+	jr	nz,c32same_no
+	jp	pe,c32same_loop
+	ld	a,1
+	ld	(c32n),a
+	ret
+c32same_no:
+	xor	a
+	ld	(c32n),a
+	ret
+
+	.globl	c32rd, c32wr, c32msg, c32qmsg, c32err, c32show, c32clear, c32collect
+	.globl	c32chr, c32yn, c32time, c32zero, c32same, c32run, c32used, c32fill, c32empty
+	.globl	CUR_SEC, OPTIONS, PROG_PCT, BUFFER, TPA_TOP
+
 SKIP_SPACE:
 	ld	a,(hl)
 	inc	hl	/* Skip past any leading white */
@@ -351,7 +669,18 @@ GET_UPB:
 	jp	nz,EXIT
 
 	ld	a,(FS_TYPE)	/* Filesystem type reported by msxdos: */
-	cp	2	/* 0=FAT12, 1=FAT16, 255=other. */
+	cp	2	/* 0=FAT12, 1=FAT16, 2=FAT32, 255=other. */
+	jr	nz,not_fat32
+	call	PROG_PREFIX
+	call	chkdsk32	/* Everything else is done there. */
+	ld	a,(DRIVE)	/* (The kernel wrote to its buffers.) */
+	ld	b,a
+	ld	d,0
+	ld	c,_FLUSH
+	call	D2CALL
+	xor	a
+	jp	EXIT
+not_fat32:
 	jp	nc,NOT_FAT
 	ld	(FS_FAT16),a
 
@@ -1392,43 +1721,7 @@ zero_ent_loop:
 	inc	hl	/* zero. */
 	djnz	zero_ent_loop
 
-	push	hl	/* Save entry pointer */
-	ld	c,_GTIME	/* Get current time from */
-	call	D2CALL	/* MSX-DOS in binary. */
-	sla	l
-	sla	l	/* HL = hours*256 + minutes*4 */
-	add	hl,hl	/* HL = hours*512 + minutes*8 */
-	add	hl,hl	/* HL = hours*1024 + minutes*16 */
-	add	hl,hl	/* HL = hours*2048 + minutes*32 */
-	srl	d	/* D := seconds/2 */
-	ld	a,l
-	add	a,d	/* B:A = hours*2048 + minutes*32 */
-	ld	b,h	/* + seconds/2 */
-	pop	hl
-	ld	(hl),a	/* Store this final time in */
-	inc	hl	/* the directory entry. */
-	ld	(hl),b
-	inc	hl
-
-	push	hl
-	ld	c,_GDATE	/* Get date in binary format */
-	call	D2CALL	/* from MSX-DOS. */
-	ld	bc,1980
-	or	a	/* Convert year to 0....99 */
-	sbc	hl,bc
-	ld	a,d
-	rra
-	rra
-	rra
-	rra	/* Carry:A = month*32 */
-	rl	l
-	add	a,e	/* B:A =   year*512 + month*32 */
-	ld	b,l	/* + date */
-	pop	hl
-	ld	(hl),a
-	inc	hl	/* Store the complete date in */
-	ld	(hl),b	/* the directory entry. */
-	inc	hl
+	call	NOW	/* Store the date and time. */
 
 	pop	de
 	ld	(hl),e	/* Store the starting cluster */
@@ -1490,6 +1783,46 @@ clu_shift_loop:
 
 	xor	a	/* return Z-flag set to */
 	ret	/* indicate sucess. */
+
+NOW:	/* The time and the date of now at HL, as in an entry; HL += 4 */
+	push	hl	/* Save entry pointer */
+	ld	c,_GTIME	/* Get current time from */
+	call	D2CALL	/* MSX-DOS in binary. */
+	sla	l
+	sla	l	/* HL = hours*256 + minutes*4 */
+	add	hl,hl	/* HL = hours*512 + minutes*8 */
+	add	hl,hl	/* HL = hours*1024 + minutes*16 */
+	add	hl,hl	/* HL = hours*2048 + minutes*32 */
+	srl	d	/* D := seconds/2 */
+	ld	a,l
+	add	a,d	/* B:A = hours*2048 + minutes*32 */
+	ld	b,h	/* + seconds/2 */
+	pop	hl
+	ld	(hl),a	/* Store this final time in */
+	inc	hl	/* the directory entry. */
+	ld	(hl),b
+	inc	hl
+
+	push	hl
+	ld	c,_GDATE	/* Get date in binary format */
+	call	D2CALL	/* from MSX-DOS. */
+	ld	bc,1980
+	or	a	/* Convert year to 0....99 */
+	sbc	hl,bc
+	ld	a,d
+	rra
+	rra
+	rra
+	rra	/* Carry:A = month*32 */
+	rl	l
+	add	a,e	/* B:A =   year*512 + month*32 */
+	ld	b,l	/* + date */
+	pop	hl
+	ld	(hl),a
+	inc	hl	/* Store the complete date in */
+	ld	(hl),b	/* the directory entry. */
+	inc	hl
+	ret
 
 file_record:
 	.db	0, 0, 0, 0, 0
@@ -4400,7 +4733,7 @@ __NNEX_MSG = 60
 
 __NFAT_MSG = 61
 	.db	CR, LF
-	.ascii	"Disk is not a FAT12 or FAT16 disk"
+	.ascii	"Disk is not a FAT12, FAT16 or FAT32 disk"
 	.db	CR, LF, 0
 
 __USAG_MSG = 62
@@ -4421,6 +4754,16 @@ __CHK2_MSG = 64
 __COLL_MSG = 65
 	.ascii	"Collecting information..."
 	.db	0
+
+/* 66 to 69: lib/chkdsk32.c */
+	.ascii	"The copies of the FAT are not the same: corrected."
+	.db	CR, LF, 0
+	.ascii	"The copies of the FAT are not the same: would be corrected."
+	.db	CR, LF, 0
+	.ascii	"The free space of the FSInfo is wrong: corrected."
+	.db	CR, LF, 0
+	.ascii	"The free space of the FSInfo is wrong: would be corrected."
+	.db	CR, LF, 0
 
 /* The Japanese message table.  One entry per MSG *and* per PMSG of the */
 /* English table above, in the same order (the message number is the ordinal */
@@ -4527,7 +4870,7 @@ JMSG_TABLE:
 
 	.db	0xD, 0xA, 42, 42, 42, 32, 130, 177, 130, 204, 131, 118, 131, 141, 131, 79, 131, 137, 131, 128, 130, 205, 78, 101, 120, 116, 111, 114, 130, 170, 149, 75, 151, 118, 130, 197, 130, 183, 0xD, 0xA, 0
 
-	.db	0xD, 0xA, 131, 102, 131, 66, 131, 88, 131, 78, 130, 205, 70, 65, 84, 49, 50, 130, 197, 130, 224, 70, 65, 84, 49, 54, 130, 197, 130, 224, 130, 160, 130, 232, 130, 220, 130, 185, 130, 241, 0xD, 0xA, 0
+	.db	0xD, 0xA, 131, 102, 131, 66, 131, 88, 131, 78, 130, 205, 70, 65, 84, 49, 50, 130, 197, 130, 224, 70, 65, 84, 49, 54, 130, 197, 130, 224, 70, 65, 84, 51, 50, 130, 197, 130, 224, 130, 160, 130, 232, 130, 220, 130, 185, 130, 241, 0xD, 0xA, 0
 
 	.db	142, 103, 130, 162, 149, 251, 58, 32, 67, 72, 75, 68, 83, 75, 32, 100, 58, 32, 91, 47, 70, 93, 0xD, 0xA, 0xD, 0xA
 	.db	47, 70, 58, 32, 131, 71, 131, 137, 129, 91, 130, 240, 143, 67, 149, 156, 130, 181, 130, 220, 130, 183, 32, 40, 142, 119, 146, 232, 130, 181, 130, 200, 130, 162, 143, 234, 141, 135, 131, 102, 131, 66, 131, 88, 131, 78, 130, 201, 130, 205, 137, 189, 130, 224, 143, 145, 130, 171, 141, 158, 130, 220, 130, 234, 130, 220, 130, 185, 130, 241, 41, 0xD, 0xA, 0xD, 0xA
@@ -4537,6 +4880,15 @@ JMSG_TABLE:
 	.db	58, 130, 240, 140, 159, 141, 184, 146, 134, 46, 46, 46, 32, 0
 
 	.db	143, 238, 149, 241, 130, 240, 142, 251, 143, 87, 146, 134, 46, 46, 46, 0
+
+	.ascii	"The copies of the FAT are not the same: corrected."
+	.db	CR, LF, 0
+	.ascii	"The copies of the FAT are not the same: would be corrected."
+	.db	CR, LF, 0
+	.ascii	"The free space of the FSInfo is wrong: corrected."
+	.db	CR, LF, 0
+	.ascii	"The free space of the FSInfo is wrong: would be corrected."
+	.db	CR, LF, 0
 
 /* VARIABLES AND DATA AREAS */
 

@@ -197,6 +197,11 @@ make -n test | grep -c '\.ok'
 | `fat32-shell` | `COPY`, `MD`, `MOVE`, `REN`, `DEL`, `RD` and `ATTRIB` beyond 8 GB. |
 | `fat32-mount` | `MAPDRV` of a floppy image that is beyond 8 GB: a copy to it, and the error when it is deleted while mounted. |
 | `fat32-undel` | `UNDEL` recovers a file, a directory and what was in it; a name that is in use becomes `FILE0001.UDL`. |
+| `fat32-format` | `FORMAT C: /Q`, a copy of files and a `CHKDSK` with no errors. |
+| `fat32-delall` | The same, with `DELALL`. |
+| `fat32-bad` | `CHKDSK /F` on a volume damaged by `dostool fatbreak`: size, chain, first cluster, cross linked and lost clusters, `..`, FATs that differ and FSInfo. After the two cross linked files are deleted there is no error left. |
+| `fat32-tools` | `CONCLUS`, `VSFT`, `XCOPY`, `XDIR` and the `@DISK*` variables on a volume of 20 GB. |
+| `fat32-install` | A card of 8 GB: `FDISK` with one FAT32 partition, `INSTALL`, boot from the card and `CHKDSK`. |
 | `install-sunrise-fmsx` | `INSTALL.COM` on the Sunrise slave; the next boot is from the slave, which becomes C:. |
 
 ## Continuous integration

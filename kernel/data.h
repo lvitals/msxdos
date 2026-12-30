@@ -146,6 +146,7 @@
 #define RDRV		5	/* bit 5: at least one RAM driver is installed */
 #define RDRVM		0x20	/* mask for RDRV (1 SHL RDRV) */
 #define NODRV		6	/* bit 6: the kernel has no driver bank (it was loaded into RAM) */
+#define RDRVTM		0x80	/* mask for bit 7: one of the RAM drivers may want the timer interrupt */
 #define MFLAGS2		0xF2F0	/* Miscellaneous flags, second byte (DOS 2 only, zeroed at boot by INIT) */
 #define BUFINS		0	/* bit 0: line editor of _BUFIN starts in insert mode (SET BUFINSERT ON) */
 #define BUFINSM		1	/* mask for BUFINS (1 SHL BUFINS) */

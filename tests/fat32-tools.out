@@ -1,0 +1,25 @@
+mode 0
+   clusters :-)
+
+  A:\>vsft c:
+  Volume Size Fix Tool v1.0
+  By Zetaman, 5/2014
+
+  *** This is a FAT32 volume: its clust
+  er count needs no check
+
+  A:\>xcopy c:far a:
+
+  README.MD
+  NOTICE
+   2 files copied
+
+  A:\>xdir c:far
+  Volume in drive C: has no name
+  X-Directory of C:\FAR
+
+  README.MD           6145
+  NOTICE              3458
+  9603 bytes in 2 files 20469904K free
+
+  A:\>.

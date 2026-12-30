@@ -2083,8 +2083,8 @@ TO_BASIC_REQUIRED:
 TIMI_NXT_AND_RAM:
 	call	TIMI_MSXDOS_DRV
 	ld	a,(MFLAGS)
-	and	RDRVM	/* Any RAM drivers installed? */
-	ret	z	/* No: skip CTIMI_RAM */
+	and	RDRVTM	/* Any RAM driver with a timer routine? */
+	ret	z	/* No: skip CTIMI_RAM, slow for an interrupt */
 	ex	af,af
 	ld	a,4
 	ld	ix,CTIMI_RAM

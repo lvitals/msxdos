@@ -59,19 +59,28 @@ START:
 	ld	(DRIVE),a
 
 	ld	hl,(FIB+19)	/* First cluster of the file */
+	ld	(CLUSTER),hl
+	ld	hl,0
+	ld	(CLUSTER+2),hl
+
+	call	GETCLUS_CALL
+	cp	0xF6	/* .NDOS: FAT32, whose clusters have 32 bits: */
+	jr	nz,GETCLUS_CHECK	/* bit 7 of the drive says that we know */
+	ld	hl,DRIVE
+	set	7,(hl)
+	ld	hl,(FIB+56)
+	ld	(CLUSTER),hl
+	ld	hl,(FIB+58)
+	ld	(CLUSTER+2),hl
 
 /* --- Loop to check all the clusters of the file. */
-/* Input: HL = Last cluster checked */
+/* Input: (CLUSTER) = Cluster to check */
 
 GETCLUS_LOOP:
-	ex	de,hl
-	ld	c,_GETCLUS
-	ld	hl,L_BUF
-	ld	a,(DRIVE)
-	push	de
-	call	D2CALL
-
+	call	GETCLUS_CALL
+GETCLUS_CHECK:
 	ld	b,a
+	or	a
 	ld	c,_TERM
 	jp	nz,D2CALL	/* Error getting cluster info? */
 
@@ -84,16 +93,28 @@ GETCLUS_LOOP:
 	ld	de,YESCON_S
 	jp	nz,PRINT_TERM
 
-	ld	de,(L_BUF+8)	/* Value of FAT entry (next cluster number) */
-	pop	hl	/* Previous cluster number */
+	ld	hl,CLUSTER	/* The one that follows this one... */
+	inc	(hl)
+	jr	nz,CLUS_INCD
 	inc	hl
-	push	hl
-	or	a
+	inc	(hl)
+	jr	nz,CLUS_INCD
+	inc	hl
+	inc	(hl)
+	jr	nz,CLUS_INCD
+	inc	hl
+	inc	(hl)
+CLUS_INCD:
+	ld	hl,(CLUSTER)
+	ld	de,(L_BUF+8)	/* ...and the value of the FAT entry (the */
+	or	a	/* next one of the file) */
 	sbc	hl,de
-	ld	a,h
-	or	l
-	pop	hl
+	jr	nz,CLUS_OTHER
+	ld	hl,(CLUSTER+2)
+	ld	de,(L_BUF+12)
+	sbc	hl,de
 	jr	z,GETCLUS_LOOP
+CLUS_OTHER:
 
 	ld	e,42
 	ld	c,_CONOUT
@@ -102,6 +123,17 @@ GETCLUS_LOOP:
 	jp	PRINT_TERM
 
 /* >>> Subroutines */
+
+/* --- Information of (CLUSTER) at L_BUF; A = error */
+
+GETCLUS_CALL:
+	ld	de,(CLUSTER)
+	ld	hl,(CLUSTER+2)
+	ld	(L_BUF+12),hl
+	ld	hl,L_BUF
+	ld	c,_GETCLUS
+	ld	a,(DRIVE)
+	jp	D2CALL
 
 /* --- Remove leading spaces from string pointed by DE */
 /* (returns DE pointing to first non-space) */
@@ -187,6 +219,8 @@ NOCON_S:
 
 DRIVE:
 	.db	0
+CLUSTER:
+	.dw	0, 0
 FIB:
 	.ds	64
 L_BUF:

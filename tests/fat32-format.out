@@ -1,0 +1,25 @@
+mode 0
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  Sunrise IDE: no interface found
+  Type INSTALL to install msxdos on a d
+  isk.
+  A:\>format c: /q/x
+  WARNING: Drive C: is NOT a floppy dis
+  k.
+  Are you sure? (y/n) y
+  A:\>copy *.com c:
+  COMMAND.COM
+  INSTALL.COM
+        2 files copied
+  A:\>chkdsk c:
+
+     64510.5K total disk space
+       127K   in 2 user files
+         0.5K in 1 directory
+     64383K   available disk space
+
+
+  A:\>.

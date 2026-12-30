@@ -54,9 +54,10 @@ typedef struct {
 	ulong maxSizeInK;
 } fileSystemInfo;
 
-#define FILE_SYSTEMS_COUNT 2
+#define FILE_SYSTEMS_COUNT 3
 #define FS_FAT12 0
 #define FS_FAT16 1
+#define FS_FAT32 2
 
 #define f_CalculateFatFileSystemParameters 1
 #define f_CreateFatFileSystem 2
@@ -80,19 +81,19 @@ typedef struct {
 } partitionInfo;
 
 /*
- * fdisk-internal computed FAT12/16 filesystem geometry.
+ * fdisk-internal computed FAT12/16/32 filesystem geometry.
  *
  * Produced by fdisk when it sizes a new partition's FAT,
  * root directory, and cluster layout.
  */
 typedef struct {
 	ulong totalSectors;
-	ulong dataSectors;
-	uint clusterCount;
-	uint sectorsPerFat;
+	ulong clusterCount;
+	ulong sectorsPerFat;
+	byte reservedSectors;
 	byte sectorsPerCluster;
-	byte sectorsPerRootDirectory;
-	bool isFat16;
+	byte sectorsPerRootDirectory;	/* the first cluster, in FAT32 */
+	byte fatType;	/* 12, 16 or 32 */
 } dosFilesystemParameters;
 
 #endif //__FDISK_H

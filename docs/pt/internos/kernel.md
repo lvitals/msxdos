@@ -359,6 +359,9 @@ copia blocos de 512 bytes com uma rotina posta na pilha.
 - `DEVICE=caminho` no `CONFIG.SYS` o carrega na partida, com mensagens no
   estilo do MS-DOS (`Bad or missing <arquivo>`, falta de memória, linha
   desconhecida).
+- A rotina de timer é opcional. O kernel só percorre a lista de drivers em RAM
+  na interrupção se algum deles a pediu (`RDRVTM`), porque ler a lista toma
+  boa parte do tempo entre duas interrupções.
 - A assinatura é `MSXDOSv3_DRIVER` (16 bytes em `4100h`).
 - Cada dispositivo de setores ganha uma letra para a primeira partição. As
   outras partições são mapeadas com `MAPDRV`.

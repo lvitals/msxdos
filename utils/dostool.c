@@ -22,6 +22,13 @@
  *                                  on a disk with an MBR, its partition
  *                                  n (default 1): the primary ones, then
  *                                  those of the extended partition
+ *   dostool fatbreak image         damage the FAT32 volume of the first
+ *                                  partition for a test of CHKDSK: lost
+ *                                  clusters, a wrong FSInfo, FATs that
+ *                                  differ and, in the root, F1.TXT (size),
+ *                                  F2.TXT (chain), F3.TXT (first cluster),
+ *                                  F4.TXT and F5.TXT (cross linked), SUB
+ *                                  ("..") and BADDIR (no ".")
  *   dostool run seconds cmd arg... run a command and kill it when it
  *                                  takes longer; its exit status
  *   dostool xref map prefix file...
@@ -666,6 +673,77 @@ fatcheck(const char *path, int part)
 	return 0;
 }
 
+static void
+put16(unsigned char *p, unsigned v)
+{
+	p[0] = v & 255;
+	p[1] = v >> 8 & 255;
+}
+
+static void
+put32(unsigned char *p, unsigned v)
+{
+	put16(p, v);
+	put16(p + 2, v >> 16);
+}
+
+static int
+fatbreak(const char *path)
+{
+	static const char *names[] = {
+		"F1      TXT", "F2      TXT", "F3      TXT", "F4      TXT",
+		"F5      TXT", "SUB        ", "BADDIR     "
+	};
+	unsigned char *image, *d, *fat, *data, *e, *entry[7];
+	unsigned spf, spc, last, lost, c, i, k, first[7];
+	struct stat st;
+	int fd;
+
+	if((fd = open(path, O_RDWR)) < 0 || fstat(fd, &st) < 0)
+		fail(strerror(errno), path);
+	image = mmap(NULL, st.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	close(fd);
+	if(image == MAP_FAILED)
+		fail("cannot map the image", path);
+	d = image + partstart(image, st.st_size, 1);
+	if(d < image || le16(d + 11) != 512 || le16(d + 22) != 0)
+		fail("no FAT32 volume", path);
+	spc = d[13];
+	spf = (unsigned)le32(d + 36);
+	fat = d + le16(d + 14) * 512;
+	data = fat + d[16] * (size_t)spf * 512;
+	last = (unsigned)((le32(d + 32) - (data - d) / 512) / spc) + 1;
+#define CLU(c)	(data + ((size_t)(c) - 2) * spc * 512)
+#define SET(c, v)	(put32(fat + (size_t)(c) * 4, v), put32(fat + (size_t)spf * 512 + (size_t)(c) * 4, v))
+	for(k = 0; k < 7; k++) {
+		entry[k] = NULL;
+		for(c = (unsigned)le32(d + 44); c >= 2 && c <= last; c = (unsigned)le32(fat + (size_t)c * 4))
+			for(e = CLU(c), i = 0; i < spc * 16; i++, e += 32)
+				if(!memcmp(e, names[k], 11))
+					entry[k] = e;
+		if(entry[k] == NULL)
+			fail(names[k], path);
+		first[k] = (unsigned)(le16(entry[k] + 20) << 16 | le16(entry[k] + 26));
+	}
+	lost = last - 300;
+	SET(lost, lost + 1);			/* a chain */
+	SET(lost + 1, lost + 2);
+	SET(lost + 2, 0x0FFFFFFF);
+	SET(lost + 10, lost + 11);		/* a loop */
+	SET(lost + 11, lost + 10);
+	SET(lost + 20, 2);			/* and one to the root */
+	put32(entry[0] + 28, 100000);
+	SET(first[1] + 1, last + 5);
+	put16(entry[2] + 20, 0x0777);
+	SET(first[3], first[4] + 1);
+	put16(CLU(first[5]) + 32 + 26, 9);
+	CLU(first[6])[0] = 'A';
+	put32(fat + (size_t)spf * 512 + 5000 * 4, 77);
+	put32(d + le16(d + 48) * 512 + 488, 1234);
+	munmap(image, st.st_size);
+	return 0;
+}
+
 static pid_t child;
 
 static void
@@ -1100,7 +1178,7 @@ main(int argc, char **argv)
 	int i;
 
 	if(argc < 2) {
-		fprintf(stderr, "usage: dostool mkdir|rm|cp|cat|same|max|fill|pad|bitrev|sparse|fatcheck|run|xref|below|keys|cut|cbytes|relocs|helplib ...\n");
+		fprintf(stderr, "usage: dostool mkdir|rm|cp|cat|same|max|fill|pad|bitrev|sparse|fatcheck|fatbreak|run|xref|below|keys|cut|cbytes|relocs|helplib ...\n");
 		return 1;
 	}
 	cmd = argv[1];
@@ -1134,6 +1212,8 @@ main(int argc, char **argv)
 		sparse(argv[3], atol(argv[2]));
 	}else if(!strcmp(cmd, "helplib") && argc >= 4) {
 		helplib(argv[2], &argv[3], argc - 3);
+	}else if(!strcmp(cmd, "fatbreak") && argc == 3) {
+		return fatbreak(argv[2]);
 	}else if(!strcmp(cmd, "fatcheck") && (argc == 3 || (argc == 4 && atoi(argv[3]) > 0))) {
 		return fatcheck(argv[2], argc == 4 ? atoi(argv[3]) : 1);
 	}else if(!strcmp(cmd, "run") && argc >= 4 && atoi(argv[2]) > 0) {
@@ -1156,7 +1236,7 @@ main(int argc, char **argv)
 			bad |= xreffile(argv[i]);
 		return bad;
 	}else{
-		fprintf(stderr, "usage: dostool mkdir dir... | rm path... | cp src dest | cat -o out file... | same a b | max bytes file | fill bytes file [byte] | fatcheck image | run seconds cmd... | xref map prefix file... | below map name size limit | keys frames script | cut in offset len out | cbytes name in out | relocs a b out | helplib out file...\n");
+		fprintf(stderr, "usage: dostool mkdir dir... | rm path... | cp src dest | cat -o out file... | same a b | max bytes file | fill bytes file [byte] | fatcheck image | fatbreak image | run seconds cmd... | xref map prefix file... | below map name size limit | keys frames script | cut in offset len out | cbytes name in out | relocs a b out | helplib out file...\n");
 		return 1;
 	}
 	return 0;
