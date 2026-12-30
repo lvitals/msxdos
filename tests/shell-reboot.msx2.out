@@ -1,0 +1,25 @@
+mode 0
+
+  A:\>reboot
+  A:\>reboot
+  A:\>memory
+     262 144 bytes total RAM in Slot 3-
+  2
+      32 768 bytes free
+     229 376 bytes used by system
+           0 bytes used by user
+
+      51 718 bytes total TPA memory
+
+       1 024 bytes total history buffer
+
+       1 003 bytes free
+
+      10 240 bytes total alias memory
+      10 240 bytes free
+
+       5 103 bytes total variable swap
+  memory
+       5 103 bytes free
+  A:\>set program
+  A:\>.

@@ -125,7 +125,11 @@ make -n test | grep -c '\.ok'
 | `help.msx1` | MSX1 128 KiB | O `HELP` passa para 40 colunas e descompacta um tópico do `HELP.LIB`. |
 | `shell-call.msx2` | MSX2 | As instruções `CALL` do kernel rodam como comandos do shell (`CURDRV`, `LOCKDRV`) e voltam ao DOS. |
 | `device.msx2` | MSX2 256 KiB | `DEVICE=RAMDISK.DRV` no `CONFIG.SYS` dá a unidade C:, usada por `COPY` e `DIR`. Um arquivo ausente, um que não é driver e uma linha desconhecida dão mensagens no estilo do MS-DOS. |
-| `media-change.msx2` | MSX2 256 KiB | Um driver de teste (`tests/mediachg.c`) troca seu disco removível com C: e D:, suas duas partições, em uso: o próximo acesso a C: encontra o disco novo, e D: deixa de ser mapeada. |
+| `media-change.msx2` | MSX2 256 KiB | Um driver de teste (`tests/mediachg.c`, dispositivo 64) troca seu disco removível com C: e D:, suas duas partições, em uso: C: e D: recebem as partições ativas do disco novo, seja qual for a unidade que o encontra. D: deixa de ser mapeada quando o disco novo só tem uma partição ativa ou não pode ser lido. |
+| `media-mount.msx2` | MSX2 256 KiB | O mesmo, com uma imagem de disco de C: montada em E:: C: mantém a partição, D: recebe a outra, e E: continua legível. |
+| `shell-vars.msx2` | MSX2 256 KiB | `CD -` volta ao diretório certo depois de `SET`, e `*.TXT` chega como digitado ao alias da extensão. |
+| `shell-reboot.msx2` | MSX2 256 KiB | Programas que reiniciam o DOS (`tests/reboot.c`) não deixam memória ocupada no shell. |
+| `copy-many.msx2` | MSX2 256 KiB | `COPY` e `TYPE` percorrem vários arquivos de 6000 bytes: o buffer deles não toca na busca nem nas variáveis do shell. |
 
 ### Básico: BASIC e FDISK
 
@@ -162,6 +166,7 @@ make -n test | grep -c '\.ok'
 | `install-sdmapper` | O `INSTALL.COM` instala num cartão vazio de 1 GB, que depois parte sem disquete. |
 | `install-fdisk` | Menus do `INSTALL.COM`: o FDISK faz uma partição FAT12 de 32 MB e uma FAT16, e o sistema vai na primeira. |
 | `chkdsk-lfn` | `CHKDSK /F` em um cartão com nomes longos VFAT, na raiz e em um diretório, não acusa erro e deixa o cartão igual byte a byte. |
+| `big-file` | Um arquivo de 2600 MB em um cartão de 4095 MB (`tests/bigfile.c`): leituras e gravações através dos 2 GB, acréscimo, posicionamento e `_GETCLUS` acima do cluster 8002h; o `fatcheck` não acha erro no cartão. |
 | `install-sunrise-fmsx` | O `INSTALL.COM` no slave do Sunrise; a partida seguinte é pelo slave, que vira C:. |
 
 ## Integração contínua

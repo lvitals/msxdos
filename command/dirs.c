@@ -218,10 +218,10 @@ ATT10:
 	sbc	hl,de
 	ld	a,h
 	or	a
-	jp	nz,ATTLONG
+	jr	nz,ATTLONG
 	ld	a,l
 	cp	0xD
-	jp	nc,ATTLONG
+	jr	nc,ATTLONG
 	ld	b,h
 	ld	c,l
 	ex	de,hl

@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  A:\>cd sub
+  A:\SUB>cd \
+  A:\>set x=1
+  A:\>cd -
+  A:\SUB>alias .txt=echo
+  A:\SUB>*.txt
+  *.txt
+  A:\SUB>*.t*
+  ONE.TXT
+  A:\SUB>.
+
+
+
+
+
+
+
+
+
+
+
+

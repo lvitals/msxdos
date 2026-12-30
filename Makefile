@@ -73,7 +73,7 @@ OMSXTRTESTS = $(if $(OMSXTRROMS),$(TB)/turbor-1mb.ok)
 # the same one the other tests already need; FMSXSD= (empty) leaves these
 # tests out of make test
 FMSXSD   ?= $(FMSX)
-SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok $(TB)/chkdsk-lfn.ok)
+SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok $(TB)/chkdsk-lfn.ok $(TB)/big-file.ok)
 
 # the kernel: Z80, with no startup code and no library
 KFLAGS    = --target=z80-bare -nostartfiles -Ikernel -Iinclude
@@ -545,7 +545,7 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/dos1-tools.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
       $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/device.msx2.ok \
       $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
-      $(TB)/media-change.msx2.ok
+      $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok
 
 .PHONY: test-core test-openmsx test-hw
 test-core: $(CORETESTS)
@@ -665,24 +665,80 @@ $(TB)/device.msx2.ok: $(DEVICEDSK) tests/device.msx2.out $(DOSTOOL)
 	$(DOSTOOL) same $(TB)/device.msx2.scr tests/device.msx2.out
 	$(DOSTOOL) cp tests/device.msx2.out $@
 
-# A removable device with two partitions, C: and D:, both in use, whose disk
-# is changed (tests/mediachg.c, GRAPH): the next access to C: finds the new
-# disk and unmaps D:, which was of the old one
-MEDIACHGKEYS = 4000:m,4014:a,4028:p,4042:d,4056:r,4070:v,4084:SPACE,4098:d,4112:SHIFT*8,4114:;,4126:SPACE,4140:2,4154:SPACE,4168:1,4182:SPACE,4196:3,4210:-,4224:2,4238:SHIFT*8,4240:;,4252:1,4266:5,4280:RETURN,4700:d,4714:i,4728:r,4742:/,4756:w,4770:SPACE,4784:c,4798:SHIFT*8,4800:;,4812:RETURN,5200:d,5214:i,5228:r,5242:/,5256:w,5270:SPACE,5284:d,5298:SHIFT*8,5300:;,5312:RETURN,5700:GRAPH*20,5800:d,5814:i,5828:r,5842:/,5856:w,5870:SPACE,5884:c,5898:SHIFT*8,5900:;,5912:RETURN,6400:d,6414:i,6428:r,6442:/,6456:w,6470:SPACE,6484:d,6498:SHIFT*8,6500:;,6512:RETURN
+# A removable device with two partitions, C: and D:, whose disk is changed
+# (tests/mediachg.c, GRAPH).  media-change: the drives get the active
+# partitions of the new disk, whatever the drive that finds it; the ones
+# left over are unmapped; an unreadable disk leaves only the drive that
+# found it.  media-mount: C: is the second partition and D: the first; C:
+# keeps its partition, as a file of it is mounted in E:
+MEDIAKEYS_change = 4000:m,4014:a,4028:p,4042:d,4056:r,4070:v,4084:SPACE,4098:d,4112:SHIFT*8,4114:;,4126:SPACE,4140:2,4154:SPACE,4168:6,4182:4,4196:SPACE,4210:3,4224:-,4238:2,4252:SHIFT*8,4254:;,4266:1,4280:5,4294:RETURN,4800:v,4814:o,4828:l,4842:SPACE,4856:c,4870:SHIFT*8,4872:;,4884:RETURN,5100:v,5114:o,5128:l,5142:SPACE,5156:d,5170:SHIFT*8,5172:;,5184:RETURN,5400:GRAPH*20,5460:v,5474:o,5488:l,5502:SPACE,5516:d,5530:SHIFT*8,5532:;,5544:RETURN,5800:v,5814:o,5828:l,5842:SPACE,5856:c,5870:SHIFT*8,5872:;,5884:RETURN,6100:GRAPH*20,6160:v,6174:o,6188:l,6202:SPACE,6216:c,6230:SHIFT*8,6232:;,6244:RETURN,6500:v,6514:o,6528:l,6542:SPACE,6556:d,6570:SHIFT*8,6572:;,6584:RETURN,6900:m,6914:a,6928:p,6942:d,6956:r,6970:v,6984:SPACE,6998:d,7012:SHIFT*8,7014:;,7026:SPACE,7040:2,7054:SPACE,7068:6,7082:4,7096:SPACE,7110:3,7124:-,7138:2,7152:SHIFT*8,7154:;,7166:1,7180:5,7194:RETURN,7700:v,7714:o,7728:l,7742:SPACE,7756:d,7770:SHIFT*8,7772:;,7784:RETURN,8000:GRAPH*20,8060:v,8074:o,8088:l,8102:SPACE,8116:c,8130:SHIFT*8,8132:;,8144:RETURN,8500:a,8514:RETURN,8900:v,8914:o,8928:l,8942:SPACE,8956:d,8970:SHIFT*8,8972:;,8984:RETURN
+MEDIAKEYS_mount = 4000:m,4014:a,4028:p,4042:d,4056:r,4070:v,4084:SPACE,4098:c,4112:SHIFT*8,4114:;,4126:SPACE,4140:u,4154:RETURN,4600:m,4614:a,4628:p,4642:d,4656:r,4670:v,4684:SPACE,4698:d,4712:SHIFT*8,4714:;,4726:SPACE,4740:1,4754:SPACE,4768:6,4782:4,4796:SPACE,4810:3,4824:-,4838:2,4852:SHIFT*8,4854:;,4866:1,4880:5,4894:RETURN,5400:m,5414:a,5428:p,5442:d,5456:r,5470:v,5484:SPACE,5498:c,5512:SHIFT*8,5514:;,5526:SPACE,5540:2,5554:SPACE,5568:6,5582:4,5596:SPACE,5610:3,5624:-,5638:2,5652:SHIFT*8,5654:;,5666:1,5680:5,5694:RETURN,6200:c,6214:o,6228:p,6242:y,6256:SPACE,6270:s,6284:m,6298:a,6312:l,6326:l,6340:.,6354:d,6368:s,6382:k,6396:SPACE,6410:c,6424:SHIFT*8,6426:;,6438:RETURN,6800:m,6814:a,6828:p,6842:d,6856:r,6870:v,6884:SPACE,6898:e,6912:SHIFT*8,6914:;,6926:SPACE,6940:c,6954:SHIFT*8,6956:;,6968:s,6982:m,6996:a,7010:l,7024:l,7038:.,7052:d,7066:s,7080:k,7094:RETURN,7600:GRAPH*20,7660:v,7674:o,7688:l,7702:SPACE,7716:c,7730:SHIFT*8,7732:;,7744:RETURN,8100:v,8114:o,8128:l,8142:SPACE,8156:d,8170:SHIFT*8,8172:;,8184:RETURN,8500:d,8514:i,8528:r,8542:/,8556:w,8570:SPACE,8584:e,8598:SHIFT*8,8600:;,8612:RETURN
 
 $(TB)/MEDIACHG.DRV: tests/mediachg.c $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
 	$(ALEFC) $(DFLAGS) -c -o $(TB)/mediachg.o tests/mediachg.c
 	$(ALEFC) $(DFLAGS) --org=0x4100 -o $@ $(TB)/mediachg.o
 
-$(TB)/media-change.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/MEDIACHG.DRV $(XB)/MAPDRV.COM tests/files/mediachg/CONFIG.SYS tests/media-change.msx2.out $(DOSTOOL)
-	$(DOSTOOL) rm $(TB)/media-change.msx2.scr
-	$(BIN)/mkdsk -o $(TB)/media-change.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
-	    $(TB)/MEDIACHG.DRV $(XB)/MAPDRV.COM tests/files/mediachg/CONFIG.SYS
-	$(FMSXHEAD) -frames 7200 -ram 256k -msx2 -keys '$(MEDIACHGKEYS)' -diska $(TB)/media-change.dsk \
-	    -dumpscreen $(TB)/media-change.msx2.scr </dev/null >/dev/null 2>&1
-	$(DOSTOOL) same $(TB)/media-change.msx2.scr tests/media-change.msx2.out
-	$(DOSTOOL) cp tests/media-change.msx2.out $@
+# a disk of 4 KB, to be mounted: the first sectors of a floppy of 360 KB
+$(TB)/SMALL.DSK: $(BIN)/mkdsk $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $(TB)/small360.dsk -size 360 -label SMALL
+	$(DOSTOOL) cut $(TB)/small360.dsk 0 4096 $@
+
+$(TB)/media-%.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/MEDIACHG.DRV $(TB)/SMALL.DSK $(XB)/MAPDRV.COM tests/files/mediachg/CONFIG.SYS tests/media-%.msx2.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/media-$*.msx2.scr
+	$(BIN)/mkdsk -o $(TB)/media-$*.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(TB)/MEDIACHG.DRV $(TB)/SMALL.DSK $(XB)/MAPDRV.COM tests/files/mediachg/CONFIG.SYS
+	$(FMSXHEAD) -frames 9400 -ram 256k -msx2 -keys '$(MEDIAKEYS_$*)' -diska $(TB)/media-$*.dsk \
+	    -dumpscreen $(TB)/media-$*.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/media-$*.msx2.scr tests/media-$*.msx2.out
+	$(DOSTOOL) cp tests/media-$*.msx2.out $@
+
+# The variables of the shell: SET leaves the directory of CD - alone, and a
+# name with wildcards goes as typed to the alias of its extension
+SHELLVARKEYS = 4000:c,4014:d,4028:SPACE,4042:s,4056:u,4070:b,4084:RETURN,4400:c,4414:d,4428:SPACE,4442:\,4456:RETURN,4800:s,4814:e,4828:t,4842:SPACE,4856:x,4870:=,4884:1,4898:RETURN,5200:c,5214:d,5228:SPACE,5242:-,5256:RETURN,5800:a,5814:l,5828:i,5842:a,5856:s,5870:SPACE,5884:.,5898:t,5912:x,5926:t,5940:=,5954:e,5968:c,5982:h,5996:o,6010:RETURN,6400:SHIFT*8,6402:8,6414:.,6428:t,6442:x,6456:t,6470:RETURN,7000:SHIFT*8,7002:8,7014:.,7028:t,7042:SHIFT*8,7044:8,7056:RETURN
+
+$(TB)/shell-vars.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tests/files/sunrise/HELLO.TXT tests/shell-vars.msx2.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/shell-vars.msx2.scr
+	$(BIN)/mkdsk -o $(TB)/shell-vars.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    -d SUB -n ONE.TXT tests/files/sunrise/HELLO.TXT -n TWO.TXT tests/files/sunrise/HELLO.TXT
+	$(FMSXHEAD) -frames 8000 -ram 256k -msx2 -keys '$(SHELLVARKEYS)' -diska $(TB)/shell-vars.dsk \
+	    -dumpscreen $(TB)/shell-vars.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/shell-vars.msx2.scr tests/shell-vars.msx2.out
+	$(DOSTOOL) cp tests/shell-vars.msx2.out $@
+
+# COPY and TYPE of three files that do not fit where the variables of the
+# shell are: the search goes on to the next file
+COPYMANYKEYS = 4000:c,4014:o,4028:p,4042:y,4056:SPACE,4070:SHIFT*8,4072:8,4084:.,4098:d,4112:s,4126:k,4140:SPACE,4154:SHIFT*8,4156:8,4168:.,4182:b,4196:a,4210:k,4224:RETURN,5000:d,5014:i,5028:r,5042:/,5056:w,5070:RETURN,5700:c,5714:o,5728:p,5742:y,5756:SPACE,5770:a,5784:.,5798:b,5812:a,5826:k,5840:SPACE,5854:a,5868:.,5882:t,5896:x,5910:t,5924:RETURN,6500:t,6514:y,6528:p,6542:e,6556:SPACE,6570:SHIFT*8,6572:8,6584:.,6598:t,6612:x,6626:t,6640:SPACE,6654:SHIFT*8,6656:.,6668:n,6682:u,6696:l,6710:RETURN,7100:c,7114:d,7128:SPACE,7142:s,7156:u,7170:b,7184:RETURN,7500:c,7514:d,7528:SPACE,7542:\,7556:RETURN,7900:c,7914:d,7928:SPACE,7942:-,7956:RETURN
+
+$(TB)/copy-many.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tests/copy-many.msx2.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/copy-many.msx2.scr
+	$(DOSTOOL) fill 6000 $(TB)/copy-many.bin 0x41
+	$(BIN)/mkdsk -o $(TB)/copy-many.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    -n A.DSK $(TB)/copy-many.bin -n B.DSK $(TB)/copy-many.bin -n C.DSK $(TB)/copy-many.bin -d SUB $(TB)/copy-many.bin
+	$(FMSXHEAD) -frames 8400 -ram 256k -msx2 -keys '$(COPYMANYKEYS)' -diska $(TB)/copy-many.dsk \
+	    -dumpscreen $(TB)/copy-many.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/copy-many.msx2.scr tests/copy-many.msx2.out
+	$(DOSTOOL) cp tests/copy-many.msx2.out $@
+
+# A program that starts the DOS again by itself (tests/reboot.c), twice: the
+# shell keeps no memory for the ones that never came back
+SHELLRBTKEYS = 4000:r,4014:e,4028:b,4042:o,4056:o,4070:t,4084:RETURN,7800:r,7814:e,7828:b,7842:o,7856:o,7870:t,7884:RETURN,11600:m,11614:e,11628:m,11642:o,11656:r,11670:y,11684:RETURN,12600:s,12614:e,12628:t,12642:SPACE,12656:p,12670:r,12684:o,12698:g,12712:r,12726:a,12740:m,12754:RETURN
+
+$(TB)/REBOOT.COM: tests/reboot.c $(YB)/lib_crt0.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/reboot.o tests/reboot.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(TB)/reboot.o $(YB)/lib_libc.o
+
+$(TB)/shell-reboot.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/REBOOT.COM tests/shell-reboot.msx2.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/shell-reboot.msx2.scr
+	$(BIN)/mkdsk -o $(TB)/shell-reboot.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) $(TB)/REBOOT.COM
+	$(FMSXHEAD) -frames 13400 -ram 256k -msx2 -keys '$(SHELLRBTKEYS)' -diska $(TB)/shell-reboot.dsk \
+	    -dumpscreen $(TB)/shell-reboot.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/shell-reboot.msx2.scr tests/shell-reboot.msx2.out
+	$(DOSTOOL) cp tests/shell-reboot.msx2.out $@
 
 # openMSX (V4b): the interfaces of disk that fMSX does not have.  The
 # test machine (tests/openmsx: the Panasonic FS-A1FX with 256 KiB of
@@ -829,6 +885,28 @@ $(TB)/chkdsk-lfn.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)
 	$(DOSTOOL) same $(TB)/chkdsk-lfn.scr tests/chkdsk-lfn.out
 	$(DOSTOOL) same $(TB)/chkdsk-lfn-card.img $(TB)/chkdsk-lfn-pc.img
 	$(DOSTOOL) cp tests/chkdsk-lfn.out $@
+
+# A file of 2600 MB on a card of 4 GB: it goes past 2 GB and past 32768
+# clusters (tests/bigfile.c), and _GETCLUS takes the clusters of the upper
+# half of the card
+BIGFILEKEYS = 3000:b,3014:i,3028:g,3042:f,3056:i,3070:l,3084:e,3098:RETURN
+
+$(TB)/BIGFILE.COM: tests/bigfile.c $(YB)/lib_crt0.o $(YB)/lib_printf.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/bigfile.o tests/bigfile.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(TB)/bigfile.o $(YB)/lib_printf.o $(YB)/lib_libc.o
+
+$(TB)/big-file.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(TB)/BIGFILE.COM tests/files/sdmapper/CONFIG.SYS tests/big-file.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/big-file.scr
+	$(BIN)/mkdsk -o $(TB)/big-file.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(DRVB)/SDMAPPER.DRV $(TB)/BIGFILE.COM tests/files/sdmapper/CONFIG.SYS
+	$(BIN)/mkdsk -o $(TB)/big-file.img -part 4095 -hole BIG.DAT 2600
+	$(FMSXSDRUN) -frames 20000 -keys '$(BIGFILEKEYS)' -diska $(TB)/big-file.dsk \
+	    -sdcard $(TB)/big-file.img -dumpscreen $(TB)/big-file.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/big-file.scr tests/big-file.out
+	$(DOSTOOL) fatcheck $(TB)/big-file.img
+	$(DOSTOOL) rm $(TB)/big-file.img
+	$(DOSTOOL) cp tests/big-file.out $@
 
 # The boot firmware of the SD Mapper (SDMAPPERv1.ROM in slot 1): card 1 is a
 # copy of the disk image, card 2 a FAT16 disk of 32 MB; with no floppy in

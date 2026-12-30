@@ -1,0 +1,25 @@
+mode 0
+  FBLabs SDHC driver v1.0.7
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>bigfile
+  open: 00 size A2800000
+  cluster 0001: B0 next 0000
+  cluster 0002: 00 next 0003
+  cluster 8001: 00 next 8002
+  cluster 8002: 00 next 8003
+  cluster 9000: 00 next 9001
+  R 7FFFFFF8: 00 16 size A2800000
+  W 7FFFFFF8: 00 16 size A2800000
+  W 90000000: 00 16 size A2800000
+  R 7FFFFFF8: 00 16 size A2800000
+  AP
+  R A27FFFF8: 00 8 size A2800000
+  W A27FFFF8: 00 16 size A2800008
+  W 9FFF0000: 00 0 size A2800008
+  W FFFFFFF8: C8 0 size A2800008
+  close: 00
+
+  A:\>.

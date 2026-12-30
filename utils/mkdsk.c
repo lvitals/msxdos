@@ -3,7 +3,8 @@
  * disk of 32 MB without partitions, or a disk with a partition table.
  *
  *   mkdsk -o out.dsk [-size 360|720|32768 | -part MB] [-boot file]
- *         [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] file...
+ *         [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME]
+ *         [-hole NAME MB] file...
  *
  * -part MB     a disk of MB megabytes with an MBR and one active FAT16
  *              partition from sector 1 to its end (at most 4 GB), as
@@ -22,6 +23,8 @@
  * -lfn NAME    the next file has NAME as its VFAT long name too, as a PC
  *              writes it (for the tests).
  * -n NAME      the next file is stored as NAME.
+ * -hole NAME MB  a file of MB megabytes, whose blocks are not written; the
+ *              last one, as the files after it would write them.
  *
  * Each file is stored under its name in 8.3 form, in upper case. The
  * image depends only on the arguments: every entry has the same date. */
@@ -74,7 +77,7 @@ static Dir dirs[MaxDirs];		/* dirs[0] is the root */
 static int ndirs = 1;
 
 static const char usage[] =
-	"usage: mkdsk -o out.dsk [-size 360|720|32768 | -part MB] [-boot file] [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] file...";
+	"usage: mkdsk -o out.dsk [-size 360|720|32768 | -part MB] [-boot file] [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] [-hole NAME MB] file...";
 
 static void
 die(const char *fmt, const char *arg)
@@ -417,6 +420,28 @@ addfile(Dir *d, const char *path, const char *name, const char *lfn)
 	setentry(newentry(d, path), fn, AttrArchive, first, n);
 }
 
+static void
+addhole(Dir *d, const char *name, long mb)
+{
+	char fn[11];
+	unsigned long n, size = (unsigned long)mb << 20;
+	unsigned first = 0, prev = 0;
+
+	dosname(name, fn);
+	if(mb < 1 || mb > 4095)
+		die("-hole '%s': from 1 to 4095 megabytes", name);
+	for(n = 0; n < size; n += ClusSize) {
+		unsigned c = alloc(name);
+
+		if(prev)
+			setfat(prev, c);
+		else
+			first = c;
+		prev = c;
+	}
+	setentry(newentry(d, name), fn, AttrArchive, first, (long)size);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -512,6 +537,10 @@ main(int argc, char **argv)
 			name = argv[++i];
 		else if(!strcmp(argv[i], "-lfn") && i + 1 < argc)
 			lfn = argv[++i];
+		else if(!strcmp(argv[i], "-hole") && i + 2 < argc) {
+			addhole(cur, argv[i + 1], atol(argv[i + 2]));
+			i += 2;
+		}
 		else if(argv[i][0] == '-')
 			die("unknown option '%s'", argv[i]);
 		else{

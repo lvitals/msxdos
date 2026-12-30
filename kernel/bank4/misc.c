@@ -403,16 +403,17 @@ Q_F_GETCLUS:
 	ret	z	/* Drive is neither FAT12 nor FAT16 */
 	ld	(ix+10),b
 
-/* Cluster numbers 0 and 1 are invalid */
+/* Cluster numbers 0 and 1 are invalid (an unsigned test: in FAT16 they */
+/* can be 8000h or higher; FNDFAT checks the upper bound) */
 
-	dec	de
-	dec	de
-	xor	a
-	bit	7,d
+	ld	a,d
+	or	a
+	jr	nz,FGC_CLUSOK
+	ld	a,e
+	cp	2
 	ld	a,E_ICLUS
-	ret	nz
-	inc	de
-	inc	de
+	ret	c
+FGC_CLUSOK:
 
 /* Get cluster info */
 

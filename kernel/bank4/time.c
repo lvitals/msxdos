@@ -215,9 +215,40 @@ Q_CLK_INIT:
 
 /* This routine is called at initialisation time to set up the clock chip. */
 
+/* First it looks for the chip: the register 0 of the block 2 is changed to */
+/* every other value and read back. TIMFLG is FFh only if all of them match. */
+/* If not, the chip is not used any more: the date is in RAM_DATE, from */
+/* 1-Jan-1984, and the time is always 00:00:00. */
+
 /* Entry:     None */
 /* Returns:   None */
-/* Corrupts:   AF */
+/* Corrupts:   AF, BC, DE, HL */
+
+	ld	a,0xD
+	out	(CLOCK_ADDR),a
+	in	a,(CLOCK_DATA)
+	and	4	/* leave alarm bit, */
+	or	0xA	/* timer enabled, block 2 */
+	out	(CLOCK_DATA),a
+	xor	a
+	out	(CLOCK_ADDR),a	/* Register 0 */
+	ld	b,0xF
+clk_probe:
+	in	a,(CLOCK_DATA)
+	and	0xF
+	xor	b	/* Change the value */
+	out	(CLOCK_DATA),a
+	ld	c,a
+	in	a,(CLOCK_DATA)
+	and	0xF
+	cp	c	/* Read back correctly? */
+	jr	nz,no_clock
+	xor	b	/* Restore the original value */
+	out	(CLOCK_DATA),a
+	djnz	clk_probe
+
+	ld	a,0xFF	/* The clock chip is present */
+	ld	(TIMFLG),a
 
 	ld	a,0xD
 	out	(CLOCK_ADDR),a
@@ -267,6 +298,13 @@ CLK_END:
 	out	(CLOCK_DATA),a
 	ret
 
+no_clock:
+	xor	a
+	ld	(TIMFLG),a
+	ld	hl,1+(1<<5)+((1984-1980)<<9)
+	ld	(RAM_DATE),hl	/* 1-Jan-1984 */
+	ret
+
 CLK_START:
 	ld	a,0xD
 	out	(CLOCK_ADDR),a
@@ -278,7 +316,8 @@ CLK_START:
 Q_GT_DATE_TIME:
 
 /* This routine gets the current date and time from the clock/calander chip. */
-/* The results are all returned in registers. */
+/* The results are all returned in registers. With no clock chip the date */
+/* comes from RAM_DATE and the time is 00:00:00. */
 
 /* Entry:      None */
 /* Returns:     E = Seconds */
@@ -287,6 +326,10 @@ Q_GT_DATE_TIME:
 /* L = Day of month */
 /* H = Month */
 /* D = Year */
+
+	ld	a,(TIMFLG)
+	or	a
+	jr	z,get_ram_date
 
 	call	CLK_START
 	ld	e,0xD
@@ -305,6 +348,27 @@ Q_GT_DATE_TIME:
 	call	CLK_GET_BYTE
 	ld	e,a	/* E := seconds */
 	jp	CLK_END
+
+get_ram_date:
+	ld	hl,(RAM_DATE)	/* HL := yyyyyyym mmmddddd */
+	ld	a,h
+	srl	a
+	ld	d,a	/* D := year */
+	ld	a,l
+	and	0x1F
+	ld	e,a
+	add	hl,hl
+	add	hl,hl
+	add	hl,hl
+	ld	a,h
+	and	0xF
+	ld	h,a	/* H := month */
+	ld	l,e	/* L := day of month */
+	xor	a
+	ld	b,a	/* Time is 00:00:00 */
+	ld	c,a
+	ld	e,a
+	ret
 
 CLK_GET_BYTE:
 	push	bc
@@ -338,7 +402,14 @@ CLK_GET_NYBBLE:
 /* H = Month           >  only for SET_DATE */
 /* D = Year           / */
 
+/* With no clock chip, SET_DATE stores the date in RAM_DATE and SET_TIME */
+/* does nothing. */
+
 SET_TIME:
+	ld	a,(TIMFLG)
+	or	a
+	ret	z
+
 	ld	l,e
 	ld	h,c
 	ld	d,b
@@ -351,6 +422,10 @@ SET_TIME:
 	jr	set_date_time
 
 SET_DATE:
+	ld	a,(TIMFLG)
+	or	a
+	jr	z,set_ram_date
+
 	call	CLK_START
 	or	1	/* select alarm bank */
 	out	(CLOCK_DATA),a
@@ -370,6 +445,24 @@ set_date_time:
 	ld	a,d
 	call	CLK_PUT_BYTE
 	jp	CLK_END
+
+set_ram_date:
+	ld	a,l	/* A := day of month */
+	ld	l,h
+	ld	h,0
+	add	hl,hl
+	add	hl,hl
+	add	hl,hl
+	add	hl,hl
+	add	hl,hl	/* HL := month SHL 5 */
+	or	l
+	ld	l,a
+	ld	a,d
+	add	a,a
+	or	h
+	ld	h,a	/* H |= year SHL 1 */
+	ld	(RAM_DATE),hl
+	ret
 
 CLK_PUT_BYTE:
 	ld	c,a

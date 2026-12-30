@@ -121,7 +121,7 @@ COP10:
 	ld	c,_VERIFY
 	call	BDOS
 NCPYV:
-	ld	de,ENVDATA	/* Start of buffer. */
+	ld	de,WORKBUF	/* Start of buffer. */
 	exx	/* Save current buffer address in DE'. */
 OPCPY:
 	ld	de,FIB1	/* Attempt to open source file. */
@@ -244,7 +244,7 @@ CPYWRT:
 	ld	a,h
 	or	l
 	jp	z,WRET
-	ld	hl,ENVDATA
+	ld	hl,WORKBUF
 CW10:
 	ld	c,(hl)	/* Get ptr to next source file. */
 	inc	hl
@@ -373,7 +373,7 @@ WRNXT:
 	ld	(UNKNOWN2),hl
 	ld	a,c	/* A<>0 => last dest not created. */
 WRET:
-	ld	de,ENVDATA	/* Else start_copy again at start_copy of buffer. */
+	ld	de,WORKBUF	/* Else start_copy again at start_copy of buffer. */
 	ret
 
 /* This routine is used by COPY to do a  'fork'  before  opening  source */
@@ -643,7 +643,7 @@ NAMBIG:
 	ret	nz
 	ld	(iy+0x14),b	/* Save source file handle. */
 RDTYP:
-	ld	de,ENVDATA+0xEB	/* Start of buffer. */
+	ld	de,WORKBUF	/* Start of buffer. */
 	call	READ	/* Read from source file into buffer, */
 	ret	nz	/* and print on screen. */
 	jr	nc,RDTYP	/* Keep going if not end of file. */
@@ -727,7 +727,7 @@ CON40:
 	ld	c,_VERIFY
 	call	BDOS
 NCATV:
-	ld	de,ENVNAME-0x14
+	ld	de,WORKBUF
 OPCAT:
 	exx	/* Get another buffer full. */
 	ld	de,FIB1	/* Check to see if the found source file */
@@ -909,7 +909,7 @@ PRCH:
 	jr	CHKN	/* Check next character. */
 
 WRITE:
-	ld	hl,ENVNAME-0x14
+	ld	hl,WORKBUF
 WRITE2:
 	push	hl
 	ex	de,hl
@@ -1018,13 +1018,14 @@ HLP40:
 /* and printed with CR LF line ends, paged as TYPE /P pages. */
 /* Z when shown; NZ with E_NOHELP when the library or the topic is not */
 /* there (HELP then looks for the .HLP file), else with the error. */
-HLPBUF = ENVDATA + 0xEB
-HLPHDL = UNUSED1	/* The handle, */
-HLPN = UNUSED1 + 1	/* the number of topics, */
-HLPNAME = UNUSED1 + 2	/* the subject: 9 letters, blanks after, */
-HLPENT = UNUSED1 + 11	/* its entry: name, where (3 bytes), */
-HLPDICT = UNUSED1 + 27	/* the packed and the full size; the size */
-HLPEND = UNUSED1 + 29	/* of the dictionary; the end of UNPACK. */
+/* (Its variables are in the work area of ATTRIB.) */
+HLPBUF = WORKBUF
+HLPHDL = ATRPATH	/* The handle, */
+HLPN = ATRPATH + 1	/* the number of topics, */
+HLPNAME = ATRPATH + 2	/* the subject: 9 letters, blanks after, */
+HLPENT = ATRPATH + 11	/* its entry: name, where (3 bytes), */
+HLPDICT = ATRPATH + 27	/* the packed and the full size; the size */
+HLPEND = ATRPATH + 29	/* of the dictionary; the end of UNPACK. */
 
 HLPLIB:
 	push	de
@@ -1126,7 +1127,7 @@ HLL60:
 	ld	hl,(EXITADDR)
 	or	a
 	sbc	hl,de
-	jp	c,HLL_NORAM
+	jr	c,HLL_NORAM
 	ld	a,(HLPN)	/* The dictionary, after the */
 	ld	l,a	/* entries: at 11 + 16 * n. */
 	ld	h,0
@@ -1139,17 +1140,17 @@ HLL60:
 	ld	d,0
 	ld	e,d
 	call	HLL_SEEK
-	jp	nz,HLL_ERR
+	jr	nz,HLL_ERR
 	ld	de,HLPBUF
 	ld	hl,(HLPDICT)
 	call	HLL_READ
-	jp	nz,HLL_ERR
+	jr	nz,HLL_ERR
 	ld	hl,(HLPENT+9)	/* The packed text, at the top. */
 	ld	a,(HLPENT+11)
 	ld	e,a
 	ld	d,0
 	call	HLL_SEEK
-	jp	nz,HLL_ERR
+	jr	nz,HLL_ERR
 	ld	hl,(EXITADDR)
 	ld	de,(HLPENT+12)
 	or	a
@@ -1159,7 +1160,7 @@ HLL60:
 	ld	hl,(HLPENT+12)
 	call	HLL_READ
 	pop	hl
-	jp	nz,HLL_ERR
+	jr	nz,HLL_ERR
 	push	hl
 	call	HLL_CLOSE
 	ld	hl,HLPBUF	/* Unpacked after the dictionary. */

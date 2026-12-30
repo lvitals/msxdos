@@ -150,10 +150,10 @@ CONOUT:
 	jp	BDOS
 
 SPACE_Q:
-	jp	nz,PRCHAR	/* Print the character in A, or a */
+	jr	nz,PRCHAR	/* Print the character in A, or a */
 SPACE:
 	ld	a,32	/* space if Z / always. */
-	jp	PRCHAR
+	jr	PRCHAR
 
 /* Buffer-writing counterpart of SPACE?: store the character in A */
 /* (or a space, if Z) at (IX) and advance IX. The number/date/time */
@@ -937,13 +937,11 @@ SETPG2:
 	call	GET_P2	/* Save the current page-2 segment */
 	ld	(TMPPAGE),a	/* and switch to COMMAND's own. */
 	ld	a,(MAPPAGE)
-	call	PUT_P2
-	ret
+	jp	PUT_P2
 
 RSTPG2:
 	ld	a,(TMPPAGE)	/* Switch the saved segment back in. */
-	call	PUT_P2
-	ret
+	jp	PUT_P2
 
 /* This  routine  waits  for  a  key  to  be  pressed and then echos the */
 /* character and prints a CR,LF, returning the character in L.  Before  reading */

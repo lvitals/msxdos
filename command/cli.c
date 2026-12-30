@@ -891,7 +891,7 @@ REP40:
 
 RP20:
 	cp	37	/* %% => a single %. */
-	jp	z,RP30
+	jr	z,RP30
 	dec	de
 	push	bc	/* Save quotes flag and output buffer */
 	push	hl	/* pointer. */
@@ -928,9 +928,9 @@ RPC30:
 	ld	de,ENVNAME
 	ld	a,(hl)
 	cp	95	/* %_name% => internal variable. */
-	jp	z,RPC60
+	jr	z,RPC60
 	cp	64	/* %@FUN[..]% => function. */
-	jp	z,RPC100
+	jr	z,RPC100
 	ld	bc,0xFF6B	/* Else environment item: _GENV with */
 	call	BDOS	/* B=255, value to ENVNAME. */
 	jr	nz,RP28	/* Bad name: emit the text unchanged. */
@@ -1010,7 +1010,7 @@ RPC80:
 RPC90:
 	ld	de,CMDTEND	/* Unknown name: the value is the */
 	push	ix	/* null string (CMDTEND is a zero */
-	jp	RPC40	/* byte). */
+	jr	RPC40	/* byte). */
 
 /* %@FUN[argument]%: expand the argument, then call the function. */
 
@@ -1023,7 +1023,7 @@ RPC110:
 	inc	b	/* (FNTAB names are stored without */
 	ld	a,(de)	/* it). */
 	or	a
-	jp	z,RPC160	/* No '[' at all: A=0 there makes */
+	jr	z,RPC160	/* No '[' at all: A=0 there makes */
 	cp	91	/* RPC160 give the null value. */
 	jr	nz,RPC110
 	ex	de,hl	/* HL -> after the '[', DE = ENVNAME. */
@@ -1087,16 +1087,16 @@ RPC150:
 RPC160:
 	pop	de	/* DE = the function name (at '@'). */
 	or	a	/* No (or empty) [argument] => the */
-	jp	z,RPC90	/* null value. */
+	jr	z,RPC90	/* null value. */
 	ld	hl,FNTAB-2	/* Look the name up in the functions */
 	xor	a	/* table (same scheme as IVTAB */
 RPC170:
-	jp	nz,RPC90	/* above; not found => the null */
+	jr	nz,RPC90	/* above; not found => the null */
 	inc	hl	/* value). */
 	inc	hl
 	ld	a,(hl)
 	or	a
-	jp	z,RPC90
+	jr	z,RPC90
 	call	COMPARE
 	jr	c,RPC170
 	ex	af,af	/* Found: BC -> the expanded argument */
@@ -1264,7 +1264,7 @@ NOFN:
 NXTRED:
 	call	WRCHAR
 	ret	nz
-	jp	c,RED10
+	jr	c,RED10
 	ld	a,0x39
 	ld	(STRCODE),a
 	exx
@@ -1600,7 +1600,7 @@ DO_CMD:
 	ld	hl,(IFFADDR)	/* (not while IFF skips) */
 	bit	0,(hl)
 	pop	hl
-	jp	nz,XORET
+	jr	nz,XORET
 	jp	KCALL
 DO_CMD_WORD:
 	ex	de,hl
@@ -1658,7 +1658,7 @@ DOC20:
 
 DOC30:
 	bit	0,a
-	jp	z,XORET
+	jr	z,XORET
 	bit	3,a
 	jp	z,BADCMDZ
 	and	0x40
@@ -1901,8 +1901,7 @@ OPN20:
 	pop	hl
 	ld	de,ORIGLINE	/* Copy command line to ORIGLINE and */
 	ld	(LINEADDR),de	/* save pointer to start_cli as %0. */
-	call	NCOPY
-	ret
+	jp	NCOPY
 
 EXECOM:
 	ld	hl,EXPERT_S
@@ -2221,6 +2220,12 @@ FCMD10:
 /* .COM/.BAT/.BTM always win: COMBAT checks them first, so those */
 /* extensions cannot be overridden by an alias. */
 
+/* If the name has wildcards but the extension is literal (*.MUS, A?.MUS), */
+/* the name as typed goes in the command instead of <found filename>, so */
+/* that the alias target gets to process all the matching files. If the */
+/* extension has wildcards too (*.M*, or A* which got a .* appended) the */
+/* matches could belong to different aliases: the first found file is used. */
+
 GOTFIL:
 	ld	de,FIB1+1	/* DE -> filename just found. */
 	call	COMBAT	/* Check for .COM, .BAT or .BTM: */
@@ -2266,11 +2271,23 @@ GOT30:
 	inc	de
 	push	de	/* Save the append position. */
 	ld	de,ENVNAME	/* Parse the search path in ENVNAME */
-	push	de	/* and cut it at the start_cli of the */
-	ld	bc,_PARSE	/* last item, leaving just the */
-	call	BDOS	/* drive/path part (HL from _PARSE */
-	ld	(hl),0x0	/* -> start_cli of last item). */
-	pop	hl
+	push	de	/* (HL from _PARSE -> start of last */
+	ld	bc,_PARSE	/* item, DE -> its end, B = flags). */
+	call	BDOS
+	bit	5,b	/* Last item not ambiguous: use the */
+	jr	z,GOT34	/* found name. */
+GOT32:
+	dec	de	/* Ambiguous: scan it backwards. It has */
+	ld	a,(de)	/* a wildcard, so this always stops. */
+	cp	46	/* Dot before any wildcard: the */
+	jr	z,GOT85	/* extension is literal. */
+	cp	42
+	jr	z,GOT34
+	cp	63
+	jr	nz,GOT32
+GOT34:
+	ld	(hl),0x0	/* Cut ENVNAME at the start of the last */
+	pop	hl	/* item, leaving just the drive/path. */
 	pop	de
 	call	NCOPY	/* Append the drive/path, */
 	dec	de
@@ -2309,6 +2326,13 @@ GOT70:
 	pop	hl	/* Drop FNDCMD's return address and */
 	ld	hl,BUFFER1	/* dispatch the rebuilt command. */
 	jp	DO_CMD
+
+GOT85:
+	pop	hl	/* Wildcard name, literal extension: */
+	pop	de	/* append ENVNAME whole (drive/path */
+	call	NCOPY	/* and the name as typed) instead of */
+	dec	de	/* the found file name. */
+	jr	GOT70
 
 /* Checks whether or not the filename at (DE) has an extension of */
 /* .COM, .BAT or .BTM. This is done by parsing the filename into an 11 */

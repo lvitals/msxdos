@@ -501,8 +501,7 @@ IV_FILECOUNT:
 /* it is not defined; GETALIAS (io.mac) copies it to ENVNAME. */
 FN_ALIAS:
 	ld	de,ENVNAME
-	call	GETALIAS
-	ret
+	jp	GETALIAS
 
 /* %@ASCII[c]%: the ASCII value of the first argument character, in */
 /* decimal. */
@@ -606,21 +605,21 @@ FN_CHAR:
 /* follows it, or string is empty. New in 2.44. */
 FN_STRING:
 	call	GET8	/* E = repeat count. */
-	jp	nz,FND90
+	jr	nz,FND90
 	ld	a,(hl)
 	cp	44	/* A comma must follow the count. */
-	jp	nz,FND90
+	jr	nz,FND90
 	inc	hl
 	ld	a,e
 	dec	a	/* Reject 0 and anything above 122. */
 	cp	122
-	jp	nc,FND90
+	jr	nc,FND90
 	push	de
 	call	PRSSTR	/* Copy the string argument to XBUF1 */
 	pop	bc	/* (unquoting it), C = repeat count. */
 	ld	a,(XBUF1)
 	or	a
-	jp	z,FND90	/* Null result if string is empty. */
+	jr	z,FND90	/* Null result if string is empty. */
 	ld	b,c
 	ld	hl,ENVNAME
 	push	hl
@@ -636,7 +635,7 @@ FNS10:
 /* byte, via MKBYTE). A null string if n is not a valid 16-bit number. */
 FN_HEX:
 	call	GET16
-	jp	nz,FND90
+	jr	nz,FND90
 	ld	hl,ENVNAME
 	push	hl
 	ld	a,d
@@ -774,7 +773,7 @@ GSC10:
 /* allocation information mode, and correct beyond 32MB on FAT16. */
 FN_DISKTOTAL:
 	call	GSPARSE
-	jp	c,FND90	/* Bad argument => null string. */
+	jr	c,FND90	/* Bad argument => null string. */
 	ld	a,0x1
 	call	GSCALL
 	jp	c,FND90
@@ -1311,8 +1310,8 @@ FNL40:
 	ld	b,e
 	ld	a,e	/* n = 0 keeps no characters: cut at */
 	or	a	/* the very start_intvar (FNM30's DJNZ */
-	jp	z,FNM40	/* would take B=0 as 256 and keep */
-	jp	FNM30	/* the whole string). Cut after E */
+	jr	z,FNM40	/* would take B=0 as 256 and keep */
+	jr	FNM30	/* the whole string). Cut after E */
 /* characters otherwise. */
 
 /* %@RIGHT[string,n]%: the last n characters of the string; the */

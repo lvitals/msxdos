@@ -247,9 +247,9 @@ CURLEFT:
 	jp	z,WRDLEFT	/* SHIFT held: to the previous word. */
 	ld	a,(INSPOS)
 	or	a
-	jp	z,RDLINE2	/* Already at the start. */
+	jr	z,RDLINE2	/* Already at the start. */
 	call	MOVLEFT
-	jp	RDLINE2
+	jr	RDLINE2
 
 /* Move the cursor one position left, in INSPOS and on screen. */
 MOVLEFT:
@@ -257,8 +257,7 @@ MOVLEFT:
 	dec	a
 	ld	(INSPOS),a
 	ld	a,29	/* Cursor left control character. */
-	call	PRCHAR
-	ret
+	jp	PRCHAR
 
 /* Cursor right key: plain = one position right, with CTRL held = to */
 /* the end of the line, with SHIFT held = to the start_editor of the next word. */
@@ -270,9 +269,9 @@ CURRIGHT:
 	jp	z,WRDRIGHT	/* SHIFT held: to the next word. */
 	ld	a,(INSPOS)
 	cp	(hl)
-	jp	z,RDLINE2	/* Already at the end. */
+	jr	z,RDLINE2	/* Already at the end. */
 	call	MOVRIGHT
-	jp	RDLINE2
+	jr	RDLINE2
 
 /* Move the cursor one position right, in INSPOS and on screen. */
 MOVRIGHT:
@@ -280,8 +279,7 @@ MOVRIGHT:
 	inc	a
 	ld	(INSPOS),a
 	ld	a,28	/* Cursor right control character. */
-	call	PRCHAR
-	ret
+	jp	PRCHAR
 
 /* BS key: move the cursor one position left and delete the character */
 /* now under it, closing up the line. DELCHR joins at BAC10 to delete the */
@@ -290,10 +288,10 @@ MOVRIGHT:
 BACKSPC:
 	ld	a,(hl)
 	or	a
-	jp	z,RDLINE2	/* Empty line: nothing to delete. */
+	jr	z,RDLINE2	/* Empty line: nothing to delete. */
 	ld	a,(INSPOS)
 	or	a
-	jp	z,RDLINE2	/* At the start_editor of the line there is */
+	jr	z,RDLINE2	/* At the start_editor of the line there is */
 /* nothing to the left to delete */
 /* (2.41 deleted the character */
 /* under the cursor instead). */
@@ -913,8 +911,7 @@ CHK40:
 CHK50:
 	ld	ix,FIB1
 	ld	c,_FFIRST
-	call	BDOS
-	ret
+	jp	BDOS
 
 /* TAB pressed while a completion cycle is active: get the next */
 /* match. With CTRL held (CTRL-TAB) the name already on the line is kept: */
@@ -1084,8 +1081,7 @@ HIS80:
 	pop	de
 HIS90:
 	ex	de,hl
-	call	SETPUTADDR	/* The next line goes after this one. */
-	ret
+	jp	SETPUTADDR	/* The next line goes after this one. */
 
 /* Move the history cursor (RDADDR) one byte backward, wrapping from */
 /* the start_editor of the buffer to ENDADDR, and get the byte at the new position. */

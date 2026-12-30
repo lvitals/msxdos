@@ -224,12 +224,7 @@ BAS_GO:	/* KCALL comes here, with its statement at 80h */
 	ld	a,(SHRAMFL)	/* No segment to tidy up when SHELLRAM */
 	or	a	/* is OFF. */
 	jr	nz,BAS10
-	ld	hl,VAREND	/* Release variable memory */
-	ld	a,0xFF	/* (reset VAREND to BFFFh, the */
-	call	WRCHR	/* segment top: nothing swapped). */
-	inc	hl
-	ld	a,0xBF
-	call	WRCHR
+	call	RSTVAR	/* Release variable memory. */
 BAS10:
 	ld	sp,0xF51F
 	call	0xF368
@@ -1002,7 +997,7 @@ NCIQ:
 	ret	nz	/* warn if it is not a floppy. */
 	jr	c,NCIQ3
 	ld	a,0xFB
-	jp	NST10
+	jr	NST10
 
 NCIQ2:
 	call	QCHK	/* Validate and warn as above, then */
@@ -1010,7 +1005,7 @@ NCIQ2:
 	jr	c,NCIQ3
 	ld	a,0xFB
 	exx
-	jp	NSTR1
+	jr	NSTR1
 
 NCIQ3:
 	xor	a	/* The user declined, or the drive */
@@ -1075,8 +1070,8 @@ NSTR1:
 	pop	af
 	exx
 NST10:
-	ld	de,ENVDATA	/* Format, using all memory from */
-	ld	hl,(EXITADDR)	/* BUFF up to the resident code as */
+	ld	de,WORKBUF	/* Format, using all memory from */
+	ld	hl,(EXITADDR)	/* there up to the resident code as */
 	or	a	/* the work buffer. */
 	sbc	hl,de
 	ex	de,hl
@@ -2158,7 +2153,7 @@ EQUAL_Q:
 	inc	hl
 	ld	a,(hl)
 	cp	61
-	jp	nz,EQU80
+	jr	nz,EQU80
 	ld	a,0x1
 	jr	EQU40
 
@@ -3077,7 +3072,7 @@ ALI170:
 	pop	hl	/* Print the value of the alias, if */
 	ld	de,ENVDATA	/* it is defined. */
 	call	GETALIAS
-	jp	Q_DMSCR
+	jr	Q_DMSCR
 
 ALI180:
 	ld	a,(hl)	/* Check for an option: */
@@ -3207,8 +3202,7 @@ ALI260:
 	xor	a
 	call	WRCHR
 	inc	hl
-	call	WRCHR
-	ret
+	jp	WRCHR
 
 /* The signature written at the start_cmd of an alias file. */
 TALIAS_S:
@@ -3924,7 +3918,7 @@ SHR20:
 	ld	a,0xFF	/* normalise before comparing.) */
 SHR40:
 	cp	c
-	jp	z,SHRENV	/* (Still record the state: a SET */
+	jr	z,SHRENV	/* (Still record the state: a SET */
 /* may have left the item saying */
 /* otherwise.) */
 	inc	c	/* C was FF => switch OFF. */

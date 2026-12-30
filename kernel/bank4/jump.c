@@ -39,7 +39,7 @@ __asm
 	jp	Q_F_MAPDRV
 	jp	Q_F_Z80MODE
 
-	jp	Q_UNMAPALL
+	jp	Q_REMAPALL
 
 	jp	Q_DOSV1
 

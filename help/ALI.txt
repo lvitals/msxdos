@@ -24,3 +24,4 @@ fixed.
 
 ALIAS .TXT = A:\TED\TED
 INFO.TXT   runs A:\TED\TED INFO.TXT
+*.TXT      runs A:\TED\TED *.TXT

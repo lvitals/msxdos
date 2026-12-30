@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  A:\>copy *.dsk *.bak
+  A.DSK
+  B.DSK
+  C.DSK
+        3 files copied
+  A:\>dir/w
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  IO      .SYS    MSXDOS  .SYS
+  COMMAND .COM    A       .DSK
+  B       .DSK    C       .DSK
+  sub             A       .BAK
+  B       .BAK    C       .BAK
+   231K in 10 files       474K free
+  A:\>copy a.bak a.txt
+  A:\>type *.txt >nul
+  A:\>cd sub
+  A:\SUB>cd \
+  A:\>cd -
+  A:\SUB>.
+

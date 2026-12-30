@@ -1,15 +1,21 @@
-/* MEDIACHG.DRV: a driver for the test media-change.  Its device, removable,
- * is a disk of 14 KB in the segment of the driver, with an MBR and two
- * FAT12 partitions, DISK1P1 and DISK1P2.  The GRAPH key changes the disk:
- * the next status of the device says so, once, and the names are DISK2P1
- * and DISK2P2.  Linked at 4100h, as drivers/ramdisk.c, which documents the
- * driver interface. */
+/* MEDIACHG.DRV: a driver for the tests media-change and media-mount.  Its
+ * device, the number 64, is removable: a disk of 14 KB in the segment of
+ * the driver, with an MBR and two FAT12 partitions, DISK1P1 and DISK1P2.
+ * The GRAPH key changes the disk: the next status of the device says so,
+ * once.  Each change is the next of these:
+ *   1  DISK2P1 and DISK2P2, both partitions active, as at the start
+ *   2  DISK1P1 and DISK1P2, only the first active
+ *   3  the same, and the disk cannot be read
+ * Linked at 4100h, as drivers/ramdisk.c, which documents the driver
+ * interface. */
 
 __asm
 	.text
 
 RESULT_INVALID_DEVICE = 2
 RESULT_NOT_IMPLEMENTED = 0xFF
+DEVICE = 64
+NRDY = 0xFC
 IDEVN = 0xB5
 DISKERR = 0xF0
 NEWKEY = 0xFBE5		; the keyboard matrix, 0: pressed
@@ -57,6 +63,8 @@ GRAPHUP:
 	.db	4
 CHANGED:
 	.db	0
+CHANGES:
+	.db	0
 
 DRIVER_QUERY:
 	dec	a
@@ -75,7 +83,7 @@ VERSION:
 	ld	d,0
 	ret			; A = 0
 MAX_DEVICE:
-	ld	b,1
+	ld	b,DEVICE
 	ret			; A = 0
 DRIVER_STRING:
 	dec	b
@@ -131,7 +139,7 @@ FORMAT:
 DEVICE_QUERY:
 	ld	e,a
 	ld	a,c
-	dec	a
+	cp	DEVICE
 	ld	a,RESULT_INVALID_DEVICE
 	ret	nz
 	ld	a,e
@@ -182,11 +190,19 @@ STATUS:
 	or	a
 	ld	b,1		; not changed
 	ret	z
-	ld	hl,PART1+1024+4	; the other disk: DISK1Pn, DISK2Pn
+	ld	hl,CHANGES
+	inc	(hl)
 	ld	a,(hl)
-	xor	'1'^'2'
-	ld	(hl),a
+	ld	bc,0x8000+'2'	; the first change
+	dec	a
+	jr	z,STATUS1
+	ld	bc,'1'
+STATUS1:
+	ld	a,c
+	ld	(PART1+1024+4),a	; DISK1Pn, DISK2Pn
 	ld	(PART2+1024+4),a
+	ld	a,b
+	ld	(DATA+446+16),a	; the active flag of the second partition
 	ld	b,2		; changed
 	xor	a
 	ret
@@ -197,10 +213,14 @@ READ_WRITE:
 	sbc	a,a
 	ld	(WRITING),a
 	pop	af
-	dec	a
+	cp	DEVICE
 	ld	c,0		; C: sectors done
 	ld	a,IDEVN
 	jr	nz,RW_END
+	ld	a,(CHANGES)
+	cp	3
+	ld	a,NRDY
+	jr	nc,RW_END
 	push	hl
 	ex	de,hl
 	ld	e,(hl)
@@ -266,7 +286,7 @@ LABEL_PART:
 MBR:
 	.db	0x80, 0, 0, 0, 1, 0, 0, 0
 	.dw	1, 0, PARTSIZE, 0
-	.db	0, 0, 0, 0, 1, 0, 0, 0
+	.db	0x80, 0, 0, 0, 1, 0, 0, 0
 	.dw	1+PARTSIZE, 0, PARTSIZE, 0
 	.dw	0, 0, 0, 0, 0, 0, 0, 0
 	.dw	0, 0, 0, 0, 0, 0, 0, 0

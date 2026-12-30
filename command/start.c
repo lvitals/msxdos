@@ -166,7 +166,7 @@ RLD20:
 	call	CHKSUM
 	pop	hl
 	call	nz,CPYCHK
-	jp	z,SETREDIR
+	jr	z,SETREDIR
 	ld	hl,SHELL_S
 	ld	de,ENVDATA
 	ld	b,0xFF
@@ -602,6 +602,16 @@ STA60:
 	call	MKSUM
 	ld	(CSUM1),ix
 	ld	(CSUM2),hl
+
+/* PROGRAM and PARAMETERS describe the transient program that some shell is */
+/* running. At process id 1 no shell runs one, so they are stale: a program */
+/* that started the DOS again by CALL SYSTEM never came back for its shell */
+/* to delete them. Delete them before the environment is copied below the */
+/* top of the TPA, or this shell would be bigger than the one of a boot, and */
+/* the SHELL set-up below would take that program for the shell. */
+
+	call	TOPLVL
+	call	z,CLRPROG
 	ld	de,(0x6)
 	ld	bc,0x701
 STA70:
@@ -786,6 +796,12 @@ STA180:
 	ld	hl,TABORD_S
 	ld	de,DTABORD_S
 	call	PUTENV
+	call	CLRPROG
+	jp	CLI
+
+/* Delete the PARAMETERS and PROGRAM environment items. */
+
+CLRPROG:
 	ld	de,ENVDATA
 	xor	a
 	ld	(de),a
@@ -796,8 +812,25 @@ STA180:
 	pop	de
 	ld	hl,PROG_S
 	ld	c,_SENV
+	jp	BDOS
+
+/* Find out whether no shell is running a transient program: the current */
+/* process id is then 1 (_FORK returns it in B, and _JOIN B undoes the */
+/* fork), as the system does _JOIN 0 at every start. A shell that runs one */
+/* has forked first, which makes the id 2 or more. */
+/* On exit, Z => process id is 1 (NZ also if _FORK fails). Corrupts AF, BC, */
+/* DE and HL. */
+
+TOPLVL:
+	ld	c,_FORK
 	call	BDOS
-	jp	CLI
+	ret	nz
+	push	bc
+	ld	c,_JOIN
+	call	BDOS
+	pop	bc
+	dec	b
+	ret
 
 /* Adopt the mapper segment remembered in RTYCNT (when it carries */
 /* the "C2" magic mark), or allocate a fresh one and initialise its */
@@ -820,7 +853,15 @@ FINDSEG:
 	jr	nz,FSG10
 	ld	a,(RTYCNT)
 	ld	(MAPPAGE),a
-	or	a	/* NC: adopted as it is. */
+
+/* The variable images still on the swap stack are stale if no shell is */
+/* running a transient program (see TOPLVL): one that started the DOS again */
+/* never came back for its shell to pop its image. Nested shells keep the */
+/* images of the outer ones. */
+
+	call	TOPLVL
+	call	z,RSTVAR
+	or	a	/* NC: adopted. */
 	ret
 
 FSG10:
@@ -853,14 +894,20 @@ FSG10:
 	call	WRCHR
 	inc	hl
 	call	WRCHR
+	call	RSTVAR
+	or	a	/* NC: freshly initialised. */
+	ret
+
+/* Empty the variable swap stack of the mapper segment (VAREND = BFFFh, the */
+/* segment top: nothing swapped). Corrupts AF and HL. */
+
+RSTVAR:
 	ld	hl,VAREND
 	ld	a,0xFF
 	call	WRCHR
 	inc	hl
 	ld	a,0xBF
-	call	WRCHR
-	or	a	/* NC: freshly initialised. */
-	ret
+	jp	WRCHR
 
 /* Bring everything that depends on the SHELLRAM state in sync with a */
 /* freshly changed SHRAMFL (called by the SHELLRAM command): the stub's own */

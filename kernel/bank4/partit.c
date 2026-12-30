@@ -2,7 +2,7 @@
 
 __asm
 	.globl	Q_F_GPART, Q_GDRIVER, Q_AUTODRV, Q_AUTO_ASPART, Q_MKDPB, Q_F_GDRVR
-	.globl	Q_F_GDLI, Q_F_CDRVR, Q_UNMAPALL, Q_F_MAPDRV, MAP_UNMAP, Q_F_Z80MODE
+	.globl	Q_F_GDLI, Q_F_CDRVR, Q_REMAPALL, Q_F_MAPDRV, MAP_UNMAP, Q_F_Z80MODE
 	.globl	Q_DOSV1, Q_CMAPDRV, Q_CUSR, Q_CLOCKDRV, Q_CCHDRV, Q_CCURDRV
 	.globl	Q_CMSXDOS, Q_CDRVINFO, Q_CDRIVERS, PRSLOT, gopoh, Q_GET_BOOT_DRIVES_COUNT
 	.globl	COUNT_DEVICE_PARTITIONS, Q_RAMDRV_FIND, Q_RAMDRV_REGISTER, Q_RAMDRV_UNREGISTER, Q_RAMDRV_ENUMERATE, Q_VERIFY_DRV_SIG
@@ -808,10 +808,6 @@ SETNUMD_NOUD:
 /* "online with no valid filesystem" fallback doesn't apply (an error is */
 /* returned instead), but the "offline and removable" one does. */
 
-/* Note: candidate and fallback device numbers are stored in a byte whose */
-/* bits 6 and 7 hold the floppy and removable flags, so the automatic */
-/* search fully supports device numbers 1 to 63 only. */
-
 /* Input:  HL = DOS 2 mode: */
 /* Address of unit descriptor, it must have UD_SLOT and UD_PHYSICAL_UNIT set */
 /* DOS 1 mode: */
@@ -819,6 +815,8 @@ SETNUMD_NOUD:
 /* B = Device number (AUTO_ASPART only) */
 /* D  = 0: Do NOT try to enter disk emulation mode */
 /* 1: Enter disk emulation mode if possible */
+/* 4 (AAFLAG_ACTIVE_ONLY): Assign only partitions that have the active */
+/* flag set (no inactive partition, no MBR, no fallback device) */
 
 /* Output: A  = Error code */
 /* 0: Ok */
@@ -835,11 +833,11 @@ AAD_CURR_PART_DEVNUM = 4
 AAD_CURR_PART_INDEX = 5	/* Bit 7 set when examining extended partitions, FFh when examining the MBR */
 AAD_CURR_PART_SECTOR = 6
 AAD_CURR_PART_STATUS_BYTE = 10
-AAD_CAND_PART_DEVNUM = 11	/* bit 7: removable, bit 6: floppy */
+AAD_CAND_PART_DEVNUM = 11	/* 0 = none */
 AAD_CAND_PART_SECTOR = 12
 AAD_FLAGS = 16
 AAD_MAX_DEVICE_NUM = 17
-AAD_FALLBACK_DEVNUM = 18	/* bit 7: removable, bit 6: floppy */
+AAD_FALLBACK_DEVNUM = 18	/* 0 = none */
 AAD_SAW_VALID_PART = 19	/* Nonzero if the device currently being examined */
 /* holds at least one valid filesystem */
 AAD_DEV_HAS_MAPPED = 20	/* Nonzero if the device currently being examined */
@@ -848,9 +846,15 @@ AAD_DEV_HAS_MAPPED = 20	/* Nonzero if the device currently being examined */
 AAD_DRIVER_SEGMENT = 21	/* Driver RAM segment, FFh for ROM drivers */
 AAD_EXT_SLOT = 22	/* Primary partition number of the extended partition being examined */
 
-AAD_SIZE = 23
+/* Device flags for CURR, CAND and FALLBACK: bit 7 = removable, bit 6 = floppy */
+AAD_CURR_PART_FLAGS = 23
+AAD_CAND_PART_FLAGS = 24
+AAD_FALLBACK_FLAGS = 25
+
+AAD_SIZE = 26
 
 AAFLAG_ENTER_EMU_MODE = 0
+AAFLAG_ACTIVE_ONLY = 2
 AAFLAG_IS_AUTOASPART = 7
 
 Q_AUTO_ASPART:
@@ -1005,9 +1009,9 @@ AA_NO_SKIP_AUTOMAP:
 /* * Mark the device as candidate for autoassign, */
 /* unless this was done before */
 
+	ld	(ix+AAD_CURR_PART_FLAGS),d
 	ld	a,(ix+AAD_LOOP_DEVICE_NUMBER)
-	or	d	/* Include removable and floppy flags */
-	ld	(ix+AAD_CURR_PART_DEVNUM),a	/* Device number, bit 7 is removable, bit 6 is floppy */
+	ld	(ix+AAD_CURR_PART_DEVNUM),a
 
 /* --- If this is a floppy device, skip partition scanning */
 /* and assign it directly with first absolute sector = 0 */
@@ -1021,8 +1025,7 @@ AA_NO_SKIP_AUTOMAP:
 	call	AA_CHECK_MAP_IN_USE
 	jp	nz,AA_LLOOP_NEXT	/* Already assigned: skip to next device */
 
-	ld	a,(ix+AAD_CURR_PART_DEVNUM)
-	ld	(ix+AAD_CAND_PART_DEVNUM),a
+	call	AA_SET_CAND
 	xor	a
 	ld	(ix+AAD_CAND_PART_SECTOR),a	/* First sector = 0 (no partition table) */
 	ld	(ix+AAD_CAND_PART_SECTOR+1),a
@@ -1071,7 +1074,7 @@ AA_PX_NOIPART:
 /* (when the device becomes online a partition will be assigned on first access). */
 /* Note that we don't assign it right away: a device holding an actual */
 /* filesystem, even a not active one found later in the scan, takes precedence. */
-	bit	7,(ix+AAD_CURR_PART_DEVNUM)
+	bit	7,(ix+AAD_CURR_PART_FLAGS)
 	jp	z,AA_LLOOP_NEXT	/* Not removable: try next device */
 	jp	AA_RECORD_FALLBACK
 AA_PX_POK:
@@ -1176,17 +1179,18 @@ AA_CHECK_BOOT:
 	ld	h,(ix+AAD_CURR_PART_SECTOR+3)
 	ld	(ix+AAD_CAND_PART_SECTOR+2),l
 	ld	(ix+AAD_CAND_PART_SECTOR+3),h
-	ld	a,(ix+AAD_CURR_PART_DEVNUM)
-	ld	(ix+AAD_CAND_PART_DEVNUM),a
+	call	AA_SET_CAND
 	jp	AA_DO_ASSIGN
 
 AA_NOT_ACTIVE:
+	bit	AAFLAG_ACTIVE_ONLY,(ix+AAD_FLAGS)
+	jp	nz,AA_PLOOP_NEXT	/* Only active partitions requested */
+
 	ld	a,(ix+AAD_CAND_PART_DEVNUM)
 	or	a
 	jp	nz,AA_PLOOP_NEXT
 
-	ld	a,(ix+AAD_CURR_PART_DEVNUM)
-	ld	(ix+AAD_CAND_PART_DEVNUM),a	/* Valid partition: mark as candidate device */
+	call	AA_SET_CAND	/* Valid partition: mark as candidate device */
 
 	ld	hl,(TMP_SEC)	/* If this is the first partition being examined, save its number */
 	ld	(ix+AAD_CAND_PART_SECTOR),l
@@ -1253,6 +1257,8 @@ AA_RECORD_FALLBACK:
 
 	ld	a,(ix+AAD_CURR_PART_DEVNUM)
 	ld	(ix+AAD_FALLBACK_DEVNUM),a
+	ld	a,(ix+AAD_CURR_PART_FLAGS)
+	ld	(ix+AAD_FALLBACK_FLAGS),a
 	jr	AA_LLOOP_NEXT
 
 /* --- No suitable partitions in the current device, */
@@ -1277,7 +1283,6 @@ AA_LLOOP_END:
 	or	a
 	jr	z,AA_TRY_FALLBACK
 
-	and	63	/* A=Device (bits 6-7 hold the removable and floppy flags) */
 	ld	(ix+AAD_LOOP_DEVICE_NUMBER),a
 	jr	AA_DO_ASSIGN
 
@@ -1287,13 +1292,16 @@ AA_LLOOP_END:
 /* BUILD_UPB will search for a partition on the first access to the drive. */
 
 AA_TRY_FALLBACK:
+	bit	AAFLAG_ACTIVE_ONLY,(ix+AAD_FLAGS)
+	jr	nz,AA_END_NOFOUND	/* Only active partitions requested */
+
 	ld	a,(ix+AAD_FALLBACK_DEVNUM)
 	or	a
 	jr	z,AA_END_NOFOUND
 
-	ld	(ix+AAD_CAND_PART_DEVNUM),a	/* So that AA_DO_ASSIGN retrieves the removable and floppy flags */
-	and	63	/* A=Device (bits 6-7 hold the removable and floppy flags) */
 	ld	(ix+AAD_LOOP_DEVICE_NUMBER),a
+	ld	a,(ix+AAD_FALLBACK_FLAGS)	/* So that AA_DO_ASSIGN retrieves the removable and floppy flags */
+	ld	(ix+AAD_CAND_PART_FLAGS),a
 
 /* Set partition sector to -1. */
 /* In DOS 1 mode this means "no partition assigned". */
@@ -1374,7 +1382,7 @@ AA_DO_ASSIGN_NO_FOK:
 	ld	(iy+UD_CURRENT_DIR_FIRST_CLUSTER+1),0xFF	/* set current dir -ve => root */
 	ld	(iy+UD_CURRENT_DIR_FIRST_CLUSTER),0xFF
 
-	ld	a,(ix+AAD_CAND_PART_DEVNUM)	/* Retrieve removable and floppy flags */
+	ld	a,(ix+AAD_CAND_PART_FLAGS)	/* Retrieve removable and floppy flags */
 	rlca
 	rlca
 	rlca
@@ -1411,12 +1419,22 @@ AA_DO_ASSDOS1:
 	ld	(iy+UD1_FIRST_ABSOLUTE_SECTOR+3),h
 
 /* Set floppy flag (bit 6) in UD1_RELATIVE_DRIVE if device is floppy */
-	ld	a,(ix+AAD_CAND_PART_DEVNUM)
+	ld	a,(ix+AAD_CAND_PART_FLAGS)
 	and	64	/* Floppy flag is in bit 6 */
 	or	(iy+UD1_RELATIVE_DRIVE)
 	ld	(iy+UD1_RELATIVE_DRIVE),a
 
 	xor	a
+	ret
+
+/* Make the device currently being examined the candidate device. */
+/* Input: IX = AAD frame.  Modifies: A */
+
+AA_SET_CAND:
+	ld	a,(ix+AAD_CURR_PART_DEVNUM)
+	ld	(ix+AAD_CAND_PART_DEVNUM),a
+	ld	a,(ix+AAD_CURR_PART_FLAGS)
+	ld	(ix+AAD_CAND_PART_FLAGS),a
 	ret
 
 /* Check if the current device and the supplied sector are already mapped. */
@@ -2638,7 +2656,225 @@ CDRV_END:
 	xor	a
 	ret
 
-Q_UNMAPALL:
+Q_REMAPALL:
+
+/* Handle a media change in a drive mapped to a msxdos driver: the drives */
+/* mapped to the same driver and device are assigned again, one drive per */
+/* active partition. More precisely: */
+
+/* 1. All the other drives mapped to the device are unmapped (UNMAPALL). */
+/* 2. The drives that were mapped to the device (including the one that */
+/*    detected the media change) are processed in drive letter order, */
+/*    each one gets the next active partition not yet mapped to a drive. */
+/*    When there are no more, the remaining drives are left unmapped, */
+/*    except the drive that detected the media change: it's left without */
+/*    partition (UF_FOK reset), so that BUILD_UPB will search one for it as */
+/*    usual (an inactive one, or the MBR, are valid at this point). */
+
+/* Thus a "changed" status for a media that hasn't actually changed leaves */
+/* the drives mapped to the active partitions as they were. */
+
+/* Drives that host a mounted file keep their partition and are not part of */
+/* the remapping, this includes the drive that detected the media change. */
+
+/* Floppy devices have no partitions, for these only step 1 is performed. */
+
+/* Input: HL = Address of unit descriptor of the drive that detected */
+/*             the media change, it must have UF_FOK reset */
+/* D = Device number */
+/* B = Driver slot */
+/* C = Driver segment */
+
+	push	hl
+	pop	ix
+	bit	UF_FDD,(ix+UD_DFLAGS)
+	jp	nz,UNMAPALL
+
+/* If the drive hosts a mounted file it keeps its partition (as the other */
+/* drives of the device that host one do, since these can't be unmapped), */
+/* otherwise the mounted file would point to the wrong sectors. */
+
+	push	bc
+	ld	c,(ix+UD_PHYSICAL_UNIT)
+	dec	c	/* C = Drive number */
+	call	HOSTS_MOUNT
+	pop	bc
+	push	af	/* NZ = Drive hosts a mounted file */
+	jr	z,REMAP_NOT_HOST
+
+	set	UF_FOK,(ix+UD_DFLAGS)
+	jr	REMAP_UNMAP
+
+REMAP_NOT_HOST:
+
+/* CHECK_MAP_IN_USE doesn't care about UF_FOK, so set an impossible */
+/* partition start sector so that the partition the drive was */
+/* mapped to can be assigned to a drive with a lower letter. */
+
+	ld	a,0xFF
+	ld	(ix+UD_FIRST_DEVICE_SECTOR),a
+	ld	(ix+UD_FIRST_DEVICE_SECTOR+1),a
+	ld	(ix+UD_FIRST_DEVICE_SECTOR+2),a
+	ld	(ix+UD_FIRST_DEVICE_SECTOR+3),a
+
+REMAP_UNMAP:
+	push	hl
+	push	de
+	call	UNMAPALL
+	pop	de	/* D = Device number */
+	pop	iy	/* IY = Unit descriptor of the drive that detected the change */
+	pop	bc	/* C = Flags returned by HOSTS_MOUNT */
+	bit	6,c	/* Z flag */
+	jr	nz,REMAP_START
+
+/* The drive keeps its partition: remove it from the drives bitmask */
+
+	ld	c,a
+	ld	b,(iy+UD_PHYSICAL_UNIT)	/* Drive number + 1 */
+	ld	a,0x80
+REMAP_DRVBIT:
+	rlca
+	djnz	REMAP_DRVBIT
+	cpl
+	and	c
+
+REMAP_START:
+	ld	hl,UNIT_TAB+2
+	ld	c,0	/* Drive number */
+	or	a
+	jp	z,SETNUMDRV
+REMAP_LOOP:
+	srl	a
+	jr	nc,REMAP_NEXT
+
+	push	af
+	push	bc
+	push	de
+	push	hl
+	push	iy
+	call	REMAP_DRIVE
+	pop	iy
+	pop	hl
+	pop	de
+	pop	bc
+	jr	nz,REMAP_END	/* No more active partitions */
+	pop	af
+
+REMAP_NEXT:
+	inc	hl
+	inc	hl
+	inc	c
+	or	a
+	jr	nz,REMAP_LOOP
+	jp	SETNUMDRV
+
+REMAP_END:
+	pop	af
+	jp	SETNUMDRV
+
+/* Assign the next available active partition of a device to a drive. */
+/* Input:  HL = Address of pointer to unit descriptor in UNIT_TAB */
+/* C  = Drive number */
+/* D  = Device number */
+/* IY = Unit descriptor of the drive that detected the media change */
+/* Output: Z if assigned, NZ if no more active partitions available */
+/* (or no memory for the unit descriptor); in this case */
+/* the drive is left unmapped, unless it's the one in IY. */
+
+REMAP_DRIVE:
+	ld	a,(hl)
+	inc	hl
+	or	(hl)
+	jr	z,REMAP_NEW_UD
+
+	ld	a,(hl)	/* It's the drive that detected the media change */
+	dec	hl
+	ld	l,(hl)
+	ld	h,a
+	jr	REMAP_ASSIGN
+
+REMAP_NEW_UD:
+	dec	hl
+	push	bc
+	push	de
+	push	hl
+	call	CREATE_UD	/* Cy=0 here */
+	pop	hl
+	pop	de
+	pop	bc
+	ret	nz
+
+	ld	a,(iy+UD_SLOT)
+	ld	(ix+UD_SLOT),a
+	ld	a,(iy+UD_RAM_SEGMENT)
+	ld	(ix+UD_RAM_SEGMENT),a
+	ld	(ix+UD_DFLAGS),UFM_DB	/* AA_DO_ASSIGN sets the removable flag */
+
+	push	bc
+	push	hl
+	push	ix
+	pop	hl
+	call	REMAP_ASSIGN
+	pop	hl
+	pop	bc
+	ret	z
+
+	ld	b,0	/* No partition found: destroy the new unit descriptor */
+	call	Q_F_MAPDRV
+	or	1
+	ret
+
+/* HL = Unit descriptor, D = Device number */
+
+REMAP_ASSIGN:
+	ld	b,d
+	ld	d,0x04	/* AAFLAG_ACTIVE_ONLY */
+	call	Q_AUTO_ASPART
+	or	a
+	ret
+
+/* Check if a file hosted in a given drive is mounted. */
+/* Input:  C = Drive number (0 = A:, etc) */
+/* Output: NZ if a file hosted in the drive is mounted, Z otherwise */
+/* Preserves BC, DE, HL, IX, IY */
+
+HOSTS_MOUNT:
+	push	hl
+	push	bc
+	push	iy
+	ld	hl,UNIT_TAB+2
+	ld	b,MAX_UNITS
+HMNT_LOOP:
+	ld	a,(hl)
+	inc	hl
+	push	hl
+	ld	h,(hl)
+	ld	l,a
+	or	h
+	jr	z,HMNT_NEXT	/* Drive is unassigned */
+	push	hl
+	pop	iy
+	bit	UF_MNT,(iy+UD_FLAGS)
+	jr	z,HMNT_NEXT
+	ld	a,(iy+UD_MOUNT_DRIVE)
+	xor	c
+	jr	z,HMNT_FOUND
+HMNT_NEXT:
+	pop	hl
+	inc	hl
+	djnz	HMNT_LOOP
+	xor	a	/* Z: no mounted file */
+	jr	HMNT_END
+HMNT_FOUND:
+	pop	hl
+	inc	a	/* NZ: mounted file found (A was 0) */
+HMNT_END:
+	pop	iy
+	pop	bc
+	pop	hl
+	ret
+
+UNMAPALL:
 
 /* Unmap all the drives that are assigned to a given driver and device, */
 /* except the unit whose descriptor is passed in HL. */
@@ -2646,13 +2882,15 @@ Q_UNMAPALL:
 /* D = Device number */
 /* B = Driver slot */
 /* C = Driver segment */
+/* Output: A = Bitmask of the drives that were mapped to the device */
+/* (bit 0 = A:, etc), including the drive of the unit in HL */
 
 	push	bc
 	push	de
 	exx
 	pop	de
 	pop	hl
-	ld	c,0
+	ld	bc,0	/* B' = Drives bitmask, C' = Drive number */
 	exx
 
 	push	hl
@@ -2671,12 +2909,13 @@ UNMAP_LOOP:
 	jr	nz,UNMAP_OK1
 	ld	a,h
 	cp	iyh
+	scf
 	jr	z,UNMAP_NEXT2	/* It is the unit not to be unassigned */
 UNMAP_OK1:
 
 	ld	a,h
 	or	l
-	jr	z,UNMAP_NEXT2	/* Drive is unassigned */
+	jr	z,UNMAP_NEXT2	/* Drive is unassigned (Cy=0 here) */
 
 	push	hl
 	pop	ix
@@ -2684,7 +2923,7 @@ UNMAP_OK1:
 	ld	a,(ix+UD_DFLAGS)
 	and	UFM_DB+UFM_GH+UFM_GL
 	cp	UFM_DB
-	jr	nz,UNMAP_NEXT2	/* Not msxdos driver, or ghost pair member */
+	jr	nz,UNMAP_NOT_OURS	/* Not msxdos driver, or ghost pair member */
 
 	exx
 	ld	a,(ix+UD_SLOT)
@@ -2702,22 +2941,31 @@ UNMAP_OK1:
 	push	hl
 	ld	b,0
 	call	Q_F_MAPDRV
+	cp	1	/* Cy=1 only if unmapped (it fails if it hosts a mounted file) */
 	pop	hl
 	pop	de
 	pop	bc
+	exx
+	jr	UNMAP_NEXT2
 
 UNMAP_NEXT:
 	exx
+UNMAP_NOT_OURS:
+	or	a
 UNMAP_NEXT2:
 	pop	bc
 	pop	hl
 	inc	hl
 	inc	hl
 	exx
-	inc	c
+	rr	b	/* The bit goes in from the left: after MAX_UNITS (8) */
+	inc	c	/* iterations bit 0 is drive A: */
 	exx
 	djnz	UNMAP_LOOP
 
+	exx
+	ld	a,b
+	exx
 	ret
 
 Q_F_MAPDRV:
@@ -2804,42 +3052,9 @@ MAP_NORDISK:
 
 /* Check if any file hosted in this drive is mounted */
 
-	push	hl
-	push	bc
-	push	ix
-	push	iy
-	ld	ix,UNIT_TAB+2
-	ld	b,8
-ISMNT:
-	ld	l,(ix)
-	ld	h,(ix+1)
-	ld	a,h
-	or	l
-	jr	z,ISMNT_NEXT
-	push	hl
-	pop	iy
-	bit	UF_MNT,(iy+UD_FLAGS)
-	jr	z,ISMNT_NEXT
-	ld	a,(iy+UD_MOUNT_DRIVE)
-	cp	c
-	jr	nz,ISMNT_NEXT
-
-	pop	iy
-	pop	ix
-	pop	bc
-	pop	hl
+	call	HOSTS_MOUNT
 	ld	a,E_FMNT
-	ret
-
-ISMNT_NEXT:
-	inc	ix
-	inc	ix
-	djnz	ISMNT
-
-	pop	iy
-	pop	ix
-	pop	bc
-	pop	hl
+	ret	nz
 
 	ld	e,c
 	push	de
@@ -3196,7 +3411,7 @@ MAP_DRV_CH:
 	ld	c,(iy+1)
 	ld	d,(iy+2)
 	ld	e,(iy+3)
-	call	Q_UNMAPALL
+	call	Q_REMAPALL
 	pop	bc
 	pop	iy
 	pop	hl
@@ -5446,8 +5661,7 @@ SHOW_DEVNUM:
 	ld	hl,DEV_MSG
 	call	PRINT_CALL_HELP
 	ld	a,(ix+4)
-	add	a,48
-	call	DO_CHPUT
+	call	PRDEC8
 	jr	OK_DEVNUM
 
 SHOW_REL:

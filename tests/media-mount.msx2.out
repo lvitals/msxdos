@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  A:\>mapdrv c: u
+  A:\>mapdrv d: 1 64 3-2:15
+  A:\>mapdrv c: 2 64 3-2:15
+  A:\>copy small.dsk c:
+  A:\>mapdrv e: c:small.dsk
+  A:\>vol c:
+   Volume in drive C: is DISK2P2
+  A:\>vol d:
+   Volume in drive D: is DISK2P1
+  A:\>dir/w e:
+   Volume in drive E: is SMALL
+   Drive mapped to file SMALL.DSK on C:
+
+   Directory of E:\
+
+   0 bytes in 0 files     354K free
+  A:\>.
+
+
+
+
+

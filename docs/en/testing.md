@@ -124,7 +124,11 @@ make -n test | grep -c '\.ok'
 | `help.msx1` | MSX1 128 KiB | `HELP` switches to 40 columns and unpacks a topic from `HELP.LIB`. |
 | `shell-call.msx2` | MSX2 | Kernel `CALL` statements run as shell commands (`CURDRV`, `LOCKDRV`) and return to DOS. |
 | `device.msx2` | MSX2 256 KiB | `DEVICE=RAMDISK.DRV` in `CONFIG.SYS` gives drive C:, which `COPY` and `DIR` use. A missing file, a non-driver file and an unknown line give MS-DOS style messages. |
-| `media-change.msx2` | MSX2 256 KiB | A test driver (`tests/mediachg.c`) changes its removable disk when C: and D:, its two partitions, are in use: the next access to C: finds the new disk, and D: is unmapped. |
+| `media-change.msx2` | MSX2 256 KiB | A test driver (`tests/mediachg.c`, device 64) changes its removable disk when C: and D:, its two partitions, are in use: C: and D: get the active partitions of the new disk, whichever drive finds it. D: is unmapped when the new disk has only one active partition, or cannot be read. |
+| `media-mount.msx2` | MSX2 256 KiB | The same, with a disk image of C: mounted in E:: C: keeps its partition, D: gets the other one, and E: can still be read. |
+| `shell-vars.msx2` | MSX2 256 KiB | `CD -` goes back to the right directory after `SET`, and `*.TXT` reaches the alias of the extension as typed. |
+| `shell-reboot.msx2` | MSX2 256 KiB | Programs that restart the DOS (`tests/reboot.c`) leave no memory taken in the shell. |
+| `copy-many.msx2` | MSX2 256 KiB | `COPY` and `TYPE` go through several files of 6000 bytes: their buffer leaves the search and the shell variables alone. |
 
 ### Core: BASIC and FDISK
 
@@ -161,6 +165,7 @@ make -n test | grep -c '\.ok'
 | `install-sdmapper` | `INSTALL.COM` installs on an empty 1 GB card, which then boots with no floppy. |
 | `install-fdisk` | `INSTALL.COM` menus: FDISK makes a 32 MB FAT12 and a FAT16 partition, and the system is installed on the first. |
 | `chkdsk-lfn` | `CHKDSK /F` on a card with VFAT long names, in the root and in a directory, reports no error and leaves the card byte for byte as it was. |
+| `big-file` | A file of 2600 MB on a 4095 MB card (`tests/bigfile.c`): reads and writes across 2 GB, appends, seeks, `_GETCLUS` above cluster 8002h; `fatcheck` finds no error in the card. |
 | `install-sunrise-fmsx` | `INSTALL.COM` on the Sunrise slave; the next boot is from the slave, which becomes C:. |
 
 ## Continuous integration

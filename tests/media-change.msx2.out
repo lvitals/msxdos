@@ -1,25 +1,25 @@
 mode 0
-
-  A:\>mapdrv d: 2 1 3-2:15
-  A:\>dir/w c:
-   Volume in drive C: is DISK1P1
-   Directory of C:\
-
-   0 bytes in 0 files     5120 bytes fr
-  ee
-  A:\>dir/w d:
    Volume in drive D: is DISK1P2
-   Directory of D:\
-
-   0 bytes in 0 files     5120 bytes fr
-  ee
-  A:\>dir/w c:
+  A:\>vol d:
+   Volume in drive D: is DISK2P2
+  A:\>vol c:
    Volume in drive C: is DISK2P1
-   Directory of C:\
+  A:\>vol c:
+   Volume in drive C: is DISK1P1
+  A:\>vol d:
 
-   0 bytes in 0 files     5120 bytes fr
-  ee
-  A:\>dir/w d:
+  *** Invalid drive
+  A:\>mapdrv d: 2 64 3-2:15
+  A:\>vol d:
+   Volume in drive D: is DISK1P2
+  A:\>vol c:
+
+  Not ready reading drive C:
+  Abort or Retry (A/R)? a
+
+  *** Disk operation aborted
+  A:\>
+  A:\>vol d:
 
   *** Invalid drive
   A:\>.

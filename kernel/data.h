@@ -135,6 +135,8 @@
 
 #define DSK_CHK		0xF2EC	/* Disk check control flag */
 
+#define RAM_DATE	0xF2ED	/* Date with no clock chip, in FAT format (set by CLK_INIT) */
+
 #define MFLAGS		0xF2EF	/* Miscellaneous flags */
 #define FASTOUT		0	/* bit 0: set for fast STROUT */
 #define FIRSTLD		1	/* bit 1: set while booting MSXDOS.SYS for the first time */
@@ -327,7 +329,7 @@
 #define F_MAPDRV	0x418B
 #define F_Z80MODE	0x418E
 
-#define UNMAPALL	0x4191
+#define REMAPALL	0x4191
 
 #define DOSV1		0x4194
 
