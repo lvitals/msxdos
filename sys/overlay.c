@@ -22,7 +22,6 @@ P3BDOS = 0xF37D
 OVERLAY_SIGNON:
 	.ascii	"IO.SYS version "
 	.db	VERSION+48, 46, 48
-	.ascii	" beta 2"
 	.db	CR, LF
 	.ascii	"Copyright ("
 	.db	CRYEAR/1000 % 10 +48

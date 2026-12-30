@@ -6,7 +6,7 @@ A disk operating system for MSX computers (MSX1, MSX2, MSX2+ and turbo R),
 written in C99 with inline Z80 assembly and built with `make` and the
 [alefc](https://github.com/lvitals/alef) toolchain.
 
-**Version:** 3.0 beta 2
+**Version:** 3.0
 
 - **One kernel for every medium.** The same `IO.SYS`, `MSXDOS.SYS` and
   `COMMAND.COM` boot from a floppy, an SD card or an IDE disk.

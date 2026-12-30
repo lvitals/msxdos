@@ -182,18 +182,7 @@ S_DSKBASIC:
 	.ascii	" BASIC"
 	.db	0
 
-	.ascii	"Copyright (C) "
-	.db	R_YEAR/1000 % 10 + 48
-	.db	R_YEAR/ 100 % 10 + 48
-	.db	R_YEAR/  10 % 10 + 48
-	.db	R_YEAR      % 10 + 48
-	.ascii	" Zetaman"
-	.db	0
-
-	.db	R_DATE/1000 % 10 + 48
-	.db	R_DATE/ 100 % 10 + 48
-	.db	R_DATE/  10 % 10 + 48
-	.db	R_DATE      % 10 + 48
+	.ascii	"Copyright (C) 2014 Zetaman"
 	.db	0
 
 BIOS_STAT:
