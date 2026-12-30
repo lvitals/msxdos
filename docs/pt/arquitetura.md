@@ -50,7 +50,7 @@ sistema de arquivos ou o shell.
 | Máquina | Resultado |
 |---|---|
 | 32 ou 48 KiB de RAM | Memória insuficiente: o sistema não parte. |
-| 64 KiB, sem mapper | **Modo DOS 1**: roda o kernel da Disk ROM, e o `COMMAND.COM` trabalha pelas funções de FCB, com a maior parte dos seus comandos. |
+| 64 KiB, sem mapper | **Modo DOS 1**: roda o nosso [kernel DOS 1](internos/kernel.md#o-kernel-dos-1), pequeno, e o `COMMAND.COM` trabalha pelas funções de FCB, com a maior parte dos seus comandos. |
 | 128 KiB ou mais com memory mapper | **Kernel completo**: o `IO.SYS` instala o `MSXDOS.SYS`, e os bancos revezam num segmento da mapper. |
 | MSX1 64 KiB + SD Mapper com a RAM ligada | Kernel completo na mapper de 512 KiB do cartucho. |
 

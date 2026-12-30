@@ -245,7 +245,7 @@ BAS10:
 /* parentheses, as they are typed; else */
 /* each one, separated by blanks or commas, a number (a digit, &, or a */
 /* sign and a digit first) or a quoted string as it is, any other word as */
-/* a string: BOOTKEYS 4 is _BOOTKEYS(4), IDRIVER A:\X.DRV is */
+/* a string: SETSCREEN 1 is _SETSCREEN(1), IDRIVER A:\X.DRV is */
 /* _IDRIVER("A:\X.DRV"). */
 KCALL:
 	ld	a,(BATHNDL)	/* FFh: no batch file. */

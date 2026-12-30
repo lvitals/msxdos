@@ -191,19 +191,7 @@ static const char HELP_TEXTS[] =
 	"  2: Silent mode\r\n"
 	"  4: Use <pointer>,<length> syntax\r\n"
 	"\000"
-	/* HLP_BOOTKEYS (6) */
-	"BOOTKEYS([<keys>])\r\n"
-	"\r\n"
-	"Set the boot keys whose meaning is\001"
-	"inverted, in the persistent storage.\r\n"
-	"\r\n"
-	"<keys>: sum of 2 4 8 16 32 64 128 for\001"
-	"the keys 1 to 7,\r\n"
-	"&H1000 for SHIFT, &H2000 for CTRL.\r\n"
-	"-1: not set, use the ones in the ROM.\r\n"
-	"-2 or nothing: show the current state.\r\n"
-	"\000"
-	/* HLP_SETSCREEN (7) */
+	/* HLP_SETSCREEN (6) */
 	"SETSCREEN([<items>])\r\n"
 	"\r\n"
 	"Keep the screen parameters in the\001"
@@ -215,11 +203,10 @@ static const char HELP_TEXTS[] =
 	"-1: remove the stored parameters.\r\n"
 	"0 or nothing: show what's stored.\r\n"
 	"\000"
-	/* HLP_MSXDOS (8) */
+	/* HLP_MSXDOS (7) */
 	"\r\n"
 	"Available MSXDOS CALL commands:\r\n"
 	"\r\n"
-	"_BOOTKEYS()\r\n"
 	"_CHDRV (same as MSX-DOS 2,\001"
 	"        but works in DOS 1 mode)\r\n"
 	"_CURDRV\r\n"

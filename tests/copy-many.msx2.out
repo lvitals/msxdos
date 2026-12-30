@@ -15,7 +15,7 @@ mode 0
   B       .DSK    C       .DSK
   sub             A       .BAK
   B       .BAK    C       .BAK
-   231K in 10 files       474K free
+   238K in 10 files       466K free
   A:\>copy a.bak a.txt
   A:\>type *.txt >nul
   A:\>cd sub

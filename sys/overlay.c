@@ -13,6 +13,8 @@ IO_PROBE_KERNEL:
 	jp	OVERLAY_PROBE_ENTRY
 IO_PUBLISH_KERNEL:
 	jp	OVERLAY_PUBLISH_ENTRY
+IO_DOS1_KERNEL:
+	jp	DOS1_INSTALL	/* (dos1.c) */
 
 P3BDOS = 0xF37D
 
@@ -135,14 +137,10 @@ OVERLAY_HOST_MAPPER:
 	call	P3BDOS
 	inc	a
 	ret	z
-	ld	hl,OVERLAY_FCB+16
-	ld	a,(hl)
-	or	a
-	jp	nz,OVERLAY_CLOSE
-	inc	hl
-	ld	a,(hl)
+	ld	hl,OVERLAY_FCB+17	/* The banks, 114688 bytes, and the DOS 1 */
+	ld	a,(hl)	/* kernel after them (dos1.c). */
 	cp	0xC0
-	jp	nz,OVERLAY_CLOSE
+	jp	c,OVERLAY_CLOSE
 	inc	hl
 	ld	a,(hl)
 	cp	1
@@ -4374,12 +4372,12 @@ OVERLAY_FW_PROBE:
 	ld	a,(ix+2)
 	or	(ix+3)
 	jp	nz,OVERLAY_CLOSE
-	ld	a,(ix+4)	/* 114688 bytes */
-	or	(ix+7)
+	ld	a,(ix+7)	/* 114688 bytes, or more: see above */
+	or	a
 	jp	nz,OVERLAY_CLOSE
 	ld	a,(ix+5)
 	cp	0xC0
-	jp	nz,OVERLAY_CLOSE
+	jp	c,OVERLAY_CLOSE
 	ld	a,(ix+6)
 	cp	1
 	jp	nz,OVERLAY_CLOSE

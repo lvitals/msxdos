@@ -10,9 +10,9 @@ pede uma decisão explícita.
 
 - **Um kernel só.** Há uma implementação do BDOS, do sistema de arquivos e
   dos serviços do kernel. `build/kernel/msxdos.base` é a imagem canônica dos
-  sete bancos, e `build/sys/MSXDOS.SYS` é cópia byte a byte dela.
-  Uma exceção está decidida e não implementada: um kernel DOS 1 pequeno para
-  64 KiB sem mapper ([trabalho-futuro.md](../trabalho-futuro.md#um-kernel-dos-1-próprio)).
+  sete bancos, e `build/sys/MSXDOS.SYS` começa com uma cópia
+  byte a byte dela. A única exceção é um kernel DOS 1 pequeno para 64 KiB sem
+  mapper, depois dos sete bancos ([O kernel DOS 1](#o-kernel-dos-1)).
 - **O meio nunca escolhe o kernel.** O disquete (`.dsk`) e a imagem de disco
   (`.img`) têm os mesmos `IO.SYS`, `MSXDOS.SYS` e `COMMAND.COM`. O meio só
   escolhe o bootstrap e o driver de bloco.
@@ -39,7 +39,7 @@ pede uma decisão explícita.
 | Máquina | Modo |
 |---|---|
 | 32 ou 48 KiB | não suportado: a máquina fica no Disk BASIC |
-| 64 KiB sem mapper | modo DOS 1: o kernel da Disk ROM da máquina, com a parte DOS 1 do `COMMAND.COM` |
+| 64 KiB sem mapper | modo DOS 1: [o kernel DOS 1](#o-kernel-dos-1), com a parte DOS 1 do `COMMAND.COM` |
 | 128 KiB ou mais com mapper | kernel completo: os bancos revezam num segmento da mapper |
 | 256 KiB ou mais | kernel completo com os nove segmentos reservados de uma vez |
 
@@ -175,6 +175,38 @@ arredondado para par, mais 2 bytes de cabeçalho):
 | vetor de handles | `MAX_FILE_HANDLES`+1 = 64 | 66 |
 | item de ambiente | nome + valor + 4 | par + 2 |
 
+## O kernel DOS 1
+
+Em 64 KiB sem mapper, quem atende o `0005h` é o `kernel/dos1/dos1.c`, e a Disk
+ROM fica só com o hardware (`DSKIO`, `DSKCHG`, `GETDPB`). O modo DOS 1 é assim
+igual em toda máquina.
+
+- **Alcance:** FAT12, FCB, funções `00h`-`1Bh`, `21h`-`24h`, `26h`-`28h` e
+  `2Ah`-`30h`. Sem subdiretórios, handles nem ambiente. Foi escrito a partir da
+  documentação pública e de testes de comportamento, não do código de outro
+  kernel. É em assembly: em C não cabia.
+- **No disco:** em `1C000h` do `MSXDOS.SYS`, depois dos sete bancos, com a sua
+  tabela de relocação (`dostool relocs`). No `IO.SYS` não há lugar, porque o
+  setor de boot carrega no máximo 15 872 bytes.
+- **Na memória:** 5 888 bytes (`D1MAX` no `Makefile`; mais que isso é erro de
+  build), logo abaixo da parte residente do `IO.SYS`. Os buffers de disco são
+  os do kernel da Disk ROM, que de outro modo ficariam parados. A pilha é na
+  página 3, porque um driver pode se mapear nas páginas 1 e 2.
+- **Custo, medido** em um MSX1 de 64 KiB no fMSX: o `(0006h)` que um programa
+  vê vai de `C3D0h` para `ACD0h`. A TPA vai de 49 872 para 43 984 bytes.
+- **Instalação:** `sys/dos1.c`. O kernel da Disk ROM continua se ela for DOS 2,
+  ou se o nosso não estiver no `MSXDOS.SYS`.
+- **BASIC:** o `BASIC` devolve os discos ao kernel da Disk ROM, e o
+  `CALL SYSTEM` instala o nosso de novo.
+
+Ele dá as mesmas respostas que o kernel de uma Disk ROM (`tests/dos1fn.c`),
+exceto que:
+
+- a `24h` calcula o registro aleatório como na documentação; a da ROM dá sempre 1;
+- um arquivo só de leitura não pode ser sobrescrito, apagado nem renomeado;
+- não se cria um arquivo com o nome de um diretório;
+- o TAB conta a coluna como as outras funções.
+
 ## Instalação e publicação
 
 O `IO.SYS` instala o kernel como uma transação. Nada fica visível para os
@@ -182,7 +214,7 @@ programas antes de todos os passos passarem, e qualquer falha volta ao estado
 da partida.
 
 1. **Carga.** O `sys/overlay.c` abre o `MSXDOS.SYS`, confere o tamanho
-   (114 688 bytes), as assinaturas `AB` e `DOS3` e os cabeçalhos e IDs dos
+   (114 688 bytes, e depois o kernel DOS 1), as assinaturas `AB` e `DOS3` e os cabeçalhos e IDs dos
    sete bancos, e o lê como uma sequência contígua de setores.
 2. **Reserva.** Ele detecta a mapper (EXTBIO `0401h`/`0402h`), reserva os
    segmentos e carrega os bancos. O `RAM_CHGBNK` é aplicado só às cópias em
@@ -255,7 +287,7 @@ kernel publicado e inicia o mesmo `COMMAND.COM` (`tests/basic-roundtrip.*`,
 
 Algumas instruções `CALL` do kernel também funcionam como comandos do shell,
 sem o `CALL`: `FDISK`, `MAPDRVL`, `LOCKDRV`, `IDRIVER`, `UDRIVER`,
-`BOOTKEYS`, `EMUKILL`, `SETSCREEN`, `CURDRV` e `MSXDOS` (`command/tables.c`,
+`EMUKILL`, `SETSCREEN`, `CURDRV` e `MSXDOS` (`command/tables.c`,
 `KCALLTAB`). O shell entra no BASIC com `_NOME(...)` no buffer em `80h`. O
 kernel executa a linha sem título e sem limpar a tela, e volta ao DOS como o
 `CALL SYSTEM`, também depois de um erro (`tests/shell-call.msx2`).

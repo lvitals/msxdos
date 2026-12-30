@@ -10,9 +10,9 @@ needs an explicit decision.
 
 - **One kernel.** There is one implementation of the BDOS, the file system
   and the kernel services. `build/kernel/msxdos.base` is the canonical image
-  of the seven banks, and `build/sys/MSXDOS.SYS` is a byte-for-byte copy of
-  it. One exception is decided and not implemented: a small DOS 1 kernel for
-  64 KiB without a mapper ([future-work.md](../future-work.md#a-dos-1-kernel-of-our-own)).
+  of the seven banks, and `build/sys/MSXDOS.SYS` starts with a byte-for-byte
+  copy of it. The one exception is a small DOS 1 kernel for 64 KiB without a
+  mapper, after the seven banks ([The DOS 1 kernel](#the-dos-1-kernel)).
 - **The medium never chooses the kernel.** The floppy (`.dsk`) and the disk
   image (`.img`) contain the same `IO.SYS`, `MSXDOS.SYS` and `COMMAND.COM`.
   The medium only selects the bootstrap and the block driver.
@@ -38,7 +38,7 @@ needs an explicit decision.
 | Machine | Mode |
 |---|---|
 | 32 or 48 KiB | not supported: the machine stays in Disk BASIC |
-| 64 KiB without mapper | DOS 1 mode: the machine's Disk ROM kernel, with the DOS 1 part of `COMMAND.COM` |
+| 64 KiB without mapper | DOS 1 mode: [the DOS 1 kernel](#the-dos-1-kernel), with the DOS 1 part of `COMMAND.COM` |
 | 128 KiB or more with mapper | full kernel: the banks take turns in a mapper segment |
 | 256 KiB or more | full kernel with all nine segments reserved at once |
 
@@ -171,6 +171,38 @@ plus a 2-byte header):
 | handle vector | `MAX_FILE_HANDLES`+1 = 64 | 66 |
 | environment item | name + value + 4 | even + 2 |
 
+## The DOS 1 kernel
+
+In 64 KiB without a mapper, `0005h` is served by `kernel/dos1/dos1.c`, and
+the Disk ROM is left with the hardware only (`DSKIO`, `DSKCHG`, `GETDPB`).
+DOS 1 mode is then the same on every machine.
+
+- **Scope:** FAT12, FCBs, functions `00h`-`1Bh`, `21h`-`24h`, `26h`-`28h` and
+  `2Ah`-`30h`. No subdirectories, handles or environment. It is written from
+  the public documentation and from tests of the behavior, not from the code
+  of any other kernel. It is in assembly: in C it did not fit.
+- **On disk:** at `1C000h` of `MSXDOS.SYS`, after the seven banks, with its
+  relocation table (`dostool relocs`). `IO.SYS` has no room for it, because
+  the boot sector loads 15 872 bytes at most.
+- **In memory:** 5 888 bytes (`D1MAX` in the `Makefile`; more is a build
+  error), right below the resident part of `IO.SYS`. Its disk buffers are the
+  ones of the Disk ROM kernel, which stay free otherwise. Its stack is in
+  page 3, because a driver may map itself in pages 1 and 2.
+- **Cost, measured** on a 64 KiB MSX1 in fMSX: `(0006h)`, as a program sees
+  it, goes from `C3D0h` to `ACD0h`. The TPA goes from 49 872 to 43 984 bytes.
+- **Installation:** `sys/dos1.c`. The kernel of the Disk ROM stays if that is
+  a DOS 2 one, or if ours is not in `MSXDOS.SYS`.
+- **BASIC:** `BASIC` gives the disks back to the Disk ROM kernel, and
+  `CALL SYSTEM` installs ours again.
+
+It gives the same answers as a Disk ROM kernel (`tests/dos1fn.c`), except
+that:
+
+- `24h` computes the random record as documented; the ROM's always gives 1;
+- a read-only file cannot be written over, deleted or renamed;
+- a file cannot be created with the name of a directory;
+- TAB counts the column as the other functions do.
+
 ## Installation and publication
 
 `IO.SYS` installs the kernel as a transaction. Nothing is visible to
@@ -178,7 +210,7 @@ programs until every step has passed, and any failure rolls back to the
 boot state.
 
 1. **Load.** `sys/overlay.c` opens `MSXDOS.SYS`, checks its size
-   (114 688 bytes), the `AB` and `DOS3` signatures and the headers and IDs of
+   (114 688 bytes, and then the DOS 1 kernel), the `AB` and `DOS3` signatures and the headers and IDs of
    the seven banks, and reads it as one contiguous run of sectors.
 2. **Reserve.** It detects the mapper (EXTBIO `0401h`/`0402h`), reserves the
    segments and loads the banks. `RAM_CHGBNK` is applied only to the RAM
@@ -251,7 +283,7 @@ and starts the same `COMMAND.COM` (`tests/basic-roundtrip.*`,
 `tests/basic-dsk.*`).
 
 Some kernel `CALL` statements also work as shell commands, without `CALL`:
-`FDISK`, `MAPDRVL`, `LOCKDRV`, `IDRIVER`, `UDRIVER`, `BOOTKEYS`, `EMUKILL`,
+`FDISK`, `MAPDRVL`, `LOCKDRV`, `IDRIVER`, `UDRIVER`, `EMUKILL`,
 `SETSCREEN`, `CURDRV` and `MSXDOS` (`command/tables.c`, `KCALLTAB`). The
 shell enters BASIC with `_NAME(...)` in the buffer at `80h`. The kernel runs
 the line without a title or a screen clear, and returns to DOS as

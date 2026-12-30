@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>dos1err
+  drive 01 error 02
+  drive 01 error 02
+  drive 01 error 02
+  drive 01 error 02
+  tries 02
+  Not ready error reading drive B
+  Abort, Retry or Ignore? r
+  Not ready error reading drive B
+  Abort, Retry or Ignore? a
+  A:\>vol
+   Volume in drive A: is MSXDOS
+  A:\>.
+
+
+
+
+
+
+
+
+

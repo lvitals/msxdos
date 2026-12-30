@@ -84,7 +84,6 @@ YENSLASH . yen sign as backslash
 Z80MODE .. Z80 mode of a driver
 
 COMMANDS OF THE KERNEL
-BOOTKEYS . inverted boot keys
 CURDRV ... the current drive
 EMUKILL .. ends disk emulation
 FDISK .... partitions a disk
@@ -100,7 +99,6 @@ CHKDSK ... checks a disk
 CONCLUS .. is a file contiguous?
 DELALL ... empties a drive
 DISKCOPY . copies a whole disk
-DOSBOOT .. boot keys and kernels
 DRVROP ... loads/removes a driver
 DRVTEST .. tests a driver
 EDLIN .... the line editor

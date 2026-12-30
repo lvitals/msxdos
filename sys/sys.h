@@ -54,6 +54,12 @@
 #define RDO_Y		19
 #define RD_PAGES	3	/* pages of the TPA top it takes */
 
+/* The DOS 1 kernel (kernel/dos1), a page start: its entries */
+#define D1K_ENTRY	6	/* the DOS entry, for (0006h) */
+#define D1K_REMOVE	9	/* before BASIC: the Disk ROM takes over */
+#define D1K_INSTALL	12
+#define D1K_VECTORS	15	/* its error routines, at a new start */
+
 /* the version of the file */
 #define VERSION		3
 #define RELEASE		0	/* high byte and low byte: the two digits */

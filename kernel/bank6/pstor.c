@@ -1,23 +1,18 @@
 #include "kernel.h"
 
 __asm
-	.globl	Q_PS_BOOT, Q_PS_GET_EMU, Q_PS_SCREEN, Q_F_PSOPS, Q_CBOOTKEYS, Q_CEMUKILL
+	.globl	Q_PS_GET_EMU, Q_PS_SCREEN, Q_F_PSOPS, Q_CEMUKILL
 	.globl	Q_CSETSCREEN, Q_CALL_EXTRA
 	.text
 /* Persistent storage: a small non-volatile area offered by the master */
-/* controller, where msxdos keeps the boot key inverters, the pointer to */
+/* controller, where msxdos keeps the pointer to */
 /* the emulation data file for the persistent disk emulation mode, and the */
 /* screen parameters. */
 
 /* The data lives in the first sector of the file _MSXDOS.PSF, in the root */
 /* directory of the first partition (or of the partitionless filesystem) of the */
 /* first suitable device of the driver. The code here finds the file by itself, */
-/* without the help of the DOS filesystem layer, since it must work before the */
-/* driver and the system are initialized; all the driver needs to provide is the */
-/* READ_BEFORE_INIT device query. A driver that doesn't implement it loses only */
-/* the boot key inverters, which are the one thing that has to be known before */
-/* the driver is initialized: everything else reaches the file later through the */
-/* regular READ_WRITE routine. */
+/* without the help of the DOS filesystem layer. */
 
 /* The storage is therefore always one sector of 512 bytes. The information */
 /* returned by the PSOPS_GET_INFO operation still describes it in full (size, */
@@ -30,8 +25,7 @@ __asm
 /* +0:  "MSXDOS",0 */
 /* +7:  Size of the data, including the signature and the checksum (2 bytes) */
 /* +9:  Data format version */
-/* +10: Boot key inverters, same format as KEYS_INV_0/1 in init.c */
-/* (2 bytes, FFFFh = not configured) */
+/* +10: Reserved, FFFFh (2 bytes: the boot key inverters of Nextor) */
 /* +12: Persistent emulation: device number (0 or FFh = no emulation) */
 /* +13: Persistent emulation: absolute sector number (4 bytes) */
 /* +17: Persistent emulation: emulation flags */
@@ -225,9 +219,7 @@ PSC_OLDP2 = (77)
 #endif
 PSC_LENGTH = (78)
 
-PSF_EARLY = 0	/* Set => the driver is not initialized yet */
-/* (bit 1 is free) */
-PSF_RAMKEYS = 2	/* PS_BOOT: the boot keys came from RAM */
+/* (bits 0 to 2 are free) */
 PSF_NOFILE = 3	/* File backend: the file doesn't exist yet */
 PSF_VALID = 4	/* CALL commands: the data in the buffer is valid */
 
@@ -258,165 +250,6 @@ RG9SAV = 0xFFE8	/* Saved copy of VDP register 9 */
 RG18SAV = 0xFFF1	/* Saved copy of VDP register 18 */
 CLOCK_ADDR = 0xB4	/* Ports of the clock chip */
 CLOCK_DATA = 0xB5
-
-/* PS_BOOT: finish the calculation of the boot keys. */
-
-/* This is called by the first msxdos kernel that gets initialized, right */
-/* after it has stored the raw state of the keys (from the keyboard, or from */
-/* the one-time boot keys in RAM) in BOOTKEYS. The driver is not initialized */
-/* yet, so only queries that work in that state are used. */
-
-/* - If the keys come from the keyboard, the keys that have their inverter */
-/* set are inverted. The inverters come from the persistent storage if */
-/* they are configured there, otherwise from the ROM. */
-/* - If a pointer for disk emulation mode is in place, its flags byte can */
-/* force CTRL, SHIFT and/or "7". The pointer is the one in RAM for one-time */
-/* emulation or else the one in the persistent storage. */
-/* - The persistent storage isn't read at all if the "0" key is pressed. */
-
-/* Entry:    A = Slot of this kernel */
-/* C = 0 if the keys come from the keyboard, else from RAM */
-/* E = KEYS_INV_0, D = KEYS_INV_1 */
-/* Returns:  BOOTKEYS updated */
-/* Corrupts: AF, BC, DE, HL, IX, IY, AF', BC', DE', HL' */
-
-Q_PS_BOOT:
-	ex	af,af
-	exx
-	ld	hl,-(PSC_LENGTH+512)
-	add	hl,sp
-	ld	sp,hl
-	call	PS_INIT_CTX
-	exx
-	ex	af,af
-
-	ld	(ix+PSC_SLOT),a
-	ld	(ix+PSC_INV),e
-	ld	(ix+PSC_INV+1),d
-	set	PSF_EARLY,(ix+PSC_FLAGS)
-	ld	a,c
-	or	a
-	jr	z,PSB_KEYB
-	set	PSF_RAMKEYS,(ix+PSC_FLAGS)
-PSB_KEYB:
-
-	push	ix
-	pop	hl
-	ld	bc,PSC_LENGTH
-	add	hl,bc
-	ld	(ix+PSC_BUF),l	/* The buffer is in the stack too, */
-	ld	(ix+PSC_BUF+1),h	/* right after the work area */
-
-/* --- Read the persistent storage unless "0" is pressed. */
-/* D = emulation device number and E = emulation flags */
-/* from the storage, both zero if there's none. */
-
-	ld	de,0
-	ld	a,(BOOTKEYS)
-	rrca
-	jr	c,PSB_NO_STOR
-
-	call	PS_READ_DATA
-	ld	de,0
-	jr	nz,PSB_NO_STOR
-
-	call	PS_IY_BUF
-	ld	d,(iy+PSD_EMU_DEVICE)
-	ld	e,(iy+PSD_EMU_FLAGS)
-
-	ld	a,(iy+PSD_KEYS)	/* Use the stored inverters */
-	and	(iy+PSD_KEYS+1)	/* if they are configured */
-	inc	a
-	jr	z,PSB_NO_STOR
-	ld	a,(iy+PSD_KEYS)
-	ld	(ix+PSC_INV),a
-	ld	a,(iy+PSD_KEYS+1)
-	ld	(ix+PSC_INV+1),a
-PSB_NO_STOR:
-
-/* --- Note whether the storage holds an emulation pointer, so that the */
-/* boot menu knows if its "0" option has any effect at all */
-
-	ld	a,d
-	or	a
-	jr	z,PSB_GOT_EMUP
-	inc	a
-	jr	z,PSB_GOT_EMUP
-	ld	a,1
-PSB_GOT_EMUP:
-	ld	(PS_EMU_PRESENT),a
-
-/* --- Apply the inverters, only to keys coming from the keyboard */
-
-	bit	PSF_RAMKEYS,(ix+PSC_FLAGS)
-	jr	nz,PSB_INV_DONE
-
-	ld	hl,BOOTKEYS
-	ld	a,(ix+PSC_INV)
-	and	PSD_KEYSM_LOW
-	xor	(hl)
-	ld	(hl),a
-
-	ld	hl,BOOTKEYS+4
-	ld	a,(ix+PSC_INV+1)
-	and	PSD_KEYSM_HIGH
-	xor	(hl)
-	ld	(hl),a
-PSB_INV_DONE:
-
-/* --- Get the flags of the emulation pointer that will be used: */
-/* the one in RAM, else the one in the storage */
-
-	push	de
-	ld	hl,EMU_RAM_ADDRESS
-	ld	de,PS_EMU_SIG
-	ld	b,PS_EMU_SIG_END-PS_EMU_SIG
-	call	PS_COMPARE
-	pop	de
-	jr	nz,PSB_STOR_PTR
-	ld	a,(EMU_RAM_ADDRESS+0x11)
-	jr	PSB_GOT_FLAGS
-
-PSB_STOR_PTR:
-	ld	a,d
-	or	a
-	jr	z,PSB_END	/* No pointer in the storage */
-	inc	a
-	jr	z,PSB_END
-	ld	a,e
-
-/* --- Force CTRL, SHIFT and "7" as requested by the flags */
-
-PSB_GOT_FLAGS:
-	ld	c,0
-	bit	EF_FORCE_CTRL,a
-	jr	z,PSB_NO_CTRL
-	set	5,c
-PSB_NO_CTRL:
-	bit	EF_FORCE_SHIFT,a
-	jr	z,PSB_NO_SHIFT
-	set	4,c
-PSB_NO_SHIFT:
-	ld	b,a
-	ld	hl,BOOTKEYS+4
-	ld	a,(hl)
-	or	c
-	ld	(hl),a
-	bit	EF_FORCE_7,b
-	jr	z,PSB_END
-	ld	hl,BOOTKEYS
-	set	7,(hl)
-
-PSB_END:
-	ld	hl,PSC_LENGTH+512
-	add	hl,sp
-	ld	sp,hl
-	ret
-
-PS_EMU_SIG:
-	.ascii	"MSXDOS_EMU_DATA"
-	.db	0
-PS_EMU_SIG_END:
 
 /* PS_GET_EMU: get the pointer for the persistent disk emulation mode. */
 
@@ -955,26 +788,6 @@ PS_SEL_NEXT:
 	ld	(ix+PSC_SEC+2),a
 	ld	(ix+PSC_SEC+3),a
 
-	bit	PSF_EARLY,(ix+PSC_FLAGS)
-	jr	z,PS_SEL_LATE
-
-/* * Driver not initialized: all we can do is to try to read. */
-/* The driver fails the read with "invalid device" */
-/* also for the devices it wants to exclude. */
-
-	call	PS_RDSEC
-	ret	z
-	cp	E_IDEVN
-	jr	z,PS_SEL_NEXT
-	cp	E_NRDY
-	jr	z,PS_SEL_NEXT
-	cp	DRIVER_RESULT_INVALID_DEVICE
-	jr	z,PS_SEL_NEXT
-	jr	PS_RET_NZ
-
-/* * Driver initialized: ask it about the device */
-
-PS_SEL_LATE:
 	call	PS_HL_BUF
 	ld	a,DEVICE_QUERY_GET_PARAMS
 	ld	c,(ix+PSC_DEV)
@@ -1376,17 +1189,6 @@ PS_RDSEC:
 	ex	de,hl	/* DE = Address of the sector number */
 	call	PS_HL_BUF
 
-	bit	PSF_EARLY,(ix+PSC_FLAGS)
-	jr	z,PS_RDSEC_LATE
-
-	ld	a,DEVICE_QUERY_READ_BEFORE_INIT
-	ld	c,(ix+PSC_DEV)
-	ld	b,1
-	call	PS_DEVQ
-	or	a
-	ret
-
-PS_RDSEC_LATE:
 	ld	a,(ix+PSC_DEV)
 	ld	bc,0x100	/* One sector, no media ID */
 	or	a	/* NC = read */
@@ -2254,161 +2056,14 @@ PSINV_DOS1_BUSY:
 /* They work on the data stored by msxdos through the _PSOPS function call, */
 /* with the work area and the buffer in the stack. */
 
-/* CALL BOOTKEYS            - Show usage information */
-/* CALL BOOTKEYS()          - Show the current state */
-/* CALL BOOTKEYS(-2)        - Same */
-/* CALL BOOTKEYS(-1)        - Set the inverters as not configured, */
-/* the ones in the ROM will be used */
-/* CALL BOOTKEYS(<value>)   - Set the inverters, same format as the /k */
-/* parameter of mknexrom (KEYS_INV_0/1 in init.c) */
-
-Q_CBOOTKEYS:
-	ld	e,HLP_BOOTKEYS
-	call	GET_PARENT_OR_HELP6
-
-	dec	hl
-	ld	ix,CHRGTR
-	call	BASIC_ROUT6
-	cp	41
-	jr	nz,CBK_VALUE
-	inc	hl
-	ld	de,-2
-	jr	CBK_GO
-CBK_VALUE:
-	ld	ix,FRMQNT
-	call	BASIC_ROUT6	/* DE = Value */
-	push	de
-	ld	a,41
-	call	SYNCHR6
-	pop	de
-CBK_GO:
-
-/* The value is -1, -2, or has bits of existing keys only */
-
-	ld	a,d
-	and	e
-	inc	a
-	jr	z,CBK_VALUE_OK	/* -1 */
-	ld	a,d
-	inc	a
-	jr	nz,CBK_VALUE_CHK
-	ld	a,e
-	cp	-2
-	jr	z,CBK_VALUE_OK
-CBK_VALUE_CHK:
-	ld	a,e
-	and	+(~ PSD_KEYSM_LOW)&0xFF
-	jr	nz,CBK_BAD_VALUE
-	ld	a,d
-	and	+(~ PSD_KEYSM_HIGH)&0xFF
-	jr	z,CBK_VALUE_OK
-CBK_BAD_VALUE:
-	ld	e,5	/* "Illegal function call" */
-	jp	BASIC_ERR6
-CBK_VALUE_OK:
-
-	call	PSCALL_OPEN	/* The value goes to PSC_INV */
-	jp	c,PSCALL_CLOSE
-
-	ld	a,(ix+PSC_INV)
-	cp	-2
-	jr	nz,CBK_SET
-	ld	a,(ix+PSC_INV+1)
-	inc	a
-	jr	z,CBK_SHOW
-
-/* --- Set the inverters */
-
-CBK_SET:
-	bit	PSF_VALID,(ix+PSC_FLAGS)
-	call	z,PS_INIT_DATA
-	call	PS_IY_BUF
-	ld	a,(ix+PSC_INV)
-	ld	(iy+PSD_KEYS),a
-	ld	a,(ix+PSC_INV+1)
-	ld	(iy+PSD_KEYS+1),a
-	call	PSCALL_SAVE
-	jp	PSCALL_CLOSE
-
-/* --- Show the state */
-
-CBK_SHOW:
-	ld	hl,PSTOR_FILE_S
-	call	PRINT_CALL_HELP
-	ld	a,(ix+PSC_DEV)
-	call	PRDEC6
-	ld	hl,PS_CRLF_S
-	call	PRINT_CALL_HELP
-
-	ld	hl,KEYS_NOCONF_S
-	bit	PSF_VALID,(ix+PSC_FLAGS)
-	jr	z,CBK_SHOW_END
-	call	PS_IY_BUF
-	ld	e,(iy+PSD_KEYS)
-	ld	d,(iy+PSD_KEYS+1)
-	ld	a,d
-	and	e
-	inc	a
-	jr	z,CBK_SHOW_END
-
-	ld	hl,KEYS_INV_S
-	call	PRINT_CALL_HELP
-	ld	hl,KEYS_NONE_S
-	ld	a,e
-	and	PSD_KEYSM_LOW
-	ld	e,a
-	ld	a,d
-	and	PSD_KEYSM_HIGH
-	ld	d,a
-	or	e
-	jr	z,CBK_SHOW_END
-
-	ld	bc,7*256+49
-CBK_SHOW_NUM:
-	srl	e
-	bit	0,e
-	jr	z,CBK_SHOW_NUM_2
-	ld	a,c
-	rst	0x18
-	ld	a,32
-	rst	0x18
-CBK_SHOW_NUM_2:
-	inc	c
-	djnz	CBK_SHOW_NUM
-	ld	hl,KEYS_CTRL_S
-	bit	5,d
-	call	nz,PRINT_CALL_HELP
-	ld	hl,KEYS_SHIFT_S
-	bit	4,d
-	call	nz,PRINT_CALL_HELP
-	ld	hl,PS_CRLF_S
-CBK_SHOW_END:
-	call	PRINT_CALL_HELP
-	jp	PSCALL_CLOSE
-
 PSTOR_FILE_S:
 	.ascii	"Persistent storage: file in device "
 	.db	0
 PSTOR_NONE_S:
 	.ascii	"No persistent storage available"
 	.db	13, 10, 0
-KEYS_NOCONF_S:
-	.ascii	"Inverted boot keys: not configured"
-	.db	13, 10, 0
-KEYS_INV_S:
-	.ascii	"Inverted boot keys: "
-	.db	0
-KEYS_NONE_S:
-	.ascii	"none"
 PS_CRLF_S:
 	.db	13, 10, 0
-KEYS_CTRL_S:
-	.ascii	"CTRL "
-	.db	0
-KEYS_SHIFT_S:
-	.ascii	"SHIFT "
-	.db	0
-
 /* CALL EMUKILL - Remove the pointer for the persistent disk emulation mode */
 
 Q_CEMUKILL:
@@ -2865,11 +2520,6 @@ SCR_OFF_S:
 Q_CALL_EXTRA:
 	push	hl
 	ld	hl,PROCNM
-	ld	de,BOOTKEYS_NAME
-	ld	b,BOOTKEYS_NAME_END-BOOTKEYS_NAME
-	call	PS_COMPARE
-	jr	z,CALL_EXTRA_BK
-	ld	hl,PROCNM
 	ld	de,SETSCREEN_NAME
 	ld	b,SETSCREEN_NAME_END-SETSCREEN_NAME
 	call	PS_COMPARE
@@ -2884,21 +2534,12 @@ Q_CALL_EXTRA:
 	call	Q_CEMUKILL
 	or	a
 	ret
-CALL_EXTRA_BK:
-	pop	hl
-	call	Q_CBOOTKEYS
-	or	a
-	ret
 CALL_EXTRA_SS:
 	pop	hl
 	call	Q_CSETSCREEN
 	or	a
 	ret
 
-BOOTKEYS_NAME:
-	.ascii	"BOOTKEYS"
-	.db	0
-BOOTKEYS_NAME_END:
 EMUKILL_NAME:
 	.ascii	"EMUKILL"
 	.db	0

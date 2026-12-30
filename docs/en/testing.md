@@ -117,6 +117,10 @@ make -n test | grep -c '\.ok'
 |---|---|---|
 | `prog.msx1`, `prog.msx2` | both | A C program (`tests/args.c`) receives its arguments, through FCB commands in DOS 1 mode and through the full kernel on MSX2. |
 | `batch.msx1` | MSX1 | A batch file with `IF`, `FOR` and `GOTO` (`tests/files/TEST.BAT`). |
+| `dos1-fn.msx1` | MSX1 64 KiB | Every function of the DOS 1 kernel, normal and error cases (`tests/dos1fn.c`), and the FAT and directory it leaves. |
+| `dos1-error.msx1` | MSX1 64 KiB | A disk error in DOS 1 mode: the error routine of a program (retry, ignore), and the kernel's own (Retry, Abort). |
+| `dos1-break-own`, `dos1-break-rom` | MSX1 64 KiB | CTRL+C in DOS 1 mode, on our kernel and on the Disk ROM's when ours is not there. |
+| `dos1-basic.msx1` | MSX1 64 KiB | DOS and BASIC write to the same disk, with `BASIC` and `CALL SYSTEM` between them. |
 | `dos1-files.msx1` | MSX1 64 KiB | DOS 1 mode file commands: wildcards, concatenation, date-preserving copy, `/W`, `/H`, attributes, read-only files. |
 | `dos1-dirs.msx1` | MSX1 64 KiB | `MD`, `MOVE`, `RD /S`, `PATH +` and `PATH -`, `VOL`. |
 | `dos1-flow.msx1` | MSX1 64 KiB | Batch flow: nested `IFF/ELSE/ENDIFF`, `IF` with `AND/OR/XOR`, `GOSUB/RETURN`, `PUSHD/POPD` (`tests/files/FLOW.BAT`). |

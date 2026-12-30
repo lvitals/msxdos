@@ -118,6 +118,10 @@ make -n test | grep -c '\.ok'
 |---|---|---|
 | `prog.msx1`, `prog.msx2` | ambas | Um programa em C (`tests/args.c`) recebe os seus argumentos, pelos comandos por FCB no modo DOS 1 e pelo kernel completo no MSX2. |
 | `batch.msx1` | MSX1 | Um lote com `IF`, `FOR` e `GOTO` (`tests/files/TEST.BAT`). |
+| `dos1-fn.msx1` | MSX1 64 KiB | Cada função do kernel DOS 1, casos normais e de erro (`tests/dos1fn.c`), e a FAT e o diretório que ele deixa. |
+| `dos1-error.msx1` | MSX1 64 KiB | Um erro de disco no modo DOS 1: a rotina de erro de um programa (repetir, ignorar) e a do kernel (Retry, Abort). |
+| `dos1-break-own`, `dos1-break-rom` | MSX1 64 KiB | CTRL+C no modo DOS 1, no nosso kernel e no da Disk ROM, quando o nosso não está lá. |
+| `dos1-basic.msx1` | MSX1 64 KiB | O DOS e o BASIC gravam no mesmo disco, com `BASIC` e `CALL SYSTEM` entre eles. |
 | `dos1-files.msx1` | MSX1 64 KiB | Comandos de arquivo no modo DOS 1: curingas, concatenação, cópia que mantém a data, `/W`, `/H`, atributos, arquivos só de leitura. |
 | `dos1-dirs.msx1` | MSX1 64 KiB | `MD`, `MOVE`, `RD /S`, `PATH +` e `PATH -`, `VOL`. |
 | `dos1-flow.msx1` | MSX1 64 KiB | Fluxo de lote: `IFF/ELSE/ENDIFF` aninhados, `IF` com `AND/OR/XOR`, `GOSUB/RETURN`, `PUSHD/POPD` (`tests/files/FLOW.BAT`). |

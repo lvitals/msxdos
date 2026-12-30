@@ -14,5 +14,4 @@ With 64K and no mapper the floppy
 starts in MSX-DOS 1 mode, with fewer
 commands.
 Keys held at boot: ESC skips the
-firmware of the interface; DOSBOOT
-and BOOTKEYS set others.
+firmware of the interface.

@@ -241,9 +241,7 @@ CPMVER:
 /* These bytes are fixed at offset 200h (starting at 0) in ROM. */
 /* They are always assembled as zero; to invert a key in the ROM itself, */
 /* patch them in the ROM file (MKNEXROM does it with its /k option) */
-/* before flashing in the hardware. Since msxdos 3 the usual way to */
-/* invert a boot key is the persistent storage instead, which doesn't */
-/* require modifying the ROM (see CALL BOOTKEYS and NEXBOOT /p). */
+/* before flashing in the hardware. */
 
 /* Bits are assigned to keys as follows: */
 
@@ -1732,17 +1730,6 @@ GDATE:
 SDATE:
 	ld	c,0x2B
 	jp	GO_DOS2
-
-/* Scan and store boot keys and check if keyboard is Russian if that hasn't been done yet. */
-
-/* This is done only by the first msxdos kernel that gets initialized */
-/* (its slot is the only one that CHK_DUP has registered so far), */
-/* the others just use the boot keys state that it leaves in BOOTKEYS. */
-
-/* The raw state of the keys is stored first. Then PS_BOOT in bank 6 inverts */
-/* the keys that have their inverter set (the inverters are taken from the */
-/* persistent storage if possible, otherwise from KEYS_INV_0/1) and forces */
-/* the keys requested by the flags of the disk emulation mode pointer. */
 
 	.ds	(0x55DB-ORIGIN)-(.-START), 0xC9
 GTIME:

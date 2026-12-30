@@ -544,6 +544,9 @@ c_pause(void)
  * warm entry at 4022h is used.  This is the same transition used by the full
  * command interpreter and by MSXDOS.SYS on an error path. */
 void basic_go(void);
+void d1vectors(void);
+extern u16 d1kernel;	/* the DOS 1 kernel of this system, a page; 0: the
+			 * one of the Disk ROM */
 
 /* BASIC [file]: the Disk ROM enters BASIC as from DOS, running the file
  * named in the command tail at 0080h, if any */
@@ -571,12 +574,28 @@ __asm
 	.globl	basic_go
 basic_go:
 	ld	sp,0xF51F	; safe BIOS work-area stack
+	call	bas_rom
 	ld	a,0xFF		; NOTFIRST: DOS has started, so the Disk ROM
 	ld	(0xF340),a	; enters BASIC as from DOS, without the
 				; first-boot AUTOEXEC.BAS and date prompt
 	ld	hl,0x4022	; BASENT in the Disk ROM
 	push	hl		; the RET from $DOSON enters the newly mapped ROM
 	jp	0xF368		; this code itself disappears with page 1 RAM
+bas_rom:
+	ld	hl,(d1kernel)	; our DOS 1 kernel gives the disks back
+	ld	a,h
+	or	a
+	ret	z
+	ld	l,9		; D1K_REMOVE (sys/sys.h)
+	jp	(hl)
+	.globl	d1kernel, d1vectors
+; void d1vectors(void): its error routines, not the ones of the last program
+d1vectors:
+	ld	hl,(d1kernel)
+	ld	l,15		; D1K_VECTORS
+	jp	(hl)
+d1kernel:
+	.dw	0
 __endasm;
 
 static void c_shift(void);
@@ -1577,6 +1596,10 @@ start1(void)
 		mkentry(k, (u16)j);
 		*(u8 *)5 = 0xC3;		/* 0005h: jp there */
 		*(u8 **)6 = k;
+	}
+	if(memcmp((u8 *)((u16)j & 0xFF00), "MSXD1K", 6) == 0) {
+		d1kernel = (u16)j & 0xFF00;
+		d1vectors();
 	}
 	if((u8 *)w - WORK_ENTRY_SIZE < (u8 *)__end) {
 		puts1("Not enough memory");	/* reloading COMMAND.COM */

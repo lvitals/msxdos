@@ -165,6 +165,22 @@ $(IODIR)/overlay.o: sys/overlay.c $(SHDRS) kernel/kvar.h kernel/version.h $(DOST
 	$(DOSTOOL) mkdir $(IODIR)
 	$(ALEFC) $(SFLAGS) -c -o $@ sys/overlay.c
 
+# The DOS 1 kernel, for the machines where the full one does not fit: linked
+# at two pages, for IO.SYS to move it below itself, and its size a limit
+# (whole pages: what 64 KiB lose of TPA)
+D1MAX     = 5888
+
+$(IODIR)/dos1.rel: kernel/dos1/dos1.c $(DOSTOOL)
+	$(DOSTOOL) mkdir $(IODIR)
+	$(ALEFC) $(SFLAGS) --org=0x8000 -Wl,-Map=$(IODIR)/dos1.map -o $(IODIR)/dos1.bin kernel/dos1/dos1.c
+	$(ALEFC) $(SFLAGS) --org=0x8100 -o $(IODIR)/dos1b.bin kernel/dos1/dos1.c
+	$(DOSTOOL) max $(D1MAX) $(IODIR)/dos1.bin
+	$(DOSTOOL) relocs $(IODIR)/dos1.bin $(IODIR)/dos1b.bin $@
+
+$(IODIR)/dos1.o: sys/dos1.c $(SHDRS) $(DOSTOOL)
+	$(DOSTOOL) mkdir $(IODIR)
+	$(ALEFC) $(SFLAGS) -c -o $@ sys/dos1.c
+
 $(IODIR)/ref.o: sys/sys.c $(SHDRS) $(DOSTOOL)
 	$(DOSTOOL) mkdir $(IODIR)
 	$(ALEFC) $(SFLAGS) -DCOPY=REF -c -o $@ sys/sys.c
@@ -177,16 +193,17 @@ $(IODIR)/messages.o: sys/messages.c $(SHDRS) $(DOSTOOL)
 	$(DOSTOOL) mkdir $(IODIR)
 	$(ALEFC) $(SFLAGS) -c -o $@ sys/messages.c
 
-$(IODIR)/IO.SYS: $(IODIR)/reloc.o $(IODIR)/overlay.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
-	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(IODIR)/overlay.o $(IODIR)/ref.o \
+$(IODIR)/IO.SYS: $(IODIR)/reloc.o $(IODIR)/overlay.o $(IODIR)/dos1.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
+	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(IODIR)/overlay.o $(IODIR)/dos1.o $(IODIR)/ref.o \
 	    $(IODIR)/real.o $(IODIR)/messages.o
 
 # The one kernel image: IO.SYS loads these banks from the disk and publishes
 # the kernel in RAM in place of the disk ROM's (with a mapper of 128 KiB or
 # more; on 64 KiB the disk stays in the DOS 1 mode).
-$(SYSDIR)/MSXDOS.SYS: $(KERNEL) $(DOSTOOL)
+# After the banks, the DOS 1 kernel, which IO.SYS reads from there.
+$(SYSDIR)/MSXDOS.SYS: $(KERNEL) $(IODIR)/dos1.rel $(DOSTOOL)
 	$(DOSTOOL) mkdir $(SYSDIR)
-	$(DOSTOOL) cp $(KERNEL) $@
+	$(DOSTOOL) cat -o $@ $(KERNEL) $(IODIR)/dos1.rel
 
 # COMMAND.COM: the interpreter, a single unit (command.c includes the
 # modules in the order they sit in the file), linked at 0100h. The
@@ -277,10 +294,9 @@ $(foreach t,$(TOOLNAMES),$(eval $(call TOOLRULE,$(t))))
 YB        = $(BUILD)/tools/c
 YFLAGS    = --target=z80-bare -nostartfiles -Iinclude/libc -Iinclude
 YHDRS     = $(wildcard include/*.h include/libc/*.h)
-CTOOLNAMES = fsize eptcft vsft emufile dosboot drvrop drvtest install edlin
+CTOOLNAMES = fsize eptcft vsft emufile drvrop drvtest install edlin
 CLIB      = asmcall printf libc strcmpi
 CLIB_emufile = persistent_storage
-CLIB_dosboot = persistent_storage
 CTOOLCOMS = $(foreach t,$(CTOOLNAMES),$(XB)/$(call uc,$(t)).COM)
 
 tools: $(CTOOLCOMS)
@@ -519,6 +535,11 @@ TB        = $(BUILD)/tests
 FMSXHEAD  = SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             $(DOSTOOL) run 300 $(FMSX) -nosound -nosync
 
+# The disks of many tests.  They must be defined before the first rule that
+# depends on them: make expands the prerequisites when it reads the rule.
+TESTDSK   = $(TB)/system.dsk
+DIRSDSK   = $(TB)/dirs.dsk
+
 # Booting from the floppy, the prompt comes DSKOFS frames after what the
 # key scripts count: none on the 64 KiB MSX1, where the floppy stays in the
 # DOS 1 mode of the Disk ROM, and 1100 with the 128 KiB of the default fMSX
@@ -544,7 +565,7 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
       $(TB)/dos1-tools.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
       $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/device.msx2.ok \
-      $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
+      $(TB)/dos1-fn.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
       $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
 
 .PHONY: test-core test-openmsx test-hw
@@ -562,8 +583,8 @@ $(TB)/overlay-preflight.o: sys/overlay.c $(SHDRS) kernel/kvar.h kernel/version.h
 	$(DOSTOOL) mkdir $(TB)
 	$(ALEFC) $(SFLAGS) -DTEST_PREFLIGHT -c -o $@ sys/overlay.c
 
-$(TB)/IO.SYS: $(IODIR)/reloc.o $(TB)/overlay-preflight.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
-	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(TB)/overlay-preflight.o \
+$(TB)/IO.SYS: $(IODIR)/reloc.o $(TB)/overlay-preflight.o $(IODIR)/dos1.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
+	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(TB)/overlay-preflight.o $(IODIR)/dos1.o \
 	    $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
 
 $(TB)/disk-only.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(TB)/IO.SYS $(SYSDIR)/MSXDOS.SYS $(CB)/COMMAND.COM
@@ -1058,6 +1079,77 @@ $(TB)/updater-info.ok: $(UB)/SDMUPD.COM $(FWB)/SDMAPPERv1.ROM $(FWB)/SDMAPPERv2.
 # (no firmware in its flash) with its RAM switch on, the BIOS keeping its
 # own RAM (-sdmlate): IO.SYS moves the four pages to the mapper of the
 # cartridge and installs the complete kernel there
+
+# The DOS 1 kernel, function by function (tests/dos1fn.c), on a disk of its
+# own in B:.  The program writes on the printer, a file here.  The Disk ROM's
+# kernel must give the same (compiled with -DROM, the few differences that
+# are on purpose are left out).
+DOS1FNKEYS = 1800:d,1814:o,1828:s,1842:1,1856:f,1870:n,1884:RETURN
+DOS1ERRKEYS = 1800:d,1814:o,1828:s,1842:1,1856:e,1870:r,1884:r,1898:RETURN,3500:r,3900:a,5000:v,5014:o,5028:l,5042:RETURN
+
+$(TB)/DOS1FN.COM: tests/dos1fn.c $(YB)/lib_crt0.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/dos1fn.o tests/dos1fn.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(TB)/dos1fn.o $(YB)/lib_libc.o
+
+$(TB)/DOS1ERR.COM: tests/dos1err.c $(YB)/lib_crt0.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/dos1err.o tests/dos1err.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(TB)/dos1err.o $(YB)/lib_libc.o
+
+$(TB)/dos1-fn.msx1.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/DOS1FN.COM tests/dos1-fn.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/dos1-fn.txt
+	$(DOSTOOL) fill 72505 $(TB)/dos1-fn.bin 0x41
+	$(BIN)/mkdsk -o $(TB)/dos1-fn.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) $(TB)/DOS1FN.COM
+	$(BIN)/mkdsk -o $(TB)/dos1-fn-b.dsk -size 720 -label DISKB -n SMALL.TXT tests/files/sunrise/HELLO.TXT \
+	    -n BIGFILE.COM $(TB)/dos1-fn.bin -d SUB tests/files/sunrise/HELLO.TXT
+	$(FMSXHEAD) -frames 16000 -ram 64k -msx1 -keys '$(DOS1FNKEYS)' -printer $(TB)/dos1-fn.txt \
+	    -diska $(TB)/dos1-fn.dsk -diskb $(TB)/dos1-fn-b.dsk </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-fn.txt tests/dos1-fn.msx1.out
+	$(DOSTOOL) cp tests/dos1-fn.msx1.out $@
+
+# CTRL+C in the DOS 1 mode, on our DOS 1 kernel and on the one of the Disk ROM
+# (a MSXDOS.SYS without ours: only its first 1C000h bytes).
+DOS1BREAKKEYS = 1800:t,1814:y,1828:p,1842:e,1856:SPACE,1870:l,1884:o,1898:o,1912:p,1926:.,1940:t,1954:x,1968:t,1982:RETURN,2700:CTRL*20,2705:C,3500:c,3514:l,3528:s,3542:RETURN,3900:v,3914:o,3928:l,3942:RETURN
+$(TB)/LOOP.TXT: $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) fill 21000 $@ 0x2E
+
+$(TB)/romdos1/MSXDOS.SYS: $(KB)/msxdos.base $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)/romdos1
+	$(DOSTOOL) cp $(KB)/msxdos.base $@
+
+DOS1BREAK_own = $(SYSDIR)/MSXDOS.SYS
+DOS1BREAK_rom = $(TB)/romdos1/MSXDOS.SYS
+$(TB)/dos1-break-%.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/romdos1/MSXDOS.SYS $(TB)/LOOP.TXT tests/dos1-break-%.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/dos1-break-$*.scr
+	$(BIN)/mkdsk -o $(TB)/dos1-break-$*.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS \
+	    $(IODIR)/IO.SYS $(DOS1BREAK_$*) $(CB)/COMMAND.COM $(TB)/LOOP.TXT
+	$(FMSXHEAD) -frames 4500 -ram 64k -msx1 -keys '$(DOS1BREAKKEYS)' -diska $(TB)/dos1-break-$*.dsk \
+	    -dumpscreen $(TB)/dos1-break-$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-break-$*.scr tests/dos1-break-$*.out
+	$(DOSTOOL) cp tests/dos1-break-$*.out $@
+
+# Writes of our DOS 1 kernel and of BASIC on the same disk: DOS -> BASIC -> DOS
+DOS1BASICKEYS = 1800:c,1814:o,1828:p,1842:y,1856:SPACE,1870:h,1884:e,1898:l,1912:l,1926:o,1940:.,1954:t,1968:x,1982:t,1996:SPACE,2010:c,2024:.,2038:t,2052:x,2066:t,2080:RETURN,2700:b,2714:a,2728:s,2742:i,2756:c,2770:RETURN,3700:1,3714:0,3728:SPACE,3742:p,3756:r,3770:i,3784:n,3798:t,3812:SPACE,3826:7,3840:RETURN,4100:s,4114:a,4128:v,4142:e,4156:SHIFT*8,4158:'\'',4172:d,4186:.,4200:b,4214:RETURN,4700:c,4714:a,4728:l,4742:l,4756:SPACE,4770:s,4784:y,4798:s,4812:t,4826:e,4840:m,4854:RETURN,6800:d,6814:i,6828:r,6842:SPACE,6856:c,6870:.,6884:t,6898:x,6912:t,6926:RETURN,7500:t,7514:y,7528:p,7542:e,7556:SPACE,7570:c,7584:.,7598:t,7612:x,7626:t,7640:RETURN
+$(TB)/dos1-basic.msx1.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tests/dos1-basic.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/dos1-basic.msx1.scr
+	$(BIN)/mkdsk -o $(TB)/dos1-basic.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    tests/files/sunrise/HELLO.TXT
+	$(FMSXHEAD) -frames 8300 -ram 64k -msx1 -keys '$(DOS1BASICKEYS)' -diska $(TB)/dos1-basic.dsk \
+	    -dumpscreen $(TB)/dos1-basic.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-basic.msx1.scr tests/dos1-basic.msx1.out
+	$(DOSTOOL) cp tests/dos1-basic.msx1.out $@
+
+# Its disk errors (tests/dos1err.c): there is no disk in B:
+$(TB)/dos1-error.msx1.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/DOS1ERR.COM tests/dos1-error.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/dos1-error.msx1.scr $(TB)/no-disk.dsk
+	$(BIN)/mkdsk -o $(TB)/dos1-error.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) $(TB)/DOS1ERR.COM
+	$(FMSXHEAD) -frames 6000 -ram 64k -msx1 -keys '$(DOS1ERRKEYS)' -diska $(TB)/dos1-error.dsk \
+	    -diskb $(TB)/no-disk.dsk -dumpscreen $(TB)/dos1-error.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-error.msx1.scr tests/dos1-error.msx1.out
+	$(DOSTOOL) cp tests/dos1-error.msx1.out $@
+
 FLOPPYSDMKEYS = 3200:m,3214:e,3228:m,3242:RETURN
 
 $(TB)/floppy-sdmram.ok: $(BUILD)/msxdos.dsk tests/floppy-sdmram.out $(DOSTOOL)
@@ -1222,9 +1314,9 @@ $(TB)/driver-overlay.o: sys/overlay.c $(SHDRS) kernel/kvar.h kernel/version.h $(
 	$(DOSTOOL) mkdir $(TB)
 	$(ALEFC) $(SFLAGS) -DTEST_DRIVER -c -o $@ sys/overlay.c
 
-$(TB)/driver/IO.SYS: $(IODIR)/reloc.o $(TB)/driver-overlay.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
+$(TB)/driver/IO.SYS: $(IODIR)/reloc.o $(TB)/driver-overlay.o $(IODIR)/dos1.o $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
 	$(DOSTOOL) mkdir $(TB)/driver
-	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(TB)/driver-overlay.o \
+	$(ALEFC) $(SFLAGS) --org=0x100 -o $@ $(IODIR)/reloc.o $(TB)/driver-overlay.o $(IODIR)/dos1.o \
 	    $(IODIR)/ref.o $(IODIR)/real.o $(IODIR)/messages.o
 
 $(TB)/driver.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(TB)/driver/IO.SYS $(SYSDIR)/MSXDOS.SYS $(CB)/COMMAND.COM
@@ -1252,12 +1344,12 @@ $(TB)/basic-roundtrip.%.ok: $(TESTDSK) tests/basic-roundtrip.%.out $(DOSTOOL)
 	$(DOSTOOL) same $(TB)/basic-roundtrip.$*.scr tests/basic-roundtrip.$*.out
 	$(DOSTOOL) cp tests/basic-roundtrip.$*.out $@
 
-# The source takes 517 clusters; with the 112 clusters of MSXDOS.SYS, it
+# The source takes 509 clusters; with the 119 clusters of MSXDOS.SYS, it
 # leaves 10 free. The copy must fail without publishing a partial entry or
 # losing clusters.
 $(TB)/FULLSRC.BIN: $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
-	$(DOSTOOL) fill 529408 $@
+	$(DOSTOOL) fill 521216 $@
 
 $(TB)/full.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/FULLSRC.BIN
 	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS \
@@ -1348,7 +1440,6 @@ $(TB)/fat16.ok: $(TB)/fat16.dsk $(DOSTOOL)
 DOSKEYS   = 1500:v,1520:e,1540:r,1560:RETURN,1900:d,1920:i,1940:r,1960:SPACE,1980:m,2000:s,2020:x,2040:d,2060:o,2080:s,2100:.,2120:s,2140:y,2160:s,2180:RETURN
 # the floppy of these tests has only the two system files: DIR does not
 # change when the floppy of the port gets files
-TESTDSK   = $(TB)/system.dsk
 DOSRUN    = $(FMSXHEAD) -frames 3500 -keys '$(DOSKEYS)' -diska $(TESTDSK)
 
 $(TESTDSK): $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES)
@@ -1379,7 +1470,6 @@ $(TB)/prog.%.ok: $(PROGDSK) tests/prog.%.out $(DOSTOOL)
 # CONFIG.SYS and AUTOEXEC.BAT (tests/files) at boot, and the directory
 # commands (MD, RNDIR, CD, RD with a path): on the 64 KiB MSX1 through the
 # commands of the DOS 1 mode, on the MSX2 through the complete interpreter
-DIRSDSK   = $(TB)/dirs.dsk
 DIRSKEYS  = 2600:s,2614:e,2628:t,2642:RETURN,3142:m,3156:d,3170:SPACE,3184:o,3198:l,3212:d,3226:RETURN,3726:r,3740:n,3754:d,3768:i,3782:r,3796:SPACE,3810:o,3824:l,3838:d,3852:SPACE,3866:n,3880:e,3894:w,3908:RETURN,4408:m,4422:d,4436:SPACE,4450:n,4464:e,4478:w,4492:\,4506:s,4520:u,4534:b,4548:RETURN,5048:c,5062:d,5076:SPACE,5090:n,5104:e,5118:w,5132:\,5146:s,5160:u,5174:b,5188:RETURN,5688:c,5702:d,5716:SPACE,5730:\,5744:RETURN,6244:r,6258:d,6272:SPACE,6286:n,6300:e,6314:w,6328:\,6342:s,6356:u,6370:b,6384:RETURN,6884:r,6898:d,6912:SPACE,6926:n,6940:e,6954:w,6968:RETURN,7468:c,7482:d,7496:SPACE,7510:n,7524:e,7538:w,7552:RETURN,8052:d,8066:i,8080:r,8094:SPACE,8108:c,8122:o,8136:n,8150:f,8164:i,8178:g,8192:.,8206:s,8220:y,8234:s,8248:RETURN
 
 $(DIRSDSK): $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tests/files/CONFIG.SYS tests/files/AUTOEXEC.BAT

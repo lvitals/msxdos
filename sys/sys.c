@@ -63,6 +63,7 @@ START:
 P3BDOS = 0xF37D	/* Disk BASIC BDOS entry point in page 3. */
 IO_PROBE_KERNEL = 0x0200	/* First byte after reloc.c's 256-byte image. */
 IO_PUBLISH_KERNEL = 0x0203	/* Second entry of the transient code. */
+IO_DOS1_KERNEL = 0x0206	/* Third: the DOS 1 kernel in its place. */
 
 /* MFLAGS = 0xF2EF: in the headers */
 
@@ -507,13 +508,11 @@ BAD_FCB:
 	/* temporary FCB shell starts.  Later cuts replace this probe with the */
 	/* segment/overlay installer, without changing the on-disk contract. */
 	ld	sp,BIOS_TAB
-	ld	a,0xC3
-	ld	(0),a
 	ld	hl,CMDWARM
 	ld	(1),hl
-	ld	(5),a
-	ld	hl,JBDOS	/* JP P3BDOS there, from the transient */
-	ld	(6),hl	/* code: the top of the TPA */
+	ld	hl,JBDOS	/* The jumps at 0 and 5, and the top of the */
+	call	IO_DOS1_KERNEL	/* TPA: our DOS 1 kernel, or the JP P3BDOS */
+	ld	(CMDTOP+1),hl	/* that the transient code left there. */
 	ld	a,0xFF	/* the first start: COMMAND.COM runs */
 	jp	CMDFIRST	/* CONFIG.SYS and AUTOEXEC.BAT */
 
@@ -630,7 +629,8 @@ CMDLOAD:
 	 * own high in the TPA (command/c/sh.c, mkentry), which the read below
 	 * overwrites; under a DOS 2 disk ROM no reload code of the shell
 	 * puts it back first, as it does under a DOS 1 one. */
-	ld	hl,JBDOS
+CMDTOP:
+	ld	hl,0	/* (the operand is set at the start) */
 	ld	(6),hl
 	xor	a
 CMDFIRST:
@@ -674,7 +674,7 @@ CMDREAD:
 	ld	c,_SETDTA
 	call	P3BDOS
 	pop	de
-	ld	a,(TPA_PAGE)	/* Up to the page of the BDOS jump, */
+	ld	a,(7)	/* Up to the page of the BDOS jump, */
 	dec	a	/* at most: the variables of this */
 	ld	h,a	/* file are below it, and COMMAND.COM */
 	ld	l,0	/* may be longer than the TPA. */
@@ -694,7 +694,7 @@ CMDNONE:
 	call	P3BDOS
 	ld	c,_DIRIN
 	call	P3BDOS
-	jp	0x4022
+	jr	CMDWARM	/* A key: another disk, maybe. */
 
 CMDFCB:
 	.db	0

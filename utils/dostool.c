@@ -42,6 +42,12 @@
  *   dostool cbytes name in out     write the bytes of in as a C array
  *                                  named name (and name_size), for a
  *                                  program to include
+ *   dostool relocs a b out         a, a program linked at a page, and the
+ *                                  places to correct when it is moved: the
+ *                                  bytes that are one more in b, linked at
+ *                                  the page after it.  out is the size (a
+ *                                  word), a, and the distance from each of
+ *                                  them to the next, a byte, 0 at the end
  *   dostool helplib out file...    the help library of the HELP command
  *                                  (HELP.LIB): one topic a text file,
  *                                  named after it, compressed
@@ -293,6 +299,40 @@ cut(const char *in, long offset, long len, const char *out)
 	if(fclose(f) != 0)
 		fail(NULL, out);
 	free(buf);
+}
+
+static void
+relocs(const char *in, const char *in2, const char *out)
+{
+	unsigned char *a, *b;
+	long n, n2, i, last = -1;
+	FILE *f;
+
+	a = slurp(in, &n);
+	b = slurp(in2, &n2);
+	if(n != n2 || n > 0xFFFF)
+		fail("not the same program", in2);
+	f = fopen(out, "wb");
+	if(f == NULL)
+		fail(NULL, out);
+	putc((int)(n & 255), f);
+	putc((int)(n >> 8), f);
+	fwrite(a, 1, (size_t)n, f);
+	for(i = 0; i < n; i++) {
+		if(a[i] == b[i])
+			continue;
+		if((unsigned char)(a[i] + 1) != b[i])
+			fail("not the high byte of an address", in2);
+		if(i - last > 255)
+			fail("too far from one address to the next", in2);
+		putc((int)(i - last), f);
+		last = i;
+	}
+	putc(0, f);
+	if(fclose(f) != 0)
+		fail(NULL, out);
+	free(a);
+	free(b);
 }
 
 static void
@@ -985,7 +1025,7 @@ main(int argc, char **argv)
 	int i;
 
 	if(argc < 2) {
-		fprintf(stderr, "usage: dostool mkdir|rm|cp|cat|same|max|fill|pad|bitrev|sparse|fatcheck|run|xref|below|keys|cut|cbytes|helplib ...\n");
+		fprintf(stderr, "usage: dostool mkdir|rm|cp|cat|same|max|fill|pad|bitrev|sparse|fatcheck|run|xref|below|keys|cut|cbytes|relocs|helplib ...\n");
 		return 1;
 	}
 	cmd = argv[1];
@@ -1027,6 +1067,8 @@ main(int argc, char **argv)
 		cut(argv[2], strtol(argv[3], NULL, 0), strtol(argv[4], NULL, 0), argv[5]);
 	}else if(!strcmp(cmd, "cbytes") && argc == 5) {
 		cbytes(argv[2], argv[3], argv[4]);
+	}else if(!strcmp(cmd, "relocs") && argc == 5) {
+		relocs(argv[2], argv[3], argv[4]);
 	}else if(!strcmp(cmd, "keys") && argc == 4) {
 		shiftkeys(atol(argv[2]), argv[3]);
 	}else if(!strcmp(cmd, "below") && argc == 6) {
@@ -1039,7 +1081,7 @@ main(int argc, char **argv)
 			bad |= xreffile(argv[i]);
 		return bad;
 	}else{
-		fprintf(stderr, "usage: dostool mkdir dir... | rm path... | cp src dest | cat -o out file... | same a b | max bytes file | fill bytes file [byte] | fatcheck image | run seconds cmd... | xref map prefix file... | below map name size limit | keys frames script | cut in offset len out | cbytes name in out | helplib out file...\n");
+		fprintf(stderr, "usage: dostool mkdir dir... | rm path... | cp src dest | cat -o out file... | same a b | max bytes file | fill bytes file [byte] | fatcheck image | run seconds cmd... | xref map prefix file... | below map name size limit | keys frames script | cut in offset len out | cbytes name in out | relocs a b out | helplib out file...\n");
 		return 1;
 	}
 	return 0;

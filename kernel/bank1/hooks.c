@@ -283,9 +283,6 @@ COMMAND:
 	.ascii	"UDRIVER"
 	.db	0
 	.dw	CUDRIVER | 0x8000
-	.ascii	"BOOTKEYS"
-	.db	0
-	.dw	CBOOTKEYS | 0x8000
 	.ascii	"EMUKILL"
 	.db	0
 	.dw	CEMUKILL | 0x8000

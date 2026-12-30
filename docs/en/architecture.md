@@ -50,7 +50,7 @@ the file system or the shell.
 | Machine | Result |
 |---|---|
 | 32 or 48 KiB RAM | Not enough memory: the system does not start. |
-| 64 KiB, no mapper | **DOS 1 mode**: the Disk ROM kernel runs, and `COMMAND.COM` works through FCB functions with most of its commands. |
+| 64 KiB, no mapper | **DOS 1 mode**: our small [DOS 1 kernel](internals/kernel.md#the-dos-1-kernel) runs, and `COMMAND.COM` works through FCB functions with most of its commands. |
 | 128 KiB or more with a memory mapper | **Full kernel**: `IO.SYS` installs `MSXDOS.SYS`, and the banks share a mapper segment. |
 | MSX1 64 KiB + SD Mapper with RAM enabled | Full kernel in the cartridge's 512 KiB mapper. |
 

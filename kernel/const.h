@@ -198,9 +198,8 @@
 #define HLP_CHDRV	3
 #define HLP_UDRIVER	4
 #define HLP_IDRIVER	5
-#define HLP_BOOTKEYS	6
-#define HLP_SETSCREEN	7
-#define HLP_MSXDOS	8
+#define HLP_SETSCREEN	6
+#define HLP_MSXDOS	7
 
 /* commands of the unit read and write routines */
 #define RD_CMD		0

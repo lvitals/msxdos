@@ -126,9 +126,6 @@ KCALLTAB:
 	.db	7
 	.ascii	"UDRIVER"
 	.dw	0
-	.db	8
-	.ascii	"BOOTKEYS"
-	.dw	0
 	.db	9
 	.ascii	"SETSCREEN"
 	.dw	0

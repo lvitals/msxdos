@@ -89,29 +89,6 @@ lidos do disco quando usados. O plano:
 A branch `rom-prototype` guarda um protótipo anterior, congelado, de kernel
 sem mapper (disposição D, medida com `make bench`). Serve só de referência.
 
-### Um kernel DOS 1 próprio
-
-Decidido em 2026-12-30, não implementado: em 64 KiB, o `IO.SYS` instala na RAM
-um kernel DOS 1 pequeno, e a Disk ROM fica só com o hardware (`DSKIO`,
-`DSKCHG`, `GETDPB`). O modo DOS 1 passa a ser igual em toda máquina. É a única
-exceção à regra "Um kernel só" ([kernel.md](internos/kernel.md)), e o kernel da
-ROM continua como reserva se a instalação falhar.
-
-- **Alcance:** FAT12, FCB, funções `00h`-`1Bh`, `21h`-`24h`, `26h`-`28h` e
-  `2Ah`-`30h`. Sem subdiretórios, handles nem ambiente. É escrito a partir da
-  documentação pública das funções e de testes de comportamento.
-- **Memória, medida** em um MSX1 de 64 KiB no fMSX, com uma unidade: a TPA é
-  `0100h`-`C3CFh`, 49.872 bytes. A parte DOS 1 do `COMMAND.COM` ocupa
-  `0100h`-`91D2h`, 37.075 bytes, sem a pilha e os buffers. O `IO.SYS` tem
-  `C3D0h`-`DF94h`, e o kernel da Disk ROM, `DF95h`-`F197h`, aproximadamente.
-- **Limite:** `(0006h)` não abaixo de `A100h`, uma TPA de 40 KiB. Sobram 8.912
-  bytes para o código; mais que isso, só com o que sair da parte residente do
-  `IO.SYS`, que este kernel torna em parte inútil.
-- **Mapa:** o código fica logo abaixo de `C3D0h`, nas páginas 2 e 3. Seus
-  buffers tomam o lugar dos do kernel da Disk ROM. Nada fica na página 1, que é
-  da Disk ROM durante o `DSKIO`; uma transferência para a página 1 do programa
-  passa por um buffer de setor na página 3.
-
 ### Outros itens de memória
 
 - Suportar 128 KiB com reutilização, sem exigir nove segmentos livres.
