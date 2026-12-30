@@ -50,6 +50,11 @@ OVERLAY_PROBE_ENTRY:
 	call	OVERLAY_PROBE
 	bit	5,a
 	ret	nz
+	ld	b,a
+	ld	a,(OVERLAY_NX_BOOT)	/* COMMAND.COM does not run on Nextor */
+	or	a
+	jp	nz,OVERLAY_NX_FAIL
+	ld	a,b
 OVERLAY_TPA_JUMP:
 	push	af
 	push	hl
@@ -158,6 +163,7 @@ OVERLAY_FCB_DRIVE:
 	dec	a	/* The FCB counts drives from one, everything else from zero. */
 OVERLAY_DRIVE:
 	ld	(OVERLAY_DOS_DRIVE),a
+	call	OVERLAY_NX_SCAN	/* the drives of a Nextor ROM */
 	call	OVERLAY_RESOLVE_DRIVER
 	jp	nz,OVERLAY_CLOSE
 	ld	hl,(OVERLAY_FCB+26)
@@ -288,6 +294,10 @@ OVERLAY_PUBLISH:
 	call	OVERLAY_GET_SEG
 	ld	e,0x2D	/* GET_P3 */
 	call	OVERLAY_GET_SEG
+	ld	hl,TIMI_SAVE	/* What a DOS 2 kernel found below its own */
+	ld	de,OVERLAY_HOST_TIMI	/* timer hook: see */
+	ld	bc,5	/* OVERLAY_PUBLISH_HOOKS */
+	ldir
 	ld	ix,(OVERLAY_RESIDENT_STATE)
 	ld	e,0x27	/* GET_P2 of the bootstrap. */
 	call	OVERLAY_MAP_CALL
@@ -405,12 +415,30 @@ OVERLAY_PUBLISH_HOOKS:
 	 * is not a far call to itself - the rule TIMI_DOS2_DRV of the
 	 * kernel goes by.  A hook to anything else, a DOS 2 kernel in
 	 * particular, would run code the kernel has just replaced, and the
-	 * chain ends there as the image has it. */
-	ld	a,(H_TIMI)
+	 * chain ends there as the image has it.  The kernel of the bootstrap
+	 * may have no HOOKSAV entry of its own (Nextor has none when its
+	 * driver works by devices), so it is told by its slot; what it found
+	 * under its hook, which may be a DOS 1 disk ROM, is looked at then. */
+	ld	hl,H_TIMI
+	ld	a,(OVERLAY_NATIVE)
+	or	a
+	jr	nz,OVERLAY_PUBLISH_TIMI_NEXT_AT	/* no DOS 2 kernel */
+	ld	a,(OVERLAY_HOST_MASTER)
+	ld	c,a
+	ld	a,(H_TIMI+1)
+	cp	c
+	jr	nz,OVERLAY_PUBLISH_TIMI_NEXT_AT
+	ld	hl,OVERLAY_HOST_TIMI
+	ld	a,(OVERLAY_HOST_TIMI+1)
+	cp	c
+	jr	z,OVERLAY_PUBLISH_TIMI
+OVERLAY_PUBLISH_TIMI_NEXT_AT:
+	ld	a,(hl)
 	cp	0xF7	/* RST 30h */
 	jr	nz,OVERLAY_PUBLISH_TIMI
-	ld	a,(H_TIMI+1)
-	ld	c,a	/* C := slot of the hook */
+	ld	(OVERLAY_TIMI_FOUND),hl
+	inc	hl
+	ld	c,(hl)	/* C := slot of the hook */
 	ld	hl,DRVTBL
 	ld	de,OVERLAY_HOOKSAV
 	ld	b,4
@@ -426,7 +454,7 @@ OVERLAY_PUBLISH_TIMI_SCAN:
 	ld	a,(de)
 	cp	c	/* Its own hook: a DOS 2 kernel. */
 	jr	z,OVERLAY_PUBLISH_TIMI
-	ld	hl,H_TIMI
+	ld	hl,(OVERLAY_TIMI_FOUND)
 	ld	de,TIMI_SAVE
 	ld	bc,5
 	ldir
@@ -590,6 +618,7 @@ OVERLAY_PUBLISH_SAME_LOOP:
  * Return Z on success, with the driver slot and unit of the boot drive. */
 OVERLAY_RESOLVE_DRIVER:
 	ld	a,(OVERLAY_DOS_DRIVE)	/* Already counted from zero. */
+OVERLAY_RESOLVE_DRIVE:	/* (the same for drive A) */
 	ld	hl,DRVTBL
 	ld	b,4
 OVERLAY_RESOLVE_LOOP:
@@ -2367,6 +2396,13 @@ OVERLAY_ALLOC_LOOP:
 	cp	9
 	jr	nz,OVERLAY_ALLOC_LOOP
 OVERLAY_ALLOC_END:
+	ld	a,(OVERLAY_NX_BOOT)	/* From a drive of a Nextor ROM every */
+	or	a	/* bank has to fit: they are not read later. */
+	jr	z,OVERLAY_ALLOC_LAYOUT
+	ld	a,(OVERLAY_SEG_COUNT)
+	cp	9
+	jp	nz,OVERLAY_SEG_FAIL
+OVERLAY_ALLOC_LAYOUT:
 	call	OVERLAY_LAYOUT
 	jp	nz,OVERLAY_SEG_FAIL
 	ld	e,0x27	/* Save current page-2 segment. */
@@ -3412,6 +3448,9 @@ OVERLAY_DRIVER_ONE:
 	scf
 	ret
 OVERLAY_DRIVER_DSK:
+	ld	a,(OVERLAY_NX_BOOT)	/* a device of a Nextor ROM */
+	or	a
+	jp	nz,OVERLAY_NX_READ
 	push	bc
 	ld	ix,(OVERLAY_RESIDENT_STATE)
 	ld	b,(ix+KIS_DRIVER_SLOT)
@@ -4583,14 +4622,9 @@ OVERLAY_FW_PROBE:
 OVERLAY_FW_LOAD_DRV:
 	ld	a,(OVERLAY_FW+1)
 	or	a
-	ret	z
-	ld	hl,OVERLAY_SEGMENTS
-	ld	b,7
-OVERLAY_FW_RESIDENT:
-	bit	7,(hl)
-	jp	nz,OVERLAY_FW_BAD
-	inc	hl
-	djnz	OVERLAY_FW_RESIDENT
+	jp	z,OVERLAY_NX_LOAD
+	call	OVERLAY_ALL_RESIDENT
+	ret	nz
 	ld	hl,(OVERLAY_FW)
 	ld	de,20
 	add	hl,de
@@ -4622,11 +4656,51 @@ OVERLAY_FW_RESIDENT:
 	ld	l,(ix+2)
 	ld	h,(ix+3)
 	ld	(OVERLAY_FW_TMP+2),hl
+	ld	hl,(OVERLAY_FW)
+	ld	de,18	/* the slot of the interface */
+	add	hl,de
+	ld	a,(hl)
+	call	OVERLAY_DRV_SEG
+	jp	c,OVERLAY_FW_BAD
+	ld	de,(OVERLAY_FW_TMP)
+	ld	bc,(OVERLAY_FW_TMP+2)
+	ld	hl,0x8100
+	ld	a,(OVERLAY_FW_SECS)
+	call	OVERLAY_FW_READ
+	push	af
+	ld	a,(OVERLAY_FW_P2)
+	ld	e,0x24	/* PUT_P2. */
+	call	OVERLAY_MAP_CALL
+	pop	af
+	or	a
+	ret
+OVERLAY_FW_BAD:
+	or	1
+	ret
+
+/* Z if the seven banks are resident */
+OVERLAY_ALL_RESIDENT:
+	ld	hl,OVERLAY_SEGMENTS
+	ld	b,7
+OVERLAY_ALL_RES_L:
+	bit	7,(hl)
+	ret	nz
+	inc	hl
+	djnz	OVERLAY_ALL_RES_L
+	ret
+
+/* A segment for a driver, seen in page 2 (OVERLAY_FW_P2 is the one that was
+ * there), with A, the slot of its interface, in the initialization data.
+ * Cy if there is none. */
+OVERLAY_DRV_SEG:
+	push	af
 	ld	a,1	/* System segment, from any mapper. */
 	ld	b,0
 	ld	e,0	/* ALL_SEG. */
 	call	OVERLAY_MAP_CALL
-	jp	c,OVERLAY_FW_BAD
+	pop	hl
+	ret	c
+	push	hl
 	ld	(OVERLAY_FW_SEG),a
 	ld	a,b	/* (0: the primary mapper, the RAM of page 1) */
 	or	a
@@ -4645,10 +4719,7 @@ OVERLAY_FW_SEGSLOT:
 	ld	de,0x8001
 	ld	bc,255
 	ldir
-	ld	hl,(OVERLAY_FW)
-	ld	de,18	/* the slot of the interface */
-	add	hl,de
-	ld	b,(hl)
+	pop	bc	/* B := the slot of the interface */
 	ld	hl,0x8001
 	ld	a,b
 	and	3
@@ -4670,20 +4741,265 @@ OVERLAY_FW_SEGSLOT:
 OVERLAY_FW_TEXT:
 	ld	a,c
 	ld	(0x8000),a
-	ld	de,(OVERLAY_FW_TMP)
-	ld	bc,(OVERLAY_FW_TMP+2)
-	ld	hl,0x8100
-	ld	a,(OVERLAY_FW_SECS)
-	call	OVERLAY_FW_READ
+	or	a	/* (Cy = 0) */
+	ret
+
+/* --- Starting under a Nextor ROM (version 2) whose driver works by devices.
+ * Such a drive has no DSKIO of its own once that kernel is replaced; the
+ * driver of the ROM is called through NEXTOR.DRV, loaded here from the boot
+ * drive, and its drives keep their letters.  When the system starts from one
+ * of them, the banks are read through the ROM too, and the driver has to be
+ * there; else the system goes on without those drives. */
+
+/* Fill in OVERLAY_NX_TAB: for each drive, its device (0: not of the ROM)
+ * and its first sector */
+OVERLAY_NX_SCAN:
+	ld	a,(OVERLAY_NATIVE)
+	or	a
+	ret	nz
+	ld	e,a	/* the drive */
+	ld	ix,OVERLAY_NX_TAB
+OVERLAY_NX_DRIVE:
+	push	de
+	push	ix
+	ld	a,e
+	ld	hl,IO_SECBUF
+	ld	c,_GDLI
+	call	P3BDOS
+	pop	ix
+	pop	de
+	or	a	/* (MSX-DOS 2 does not know the function) */
+	jr	nz,OVERLAY_NX_NEXT
+	ld	hl,(IO_SECBUF)	/* L = 1: a device, H = the slot */
+	ld	a,l
+	or	a
+	jr	z,OVERLAY_NX_FREE
+	dec	a
+	jr	nz,OVERLAY_NX_NEXT
+	ld	a,(IO_SECBUF+2)	/* FFh: the driver is in ROM */
+	inc	a
+	jr	nz,OVERLAY_NX_NEXT
+	ld	a,(IO_SECBUF+5)	/* only the logical unit 1 */
+	dec	a
+	jr	nz,OVERLAY_NX_NEXT
+	ld	a,(OVERLAY_NX_SLOT)	/* and one ROM */
+	or	a
+	jr	z,OVERLAY_NX_FIRST
+	cp	h
+	jr	nz,OVERLAY_NX_NEXT
+OVERLAY_NX_FIRST:
+	ld	a,h
+	ld	(OVERLAY_NX_SLOT),a
+	push	de
+	ld	a,(IO_SECBUF+4)
+	ld	(ix+0),a
+	push	ix
+	pop	de
+	inc	de
+	ld	hl,IO_SECBUF+6
+	ld	bc,4
+	ldir
+	pop	de
+	ld	a,(OVERLAY_DOS_DRIVE)
+	cp	e
+	jr	nz,OVERLAY_NX_NEXT
+	ld	a,(ix+0)
+	ld	(OVERLAY_NX_BOOT),a
+	ld	hl,(IO_SECBUF+6)
+	ld	(OVERLAY_NX_BASE),hl
+	ld	hl,(IO_SECBUF+8)
+	ld	(OVERLAY_NX_BASE+2),hl
+	jr	OVERLAY_NX_NEXT
+/* A drive of the ROM with nothing in it: no medium, or no partition that
+ * Nextor knows.  It gets the device of its order, and the partition is looked
+ * for at the first access. */
+OVERLAY_NX_FREE:
+	push	de
+	ld	a,e
+	call	OVERLAY_RESOLVE_DRIVE
+	pop	de
+	jr	nz,OVERLAY_NX_NEXT
+	ld	hl,OVERLAY_DRIVER_SLOT
+	ld	a,(MASTER_SLOT)
+	cp	(hl)
+	jr	nz,OVERLAY_NX_NEXT
+	ld	(OVERLAY_NX_SLOT),a
+	ld	a,(OVERLAY_UNIT)
+	inc	a
+	ld	(ix+0),a
+OVERLAY_NX_NEXT:
+	ld	bc,5
+	add	ix,bc
+	inc	e
+	ld	a,e
+	cp	8
+	jp	nz,OVERLAY_NX_DRIVE
+	ld	a,(OVERLAY_NX_SLOT)
+	or	a
+	ret	z
+	ld	hl,0x40FE	/* the first bank of its driver */
+	call	RDSLT
+	ei
+	ld	(OVERLAY_NX_BANK),a
+	ret
+
+/* B sectors from DE, of the boot drive, to HL (not in page 1): Cy if not
+ * read */
+OVERLAY_NX_READ:
+	push	hl
+	push	bc
+	ld	hl,(OVERLAY_NX_BASE)
+	add	hl,de
+	ex	de,hl
+	ld	hl,(OVERLAY_NX_BASE+2)
+	ld	bc,0
+	adc	hl,bc
+	pop	bc
+	ex	(sp),hl	/* the sector, in the stack */
+	push	de
+	ex	de,hl
+	ld	hl,0
+	add	hl,sp
+	ex	de,hl	/* DE := its address */
+	push	hl
+	push	de
+	push	bc
+	ld	a,(OVERLAY_NX_BANK)
+	call	OVERLAY_NX_SETBANK
+	pop	bc
+	pop	de
+	pop	hl
+	ld	a,(OVERLAY_NX_BOOT)
+	ld	c,1	/* logical unit */
+	or	a	/* Cy = 0: read */
+	ld	ix,0x4160	/* DEV_RW */
+	call	OVERLAY_NX_ROM
+	pop	de
+	pop	de
 	push	af
+	xor	a	/* the bank of the interrupt and of a reset */
+	call	OVERLAY_NX_SETBANK
+	pop	af
+	or	a
+	ret	z
+	scf
+	ret
+OVERLAY_NX_SETBANK:
+	ld	ix,0x7FD0	/* CHGBNK, in every bank */
+OVERLAY_NX_ROM:
+	ld	iy,(OVERLAY_NX_SLOT-1)
+	jp	CALSLT
+
+/* The driver into a segment.  Z if done or not needed */
+OVERLAY_NX_LOAD:
+	ld	a,(OVERLAY_NX_SLOT)
+	or	a
+	ret	z
+	ld	de,OVERLAY_NX_FCB
+	ld	c,_FOPEN
+	call	P3BDOS
+	or	a
+	jr	nz,OVERLAY_NX_NONE
+	ld	a,(OVERLAY_NX_SLOT)
+	call	OVERLAY_DRV_SEG
+	jr	c,OVERLAY_NX_NONE
+	ld	de,0x8100
+	ld	c,_SETDTA
+	call	P3BDOS
+	ld	hl,1
+	ld	(OVERLAY_NX_FCB+14),hl	/* records of a byte */
+	ld	de,OVERLAY_NX_FCB
+	ld	hl,0x3E00
+	ld	c,_RDBLK
+	call	P3BDOS
+	push	hl
 	ld	a,(OVERLAY_FW_P2)
 	ld	e,0x24	/* PUT_P2. */
 	call	OVERLAY_MAP_CALL
-	pop	af
-	or	a
+	pop	hl
+	ld	a,h	/* (an empty file) */
+	or	l
+	jr	z,OVERLAY_NX_NONE
+	xor	a
 	ret
-OVERLAY_FW_BAD:
-	or	1
+OVERLAY_NX_NONE:
+	xor	a
+	ld	(OVERLAY_NX_SLOT),a
+	ld	a,(OVERLAY_NX_BOOT)
+	or	a	/* NZ: the system cannot go on without it */
+	ret
+
+/* It cannot start from a drive of the ROM: say it, and a key starts the
+ * machine again */
+OVERLAY_NX_FAIL:
+	call	OVERLAY_FEED_STOP
+	ld	de,OVERLAY_NX_MSG
+	ld	c,_STROUT
+	call	P3BDOS
+	ld	c,_DIRIN
+	call	P3BDOS
+	ld	iy,(EXPTBL-1)
+	ld	ix,0
+	call	CALSLT
+OVERLAY_NX_MSG:
+	.db	CR, LF, LF
+	.ascii	"Cannot start from this disk: it needs"
+	.db	CR, LF
+	.ascii	"NEXTOR.DRV, and 256 KB of RAM"
+	.db	CR, LF
+	.ascii	"Press any key$"
+
+/* Once the kernel is published: install the driver and give it the drives */
+OVERLAY_NX_ATTACH:
+	ld	a,(OVERLAY_NX_SLOT)
+	or	a
+	ret	z
+	ld	a,0xC9	/* (what it prints is not shown) */
+	ld	(KBUF),a
+	call	OVERLAY_DRV_INSTALL
+	jr	nz,OVERLAY_NX_ATTACHED
+	xor	a
+	ld	(OVERLAY_FW_DRIVE),a
+	ld	hl,OVERLAY_NX_TAB
+OVERLAY_NX_MAP:
+	ld	a,(hl)
+	inc	hl
+	or	a
+	jr	z,OVERLAY_NX_MAPPED
+	ld	(OVERLAY_FW_DEV),a
+	push	hl
+	ld	a,(hl)	/* From sector 0, with no partition: on a */
+	inc	hl	/* drive with no medium it is only what it */
+	or	(hl)	/* starts with, so it is looked for again */
+	inc	hl
+	or	(hl)
+	inc	hl
+	or	(hl)
+	pop	hl
+	push	hl
+	jr	nz,OVERLAY_NX_MAPIT
+	ld	hl,OVERLAY_FW_DRIVE	/* - unless the system comes from it */
+	ld	a,(OVERLAY_DOS_DRIVE)
+	cp	(hl)
+	pop	hl
+	push	hl
+	jr	z,OVERLAY_NX_MAPIT
+	ld	hl,OVERLAY_FW_NOPART
+OVERLAY_NX_MAPIT:
+	call	OVERLAY_FW_MAP
+	pop	hl
+OVERLAY_NX_MAPPED:
+	inc	hl
+	inc	hl
+	inc	hl
+	inc	hl
+	ld	a,(OVERLAY_FW_DRIVE)
+	inc	a
+	ld	(OVERLAY_FW_DRIVE),a
+	cp	8
+	jr	nz,OVERLAY_NX_MAP
+OVERLAY_NX_ATTACHED:
+	xor	a
 	ret
 
 /* Once the kernel is published: install the driver (_DRVRO), give the
@@ -4693,9 +5009,7 @@ OVERLAY_FW_BAD:
 OVERLAY_FW_ATTACH:
 	ld	a,(OVERLAY_FW+1)
 	or	a
-	jr	nz,OVERLAY_FW_ATTACH_GO
-	xor	a
-	ret
+	jp	z,OVERLAY_NX_ATTACH
 OVERLAY_FW_ATTACH_GO:
 	ld	hl,OVERLAY_FW_PRINT	/* the character output, in page 3 */
 	ld	de,KBUF
@@ -4705,14 +5019,7 @@ OVERLAY_FW_ATTACH_GO:
 	call	KBUF	/* of its own */
 	ld	a,10
 	call	KBUF
-	ld	a,(OVERLAY_FW_SEG)
-	ld	b,a
-	ld	a,(OVERLAY_FW_SLOT)
-	ld	de,KBUF
-	ld	hl,0x100	/* H = 1: initialize */
-	ld	c,_DRVRO
-	call	P3BDOS
-	or	a
+	call	OVERLAY_DRV_INSTALL
 	jr	nz,OVERLAY_FW_ATTACH_END
 	call	OVERLAY_FW_FREEDRV
 	jr	c,OVERLAY_FW_ATTACH_END
@@ -4755,6 +5062,18 @@ OVERLAY_FW_OTHER_END:
 	pop	af
 OVERLAY_FW_ATTACH_END:
 	xor	a
+	ret
+
+/* Install the driver of OVERLAY_FW_SEG, which prints through KBUF: Z if done */
+OVERLAY_DRV_INSTALL:
+	ld	a,(OVERLAY_FW_SEG)
+	ld	b,a
+	ld	a,(OVERLAY_FW_SLOT)
+	ld	de,KBUF
+	ld	hl,0x100	/* H = 1: initialize */
+	ld	c,_DRVRO
+	call	P3BDOS
+	or	a
 	ret
 
 /* A := the first drive without an assignment (0 = A:); Cy if none */
@@ -4864,6 +5183,21 @@ OVERLAY_FAT_RESULT:	/* of OVERLAY_FW_FIND */
 	.ds	9
 OVERLAY_DTA:
 	.dw	0x8000
+OVERLAY_NX_FCB:
+	.db	0
+	.ascii	"NEXTOR  DRV"
+	.ds	25
+OVERLAY_NX_TAB:	/* 8 drives: device, first sector */
+	.ds	8*5
+OVERLAY_NX_BASE:	/* the first sector of the boot drive */
+	.ds	4
+OVERLAY_NX_BOOT:	/* its device; 0: it is not of the ROM */
+	.db	0
+OVERLAY_NX_BANK:
+	.db	0
+	.db	0	/* (OVERLAY_NX_SLOT-1: the low byte of IY) */
+OVERLAY_NX_SLOT:	/* the slot of the ROM; 0: none */
+	.db	0
 OVERLAY_FW_TMP:
 	.ds	4
 OVERLAY_FW_SEG:
@@ -4947,6 +5281,10 @@ OVERLAY_MAPPER_LEFT:
 	.db	8
 OVERLAY_MAPPER_OFFSETS:
 	.db	0,3,6,9,0x1E,0x21,0x24,0x27
+OVERLAY_HOST_TIMI:	/* TIMI_SAVE of the bootstrap's kernel */
+	.ds	5
+OVERLAY_TIMI_FOUND:	/* the hook that goes on below the kernel */
+	.dw	0
 OVERLAY_HOST_MASTER:
 	.db	0
 OVERLAY_TURBOR:

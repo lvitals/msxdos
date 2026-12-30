@@ -30,6 +30,9 @@ What is still missing in msxdos, grouped by area. Items marked
   - `WD33C93.DRV`: Gouda/Novaxis SCSI (WD33C93 controller).
 - Test each driver and the installation in openMSX with the extension of
   each interface, and in WebMSX when it emulates the interface.
+- A permanent test of `NEXTOR.DRV`: so far it was only checked in WebMSX, and
+  fMSX has no Nextor ROM.
+- Start from an image with partitions under a Nextor ROM.
 - Third-party drivers for the v3 interface should work by changing only the
   signature (same jump table and fixed addresses). Decide what the kernel
   does with a third-party driver with another signature found in another

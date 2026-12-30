@@ -7,11 +7,11 @@ mode 0
   files
   A:\
   IO      .SYS MSXDOS  .SYS
-  COMMAND .COM AUTOEXEC.BAT
-  TOOLS        HELP
+  COMMAND .COM NEXTOR  .DRV
+  AUTOEXEC.BAT TOOLS
+  HELP
   Ok
   .
-
 
 
 

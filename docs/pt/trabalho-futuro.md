@@ -29,6 +29,9 @@ conhecido** são defeitos ou lacunas já observados.
   - `WD33C93.DRV`: Gouda/Novaxis SCSI (controlador WD33C93).
 - Testar cada driver e a instalação no openMSX com a extensão de cada
   interface, e no WebMSX quando ele emular a interface.
+- Um teste permanente do `NEXTOR.DRV`: hoje ele só foi conferido no WebMSX, e
+  o fMSX não tem uma ROM Nextor.
+- Dar partida de uma imagem com partições sob uma ROM Nextor.
 - Drivers de terceiros na interface v3 devem funcionar trocando só a
   assinatura (mesma tabela de saltos e endereços fixos). Decidir o que o
   kernel faz com um driver de terceiros com outra assinatura achado noutro

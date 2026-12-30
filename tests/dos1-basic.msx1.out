@@ -15,7 +15,7 @@ mode 0
    Directory of A:\
 
   C        TXT        25 01-01-80
-   25 bytes in 1 file   470K free
+   25 bytes in 1 file   469K free
   A:\>type c.txt
   Hello from the IDE disk
 

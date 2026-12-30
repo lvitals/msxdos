@@ -5,10 +5,10 @@ mode 0
 
   MSXDOS  .SYS    IO      .SYS
   COMMAND .COM    SDMAPPER.DRV
-  SUNRISE .DRV    tools
-  help            CONFIG  .SYS
-  AUTOEXEC.BAT
-   247K in 9 files        1047312K free
+  SUNRISE .DRV    NEXTOR  .DRV
+  tools           help
+  CONFIG  .SYS    AUTOEXEC.BAT
+   249K in 10 files       1047280K free
 
   C:\>type autoexec.bat
   @ECHO OFF

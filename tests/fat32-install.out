@@ -9,17 +9,17 @@ mode 0
 
   MSXDOS  .SYS    IO      .SYS
   COMMAND .COM    SDMAPPER.DRV
-  SUNRISE .DRV    tools
-  help            CONFIG  .SYS
-  AUTOEXEC.BAT
-   248K in 9 files        8385056K free
+  SUNRISE .DRV    NEXTOR  .DRV
+  tools           help
+  CONFIG  .SYS    AUTOEXEC.BAT
+   249K in 10 files       8385024K free
 
   C:\>tools\chkdsk c:
 
    8386528K total disk space
-      1376K in 35 user files
+      1408K in 36 user files
         96K in 3 directories
-   8385056K available disk space
+   8385024K available disk space
 
 
   C:\>.

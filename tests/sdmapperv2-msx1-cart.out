@@ -21,5 +21,5 @@ mode 0
 
   IO      .SYS    MSXDOS  .SYS
   COMMAND .COM    SDMAPPER.DRV
-   241K in 4 files        65020K free
+   242K in 4 files        65019K free
   A:\>.

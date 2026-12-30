@@ -32,6 +32,19 @@ What you get depends on the memory (see
 [architecture.md](architecture.md#memory-configurations)): 128 KiB with a
 mapper runs the full kernel, and 64 KiB without a mapper runs DOS 1 mode.
 
+### WebMSX, with the hard disk
+
+The WebMSX hard disk is a Nextor ROM. `msxdos.dsk` starts both ways:
+
+- **In the floppy drive:** the hard disk keeps the letter Nextor gave it (`A:`
+  or `C:`, depending on the WebMSX option). With 128 KB of RAM the floppy
+  starts, but the hard disk cannot be accessed.
+- **In the hard disk itself:** this needs 256 KB of RAM (WebMSX gives 512 KB)
+  and `NEXTOR.DRV` in the root of the image. `msxdos.dsk` already has it.
+
+An image with partitions, such as `msxdos.img`, can be used from the floppy,
+but it does not start from a Nextor ROM: it needs the firmware of section 4.
+
 ## 2. SD card or IDE disk image
 
 `build/msxdos.img` is a disk with an MBR and one active FAT16 partition

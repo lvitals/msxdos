@@ -83,6 +83,7 @@ or by `DRVROP.COM`.
 |---|---|
 | `SDMAPPER.DRV` | SD Mapper / Megaram v1 and v2 (two SD card slots). The version is detected automatically. |
 | `SUNRISE.DRV` | Sunrise IDE and compatible interfaces (master and slave). |
+| `NEXTOR.DRV` | The devices of a Nextor 2 ROM (the one of an interface, or the WebMSX hard disk), through the driver routines of the ROM itself. `IO.SYS` loads it by itself when it starts under Nextor, and the drives of the ROM keep their letters. |
 | `RAMDISK.DRV` | Example RAM-loadable driver: a 14 KB RAM disk, a timer hook and a `CALL PRINT` command. |
 
 ## Boot firmware (`firmware/`)

@@ -95,7 +95,7 @@ build/
 ├── io/IO.SYS
 ├── sys/MSXDOS.SYS
 ├── command/COMMAND.COM
-├── drivers/            SDMAPPER.DRV, SUNRISE.DRV, RAMDISK.DRV
+├── drivers/            SDMAPPER.DRV, SUNRISE.DRV, NEXTOR.DRV, RAMDISK.DRV
 ├── firmware/           SDMAPPERv1.ROM, SDMAPPERv2.ROM, SUNRISE.ROM, SUNRISE-CLONE.ROM
 ├── updater/SDMUPD.COM
 ├── tools/              *.COM

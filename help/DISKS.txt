@@ -7,7 +7,9 @@ CONFIG.SYS (DEVICE=SDMAPPER.DRV,
 DEVICE=SUNRISE.DRV); each device
 (card, disk) gets drives, mapped to
 its partitions. DRIVERS, DEVINFO and
-DRVINFO show them.
+DRVINFO show them. NEXTOR.DRV, on the
+boot disk, does the same for a Nextor
+2 ROM, with no CONFIG.SYS.
 
 FDISK makes partitions: FAT12 up to
 32M, FAT16 up to 4G each; only the

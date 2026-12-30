@@ -33,6 +33,21 @@ O resultado depende da memória (veja
 [arquitetura.md](arquitetura.md#configurações-de-memória)): 128 KiB com mapper
 rodam o kernel completo, e 64 KiB sem mapper rodam o modo DOS 1.
 
+### WebMSX, com o disco rígido
+
+O disco rígido do WebMSX é uma ROM Nextor. O `msxdos.dsk` parte das duas
+formas:
+
+- **No drive de disquete:** o disco rígido fica com a letra que o Nextor deu a
+  ele (`A:` ou `C:`, conforme a opção do WebMSX). Com 128 KB de RAM o disquete
+  parte, mas o disco rígido não fica acessível.
+- **No próprio disco rígido:** precisa de 256 KB de RAM (o WebMSX dá 512 KB) e
+  do `NEXTOR.DRV` na raiz da imagem. O `msxdos.dsk` já o tem.
+
+Uma imagem com partições, como a `msxdos.img`, pode ser usada a partir do
+disquete, mas não dá partida por uma ROM Nextor: precisa do firmware da
+seção 4.
+
 ## 2. Imagem de cartão SD ou disco IDE
 
 `build/msxdos.img` é um disco com MBR e uma partição FAT16 ativa (`IMGSIZE`,

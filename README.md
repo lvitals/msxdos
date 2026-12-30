@@ -101,7 +101,7 @@ boot/       boot sector and MBR
 sys/        IO.SYS (bootstrap and hardware layer)
 kernel/     MSXDOS.SYS (kernel banks 0-6, FDISK)
 command/    COMMAND.COM
-drivers/    SDMAPPER.DRV, SUNRISE.DRV, RAMDISK.DRV
+drivers/    SDMAPPER.DRV, SUNRISE.DRV, NEXTOR.DRV, RAMDISK.DRV
 firmware/   boot firmware for SD Mapper and Sunrise IDE
 tools/      .COM utilities and their C library
 updater/    SDMUPD.COM (SD Mapper flash writer)

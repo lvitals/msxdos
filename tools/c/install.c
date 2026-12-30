@@ -977,6 +977,7 @@ int CopySystem(void)
 		return 1;
 	CopyRoot("SDMAPPER.DRV", 0);
 	CopyRoot("SUNRISE.DRV", 0);
+	CopyRoot("NEXTOR.DRV", 0);
 	tools = CopyDir("TOOLS") == 0;
 	CopyDir("HELP");
 	MakeFile("CONFIG.SYS", "REM CONFIG.SYS of msxdos\r\n");

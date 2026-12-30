@@ -7,9 +7,9 @@ mode 0
 
      64510.5K total disk space
         15.5K in 7 recovered files
-        18.5K in 7 user files
+        18K   in 7 user files
          1.5K in 3 directories
-     64475K   available disk space
+     64475.5K available disk space
 
 
   A:\>del c:f4.txt
@@ -17,9 +17,9 @@ mode 0
   A:\>chkdsk c: /f
 
      64510.5K total disk space
-        30.5K in 13 user files
+        30K   in 13 user files
          1K   in 2 directories
-     64479K   available disk space
+     64479.5K available disk space
 
 
   A:\>.
