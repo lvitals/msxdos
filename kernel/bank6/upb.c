@@ -65,7 +65,7 @@ NUPBL:
 	push	ix
 	ld	(ix+UD_CHKSUM),l
 	ld	(ix+UD_CHKSUM+1),h
-	set	5,(ix+UD_DFLAGS)
+	set	UF_CHK,(ix+UD_FLAGS)	/* Valid checksum (_NEW_UPB cleared it) */
 
 	pop	hl
 	pop	ix

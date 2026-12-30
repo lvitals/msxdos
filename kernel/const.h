@@ -155,6 +155,7 @@
 #define UF_LCK		4	/* Set => drive is locked */
 #define UF_Z80		5	/* Set => drive needs Z80 mode */
 #define UF_MNT		6	/* Set => a file is mounted in the drive */
+#define UF_CHK		7	/* Set => UD_CHKSUM is valid (msxdos drivers only) */
 
 #define UFM_F2		1
 #define UFM_F6		2

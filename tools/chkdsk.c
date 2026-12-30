@@ -632,6 +632,11 @@ scan_dir_entry:
 /* --------------------------------------- */
 
 not_deleted:
+	ld	a,(ix+DR_ATTRIBUTES)	/* The entries of a VFAT long name */
+	and	0x3F	/* (attributes 0Fh, the two top bits */
+	cp	0x0F	/* aside) are neither volume names */
+	jr	z,scan_dir_next	/* nor files: leave them alone. */
+
 	call	FLST_NEW	/* Create a new record for this */
 /* entry in the file list. */
 

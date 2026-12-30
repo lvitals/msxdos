@@ -125,6 +125,7 @@ make -n test | grep -c '\.ok'
 | `help.msx1` | MSX1 128 KiB | O `HELP` passa para 40 colunas e descompacta um tópico do `HELP.LIB`. |
 | `shell-call.msx2` | MSX2 | As instruções `CALL` do kernel rodam como comandos do shell (`CURDRV`, `LOCKDRV`) e voltam ao DOS. |
 | `device.msx2` | MSX2 256 KiB | `DEVICE=RAMDISK.DRV` no `CONFIG.SYS` dá a unidade C:, usada por `COPY` e `DIR`. Um arquivo ausente, um que não é driver e uma linha desconhecida dão mensagens no estilo do MS-DOS. |
+| `media-change.msx2` | MSX2 256 KiB | Um driver de teste (`tests/mediachg.c`) troca seu disco removível com C: e D:, suas duas partições, em uso: o próximo acesso a C: encontra o disco novo, e D: deixa de ser mapeada. |
 
 ### Básico: BASIC e FDISK
 
@@ -160,6 +161,7 @@ make -n test | grep -c '\.ok'
 | `floppy-sdmram` | MSX1 64 KiB com Disk ROM + RAM do SD Mapper: o `IO.SYS` leva as quatro páginas para a mapper do cartucho e instala o kernel completo. |
 | `install-sdmapper` | O `INSTALL.COM` instala num cartão vazio de 1 GB, que depois parte sem disquete. |
 | `install-fdisk` | Menus do `INSTALL.COM`: o FDISK faz uma partição FAT12 de 32 MB e uma FAT16, e o sistema vai na primeira. |
+| `chkdsk-lfn` | `CHKDSK /F` em um cartão com nomes longos VFAT, na raiz e em um diretório, não acusa erro e deixa o cartão igual byte a byte. |
 | `install-sunrise-fmsx` | O `INSTALL.COM` no slave do Sunrise; a partida seguinte é pelo slave, que vira C:. |
 
 ## Integração contínua

@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  FBLabs SDHC driver v1.0.7
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>chkdsk c: /f
+
+  Disk is not formatted by MSX-DOS2
+
+     32686K total disk space
+         4K in 2 user files
+         2K in 1 directory
+     32680K available disk space
+
+
+  A:\>.
+
+
+
+
+
+

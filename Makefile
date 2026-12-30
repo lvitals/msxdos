@@ -73,7 +73,7 @@ OMSXTRTESTS = $(if $(OMSXTRROMS),$(TB)/turbor-1mb.ok)
 # the same one the other tests already need; FMSXSD= (empty) leaves these
 # tests out of make test
 FMSXSD   ?= $(FMSX)
-SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok)
+SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok $(TB)/chkdsk-lfn.ok)
 
 # the kernel: Z80, with no startup code and no library
 KFLAGS    = --target=z80-bare -nostartfiles -Ikernel -Iinclude
@@ -544,7 +544,8 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
       $(TB)/dos1-tools.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
       $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/device.msx2.ok \
-      $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok
+      $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
+      $(TB)/media-change.msx2.ok
 
 .PHONY: test-core test-openmsx test-hw
 test-core: $(CORETESTS)
@@ -663,6 +664,25 @@ $(TB)/device.msx2.ok: $(DEVICEDSK) tests/device.msx2.out $(DOSTOOL)
 	    -dumpscreen $(TB)/device.msx2.scr </dev/null >/dev/null 2>&1
 	$(DOSTOOL) same $(TB)/device.msx2.scr tests/device.msx2.out
 	$(DOSTOOL) cp tests/device.msx2.out $@
+
+# A removable device with two partitions, C: and D:, both in use, whose disk
+# is changed (tests/mediachg.c, GRAPH): the next access to C: finds the new
+# disk and unmaps D:, which was of the old one
+MEDIACHGKEYS = 4000:m,4014:a,4028:p,4042:d,4056:r,4070:v,4084:SPACE,4098:d,4112:SHIFT*8,4114:;,4126:SPACE,4140:2,4154:SPACE,4168:1,4182:SPACE,4196:3,4210:-,4224:2,4238:SHIFT*8,4240:;,4252:1,4266:5,4280:RETURN,4700:d,4714:i,4728:r,4742:/,4756:w,4770:SPACE,4784:c,4798:SHIFT*8,4800:;,4812:RETURN,5200:d,5214:i,5228:r,5242:/,5256:w,5270:SPACE,5284:d,5298:SHIFT*8,5300:;,5312:RETURN,5700:GRAPH*20,5800:d,5814:i,5828:r,5842:/,5856:w,5870:SPACE,5884:c,5898:SHIFT*8,5900:;,5912:RETURN,6400:d,6414:i,6428:r,6442:/,6456:w,6470:SPACE,6484:d,6498:SHIFT*8,6500:;,6512:RETURN
+
+$(TB)/MEDIACHG.DRV: tests/mediachg.c $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(DFLAGS) -c -o $(TB)/mediachg.o tests/mediachg.c
+	$(ALEFC) $(DFLAGS) --org=0x4100 -o $@ $(TB)/mediachg.o
+
+$(TB)/media-change.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/MEDIACHG.DRV $(XB)/MAPDRV.COM tests/files/mediachg/CONFIG.SYS tests/media-change.msx2.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/media-change.msx2.scr
+	$(BIN)/mkdsk -o $(TB)/media-change.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(TB)/MEDIACHG.DRV $(XB)/MAPDRV.COM tests/files/mediachg/CONFIG.SYS
+	$(FMSXHEAD) -frames 7200 -ram 256k -msx2 -keys '$(MEDIACHGKEYS)' -diska $(TB)/media-change.dsk \
+	    -dumpscreen $(TB)/media-change.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/media-change.msx2.scr tests/media-change.msx2.out
+	$(DOSTOOL) cp tests/media-change.msx2.out $@
 
 # openMSX (V4b): the interfaces of disk that fMSX does not have.  The
 # test machine (tests/openmsx: the Panasonic FS-A1FX with 256 KiB of
@@ -790,6 +810,25 @@ $(TB)/sdmapper-big.ok: $(TB)/sdmapper-boot.dsk $(BIN)/mkdsk tests/files/sunrise/
 	$(DOSTOOL) fatcheck $(TB)/sdmapper-big2.img 2
 	$(DOSTOOL) rm $(TB)/sdmapper-big2.img
 	$(DOSTOOL) cp tests/sdmapper-big.out $@
+
+# CHKDSK /F on a card written by a PC, with VFAT long names in the root and
+# in a directory: they are not volume names, and the card stays as it was
+CHKLFNKEYS = 3000:c,3014:h,3028:k,3042:d,3056:s,3070:k,3084:SPACE,3098:c,3112:SHIFT*8,3114:;,3126:SPACE,3140:/,3154:f,3168:RETURN
+
+$(TB)/chkdsk-lfn.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(XB)/CHKDSK.COM tests/files/sdmapper/CONFIG.SYS tests/files/sunrise/HELLO.TXT tests/chkdsk-lfn.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/chkdsk-lfn.scr
+	$(BIN)/mkdsk -o $(TB)/chkdsk-lfn.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(DRVB)/SDMAPPER.DRV $(XB)/CHKDSK.COM tests/files/sdmapper/CONFIG.SYS
+	$(BIN)/mkdsk -o $(TB)/chkdsk-lfn-pc.img -size 32768 -label PCDISK \
+	    -lfn "A long name from a PC.txt" -n ALONGN~1.TXT tests/files/sunrise/HELLO.TXT \
+	    -d SUB -lfn "Another long name.txt" -n ANOTHE~1.TXT tests/files/sunrise/HELLO.TXT
+	$(DOSTOOL) cp $(TB)/chkdsk-lfn-pc.img $(TB)/chkdsk-lfn-card.img
+	$(FMSXSDRUN) -frames 5500 -keys '$(CHKLFNKEYS)' -diska $(TB)/chkdsk-lfn.dsk \
+	    -sdcard $(TB)/chkdsk-lfn-card.img -dumpscreen $(TB)/chkdsk-lfn.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/chkdsk-lfn.scr tests/chkdsk-lfn.out
+	$(DOSTOOL) same $(TB)/chkdsk-lfn-card.img $(TB)/chkdsk-lfn-pc.img
+	$(DOSTOOL) cp tests/chkdsk-lfn.out $@
 
 # The boot firmware of the SD Mapper (SDMAPPERv1.ROM in slot 1): card 1 is a
 # copy of the disk image, card 2 a FAT16 disk of 32 MB; with no floppy in

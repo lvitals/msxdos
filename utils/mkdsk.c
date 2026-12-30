@@ -3,7 +3,7 @@
  * disk of 32 MB without partitions, or a disk with a partition table.
  *
  *   mkdsk -o out.dsk [-size 360|720|32768 | -part MB] [-boot file]
- *         [-mbr file] [-label NAME] [-d DIR] [-n NAME] file...
+ *         [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] file...
  *
  * -part MB     a disk of MB megabytes with an MBR and one active FAT16
  *              partition from sector 1 to its end (at most 4 GB), as
@@ -19,6 +19,8 @@
  * -d DIR       the files that follow go into the directory DIR of the
  *              root, created when it is not there; -d / goes back to
  *              the root.
+ * -lfn NAME    the next file has NAME as its VFAT long name too, as a PC
+ *              writes it (for the tests).
  * -n NAME      the next file is stored as NAME.
  *
  * Each file is stored under its name in 8.3 form, in upper case. The
@@ -38,6 +40,7 @@ enum {
 	AttrLabel = 0x08,
 	AttrDir = 0x10,
 	AttrArchive = 0x20,
+	AttrLongName = 0x0F,
 
 	Date = (1 << 5) | 1,		/* 1980-01-01 */
 };
@@ -71,7 +74,7 @@ static Dir dirs[MaxDirs];		/* dirs[0] is the root */
 static int ndirs = 1;
 
 static const char usage[] =
-	"usage: mkdsk -o out.dsk [-size 360|720|32768 | -part MB] [-boot file] [-mbr file] [-label NAME] [-d DIR] [-n NAME] file...";
+	"usage: mkdsk -o out.dsk [-size 360|720|32768 | -part MB] [-boot file] [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] file...";
 
 static void
 die(const char *fmt, const char *arg)
@@ -358,8 +361,33 @@ subdir(const char *name)
 	return d;
 }
 
+/* The entries of a VFAT long name, before the entry of the file fn */
 static void
-addfile(Dir *d, const char *path, const char *name)
+longname(Dir *d, const char *name, const char fn[11])
+{
+	static const unsigned char pos[13] = {1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30};
+	int len = (int)strlen(name), n = (len + 12) / 13, i, k;
+	unsigned char sum = 0;
+
+	for(i = 0; i < 11; i++)
+		sum = (unsigned char)(((sum & 1) << 7) + (sum >> 1) + (unsigned char)fn[i]);
+	for(i = n; i > 0; i--) {
+		unsigned char *ent = newentry(d, name);
+
+		memset(ent, 0, EntSize);
+		ent[0] = (unsigned char)(i == n ? i | 0x40 : i);
+		ent[11] = AttrLongName;
+		ent[13] = sum;
+		for(k = 0; k < 13; k++) {
+			int c = (i - 1) * 13 + k;
+
+			put16(ent + pos[k], c < len ? (unsigned char)name[c] : c == len ? 0 : 0xFFFF);
+		}
+	}
+}
+
+static void
+addfile(Dir *d, const char *path, const char *name, const char *lfn)
 {
 	char fn[11];
 	long n, done;
@@ -384,13 +412,15 @@ addfile(Dir *d, const char *path, const char *name)
 		memcpy(cluster(c), data + done, (size_t)k);
 	}
 	free(data);
+	if(lfn != NULL)
+		longname(d, lfn, fn);
 	setentry(newentry(d, path), fn, AttrArchive, first, n);
 }
 
 int
 main(int argc, char **argv)
 {
-	const char *out = NULL, *boot = NULL, *mbrcode = NULL, *label = NULL, *name = NULL;
+	const char *out = NULL, *boot = NULL, *mbrcode = NULL, *label = NULL, *name = NULL, *lfn = NULL;
 	Dir *cur = &dirs[0];
 	FILE *f;
 	int i;
@@ -480,11 +510,13 @@ main(int argc, char **argv)
 			cur = strcmp(argv[i], "/") ? subdir(argv[i]) : &dirs[0];
 		}else if(!strcmp(argv[i], "-n") && i + 1 < argc)
 			name = argv[++i];
+		else if(!strcmp(argv[i], "-lfn") && i + 1 < argc)
+			lfn = argv[++i];
 		else if(argv[i][0] == '-')
 			die("unknown option '%s'", argv[i]);
 		else{
-			addfile(cur, argv[i], name);
-			name = NULL;
+			addfile(cur, argv[i], name, lfn);
+			name = lfn = NULL;
 		}
 	}
 
