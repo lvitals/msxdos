@@ -38,11 +38,27 @@ rodam o kernel completo, e 64 KiB sem mapper rodam o modo DOS 1.
 O disco rígido do WebMSX é uma ROM Nextor. O `msxdos.dsk` parte das duas
 formas:
 
-- **No drive de disquete:** o disco rígido fica com a letra que o Nextor deu a
-  ele (`A:` ou `C:`, conforme a opção do WebMSX). Com 128 KB de RAM o disquete
+- **No drive de disquete:** os disquetes são `A:` e `B:`, e o disco rígido é
+  `C:`, seja qual for a opção do WebMSX. Com 128 KB de RAM o disquete
   parte, mas o disco rígido não fica acessível.
 - **No próprio disco rígido:** precisa de 256 KB de RAM (o WebMSX dá 512 KB) e
   do `NEXTOR.DRV` na raiz da imagem. O `msxdos.dsk` já o tem.
+
+Para formatar o disco rígido em FAT32, a partir do disquete (**apaga tudo o
+que há nele**):
+
+1. No WebMSX, inicie com o `msxdos.dsk` no drive A e só depois ponha um disco
+   rígido novo, de 64 MB ou 128 MB.
+2. Digite `FDISK`, tecle `1` (a ROM) e `1` (o disco).
+3. Se já houver partições, `D` e `Y`.
+4. `T` até aparecer `FAT32`, `A` para uma partição com todo o espaço, `W` e
+   `Y` para gravar.
+5. Reinicie o MSX. O disco é a unidade `C:`.
+
+Se o MSX cair no BASIC sem ler o disquete: o disco vazio do WebMSX já vem
+formatado em FAT16 e, com o disco rígido em primeiro lugar, o Nextor tenta
+partir só dele. Tire o disco rígido, reinicie e ponha-o depois da partida, ou
+abra o WebMSX com `?PRESETS=HARDDISKC`, que põe o disquete em primeiro.
 
 Uma imagem com partições, como a `msxdos.img`, pode ser usada a partir do
 disquete, mas não dá partida por uma ROM Nextor: precisa do firmware da

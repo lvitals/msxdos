@@ -1047,7 +1047,7 @@ NCIQ:
 	ret	nz	/* warn if it is not a floppy. */
 	jr	c,NCIQ3
 	ld	a,0xFB
-	jr	NST10
+	jp	NST10
 
 NCIQ2:
 	call	QCHK	/* Validate and warn as above, then */
@@ -1055,7 +1055,7 @@ NCIQ2:
 	jr	c,NCIQ3
 	ld	a,0xFB
 	exx
-	jr	NSTR1
+	jp	NSTR1
 
 NCIQ3:
 	xor	a	/* The user declined, or the drive */
@@ -1070,7 +1070,18 @@ NFDRV:
 	ld	a,0x80	/* and msxdos drivers alike (the */
 	ld	c,_FORMAT	/* old A=0 call only worked for */
 	call	BDOS	/* the former). */
-	ret	nz
+	jr	z,NFD10
+	cp	E_IFORM	/* Not a floppy: say what to use. */
+	ld	de,NFDMSG
+	push	af
+	call	z,PRTSTR
+	pop	af
+	or	a
+	ret
+NFDMSG:
+	.ascii	"Hard disks: use FDISK, or FORMAT /Q"
+	.db	13, 10, 0
+NFD10:
 	ld	a,(ENVDATA)
 	or	a	/* Empty string => single choice: */
 	jr	z,NSTR	/* don't ask, use choice 1. */

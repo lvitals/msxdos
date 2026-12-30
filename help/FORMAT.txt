@@ -22,8 +22,9 @@ All its data is lost. Refused for a
 drive not mapped, the RAM disk or a
 disk image; on DOS 2, a device that
 is not a floppy asks 'Are you sure?'.
-Hard disks: FDISK makes the partitions
-and INSTALL makes them boot.
+Hard disks: FDISK makes the partitions,
+FAT32 too (option T), and formats them;
+INSTALL makes them boot.
 
 FORMAT B:
 FORMAT B: 2 /X

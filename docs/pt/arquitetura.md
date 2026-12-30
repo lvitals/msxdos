@@ -83,7 +83,7 @@ Os drivers de dispositivos de bloco são arquivos `.DRV`. Cada um é ligado em
 |---|---|
 | `SDMAPPER.DRV` | SD Mapper / Megaram v1 e v2 (dois slots de cartão SD). A versão é detectada sozinha. |
 | `SUNRISE.DRV` | Sunrise IDE e compatíveis (master e slave). |
-| `NEXTOR.DRV` | Os dispositivos de uma ROM Nextor 2 (a de uma interface ou o disco rígido do WebMSX), pelas rotinas do driver da própria ROM. O `IO.SYS` o carrega sozinho quando parte sob um Nextor, e as unidades da ROM continuam com as mesmas letras. |
+| `NEXTOR.DRV` | Os dispositivos de uma ROM Nextor 2 (a de uma interface ou o disco rígido do WebMSX), pelas rotinas do driver da própria ROM. O `IO.SYS` o carrega sozinho quando parte sob um Nextor, e as unidades da ROM ficam depois dos disquetes (`C:` com dois drives). |
 | `RAMDISK.DRV` | Exemplo de driver carregável na RAM: um RAM disk de 14 KB, um hook do timer e o comando `CALL PRINT`. |
 
 ## Firmware de partida (`firmware/`)

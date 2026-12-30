@@ -36,11 +36,27 @@ mapper runs the full kernel, and 64 KiB without a mapper runs DOS 1 mode.
 
 The WebMSX hard disk is a Nextor ROM. `msxdos.dsk` starts both ways:
 
-- **In the floppy drive:** the hard disk keeps the letter Nextor gave it (`A:`
-  or `C:`, depending on the WebMSX option). With 128 KB of RAM the floppy
+- **In the floppy drive:** the floppies are `A:` and `B:`, and the hard disk
+  is `C:`, whatever the WebMSX option. With 128 KB of RAM the floppy
   starts, but the hard disk cannot be accessed.
 - **In the hard disk itself:** this needs 256 KB of RAM (WebMSX gives 512 KB)
   and `NEXTOR.DRV` in the root of the image. `msxdos.dsk` already has it.
+
+To format the hard disk as FAT32, from the floppy (**it erases everything on
+the hard disk**):
+
+1. In WebMSX, start with `msxdos.dsk` in drive A, and only then put in a new
+   hard disk, of 64 MB or 128 MB.
+2. Type `FDISK`, and press `1` (the ROM) and `1` (the disk).
+3. If it has partitions already, `D` and `Y`.
+4. `T` until `FAT32` shows, `A` for one partition of all the space, `W` and
+   `Y` to write it.
+5. Reset the MSX. The disk is drive `C:`.
+
+If the MSX goes to BASIC without reading the floppy: the empty disk of WebMSX
+is already formatted as FAT16 and, with the hard disk first, Nextor only tries
+to start from it. Take the hard disk out, reset, and put it in after the
+start, or open WebMSX with `?PRESETS=HARDDISKC`, which puts the floppy first.
 
 An image with partitions, such as `msxdos.img`, can be used from the floppy,
 but it does not start from a Nextor ROM: it needs the firmware of section 4.

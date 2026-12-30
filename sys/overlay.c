@@ -344,6 +344,7 @@ OVERLAY_PUBLISH:
 	ldir
 
 	/* From here on the kernel is the one in page 3. */
+	call	OVERLAY_NX_SWAP	/* (with the drives in its order) */
 	ld	l,(ix+KPR_P0_RANGES)	/* The page-0 jumps of the TPA, */
 	ld	h,(ix+KPR_P0_RANGES+1)	/* which is in page 0 here. */
 	ld	e,(ix+KPR_P0_IMAGE)
@@ -398,7 +399,7 @@ OVERLAY_PUBLISH_HOOKS:
 	ldir	/* went into page 2, */
 	ld	a,(OVERLAY_SEGMENTS+8)
 	ld	(P2_SEG),a	/* and is that segment now; */
-	ld	a,(OVERLAY_DOS_DRIVE)
+	ld	a,(OVERLAY_BOOT_DRIVE)
 	inc	a	/* the drive it booted from, */
 	ld	(CUR_DRV),a
 	ld	(BOOT_DRV),a
@@ -2457,15 +2458,12 @@ OVERLAY_LOAD_NEXT:
 	call	OVERLAY_PERSIST_SOURCE
 	call	OVERLAY_SELFTEST	/* Before the kernel is asked to accept it. */
 	jp	nz,OVERLAY_LOAD_FAIL
-	call	OVERLAY_COMMON_PREFLIGHT
-	jp	c,OVERLAY_LOAD_FAIL
-	call	OVERLAY_VERIFY_DATA
-	jp	nz,OVERLAY_LOAD_FAIL
-	call	OVERLAY_VERIFY_STATE
-	jp	nz,OVERLAY_LOAD_FAIL
-	call	OVERLAY_VERIFY_RESIDENT
-	jp	nz,OVERLAY_LOAD_FAIL
-	call	OVERLAY_VERIFY_PUBLISH
+	call	OVERLAY_NX_ORDER	/* The kernel sees the drives in its */
+	call	OVERLAY_STAGE	/* order; the bootstrap, in its own. */
+	push	af
+	call	OVERLAY_NX_SWAP
+	pop	af
+	ei
 	jp	nz,OVERLAY_LOAD_FAIL
 	ld	a,(OVERLAY_OLD_P2)
 	ld	e,0x24
@@ -2503,6 +2501,17 @@ OVERLAY_TEST_DRIVER_PRINT:
 #endif
 	xor	a
 	ret
+/* The kernel builds its state and it is checked.  Z if it is right */
+OVERLAY_STAGE:
+	call	OVERLAY_COMMON_PREFLIGHT
+	jp	c,OVERLAY_STATE_BAD
+	call	OVERLAY_VERIFY_DATA
+	ret	nz
+	call	OVERLAY_VERIFY_STATE
+	ret	nz
+	call	OVERLAY_VERIFY_RESIDENT
+	ret	nz
+	jp	OVERLAY_VERIFY_PUBLISH
 OVERLAY_LOAD_FAIL:
 	ld	a,(OVERLAY_OLD_P2)
 	ld	e,0x24
@@ -4747,7 +4756,7 @@ OVERLAY_FW_TEXT:
 /* --- Starting under a Nextor ROM (version 2) whose driver works by devices.
  * Such a drive has no DSKIO of its own once that kernel is replaced; the
  * driver of the ROM is called through NEXTOR.DRV, loaded here from the boot
- * drive, and its drives keep their letters.  When the system starts from one
+ * drive, and its drives go after the floppies.  When the system starts from one
  * of them, the banks are read through the ROM too, and the driver has to be
  * there; else the system goes on without those drives. */
 
@@ -4841,6 +4850,221 @@ OVERLAY_NX_NEXT:
 	call	RDSLT
 	ei
 	ld	(OVERLAY_NX_BANK),a
+	ret
+
+/* The drives of the ROM go after the ones of the disk ROMs, so the floppies
+ * are A: and B: whatever the slot of each one: DRVTBL, and with it HOOKSAV,
+ * the list of DPBs and OVERLAY_NX_TAB, before the kernel makes its units
+ * from them.  The kernel of the bootstrap has units of its own already, and
+ * its letters go on being OVERLAY_DOS_DRIVE. */
+OVERLAY_NX_ORDER:
+	ld	a,(OVERLAY_DOS_DRIVE)
+	ld	(OVERLAY_BOOT_DRIVE),a
+	ld	a,(OVERLAY_NX_SLOT)
+	or	a
+	ret	z
+	di
+	ld	hl,OVERLAY_NX_MAPTAB	/* new letter of each drive: the same */
+	xor	a
+OVERLAY_NXO_SAME:
+	ld	(hl),a
+	inc	hl
+	inc	a
+	cp	8
+	jr	nz,OVERLAY_NXO_SAME
+	ld	hl,DRVTBL
+	ld	de,OVERLAY_NX_OLD
+	ld	bc,8+4*3	/* (HOOKSAV is right after DRVTBL) */
+	ldir
+	ld	hl,D_DPBLIST
+	ld	c,8*2
+	ldir
+	ld	hl,DRVTBL
+	ld	de,DRVTBL+1
+	ld	bc,8+4*3-1
+	ld	(hl),0
+	ldir
+	ld	de,DRVTBL
+	exx
+	ld	de,OVERLAY_HOOKSAV
+	exx
+	xor	a
+	ld	(OVERLAY_NXO_NEW),a
+	call	OVERLAY_NXO_PASS	/* the disk ROMs (A = 0), */
+	ld	a,1
+	call	OVERLAY_NXO_PASS
+	ld	hl,D_DPBLIST
+	ld	a,2
+	call	OVERLAY_NXO_MOVE
+	ld	hl,OVERLAY_NX_TAB
+	ld	a,5
+	call	OVERLAY_NXO_MOVE
+	ld	a,(OVERLAY_DOS_DRIVE)
+	call	OVERLAY_NXO_LETTER
+	ld	(OVERLAY_BOOT_DRIVE),a
+	/* (interrupts disabled until OVERLAY_NX_SWAP) */
+
+/* The first byte of each DPB is the number of its drive */
+OVERLAY_NXO_NUMBER:
+	ld	hl,D_DPBLIST
+	ld	bc,(OVERLAY_NXO_NEW-1)	/* B := the drives there are */
+	ld	c,0
+OVERLAY_NXO_NUM_L:
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	a,d	/* (one the disk ROM left with none) */
+	or	e
+	jr	z,OVERLAY_NXO_NUM_N
+	ld	a,c
+	ld	(de),a
+OVERLAY_NXO_NUM_N:
+	inc	c
+	djnz	OVERLAY_NXO_NUM_L
+	ret
+
+/* The tables of the bootstrap in place of the ones of the kernel, or the
+ * other way round.  With interrupts disabled. */
+OVERLAY_NX_SWAP:
+	ld	a,(OVERLAY_NX_OLD+1)	/* (no order was made: no slot) */
+	or	a
+	ret	z
+	ld	hl,DRVTBL
+	ld	de,OVERLAY_NX_OLD
+	ld	b,8+4*3
+	call	OVERLAY_NXO_SWAP
+	ld	hl,D_DPBLIST
+	ld	b,8*2
+	call	OVERLAY_NXO_SWAP
+	jr	OVERLAY_NXO_NUMBER
+OVERLAY_NXO_SWAP:
+	ld	c,(hl)
+	ld	a,(de)
+	ld	(hl),a
+	ld	a,c
+	ld	(de),a
+	inc	hl
+	inc	de
+	djnz	OVERLAY_NXO_SWAP
+	ret
+
+/* The entries of OVERLAY_NX_OLD that are of the ROM (A = 1) or are not
+ * (A = 0), to DE and DE' */
+OVERLAY_NXO_PASS:
+	ld	(OVERLAY_NXO_WHICH),a
+	exx
+	ld	hl,OVERLAY_NX_OLD+8
+	exx
+	ld	hl,OVERLAY_NX_OLD
+	ld	bc,4*256+0	/* C = the drive */
+OVERLAY_NXO_ENTRY:
+	ld	a,(hl)
+	or	a
+	jr	z,OVERLAY_NXO_SKIP	/* (no more) */
+	inc	hl
+	ld	a,(OVERLAY_NX_SLOT)
+	sub	(hl)
+	dec	hl
+	sub	1	/* Cy: it is the ROM */
+	ld	a,(OVERLAY_NXO_WHICH)
+	sbc	a,0
+	jr	nz,OVERLAY_NXO_OTHER
+	push	hl
+	push	bc
+	ldi
+	ldi
+	exx
+	ld	bc,3
+	ldir
+	exx
+	pop	bc
+	pop	hl
+	push	de
+	push	bc
+	push	hl
+	ld	b,(hl)
+OVERLAY_NXO_DRIVE:
+	ld	hl,OVERLAY_NX_MAPTAB
+	ld	a,c
+	ld	e,a
+	ld	d,0
+	add	hl,de
+	ld	a,(OVERLAY_NXO_NEW)
+	ld	(hl),a
+	inc	a
+	ld	(OVERLAY_NXO_NEW),a
+	inc	c
+	djnz	OVERLAY_NXO_DRIVE
+	pop	hl
+	pop	bc
+	pop	de
+	jr	OVERLAY_NXO_COUNT
+OVERLAY_NXO_OTHER:
+	exx
+	inc	hl
+	inc	hl
+	inc	hl
+	exx
+OVERLAY_NXO_COUNT:
+	ld	a,(hl)
+	add	a,c
+	ld	c,a
+OVERLAY_NXO_SKIP:
+	inc	hl
+	inc	hl
+	djnz	OVERLAY_NXO_ENTRY
+	ret
+
+/* A := the new letter of drive A */
+OVERLAY_NXO_LETTER:
+	ld	hl,OVERLAY_NX_MAPTAB
+	ld	e,a
+	ld	d,0
+	add	hl,de
+	ld	a,(hl)
+	ret
+
+/* The table at HL, 8 drives of A bytes, in the new order */
+OVERLAY_NXO_MOVE:
+	ld	c,a
+	ld	b,0
+	push	hl
+	push	bc
+	add	a,a
+	add	a,a
+	add	a,a
+	ld	c,a
+	ld	de,OVERLAY_NXO_BUF
+	ldir
+	pop	bc
+	pop	de	/* DE = the table */
+	ld	hl,OVERLAY_NXO_BUF
+	xor	a
+OVERLAY_NXO_MOVE_L:
+	push	af
+	push	de
+	push	bc
+	push	hl
+	push	de
+	call	OVERLAY_NXO_LETTER
+	pop	hl
+	inc	a
+	jr	OVERLAY_NXO_MOVE_T
+OVERLAY_NXO_MOVE_A:
+	add	hl,bc
+OVERLAY_NXO_MOVE_T:
+	dec	a
+	jr	nz,OVERLAY_NXO_MOVE_A
+	ex	de,hl
+	pop	hl
+	ldir
+	pop	bc
+	pop	de
+	pop	af
+	inc	a
+	cp	8
+	jr	nz,OVERLAY_NXO_MOVE_L
 	ret
 
 /* B sectors from DE, of the boot drive, to HL (not in page 1): Cy if not
@@ -4979,7 +5203,7 @@ OVERLAY_NX_MAP:
 	push	hl
 	jr	nz,OVERLAY_NX_MAPIT
 	ld	hl,OVERLAY_FW_DRIVE	/* - unless the system comes from it */
-	ld	a,(OVERLAY_DOS_DRIVE)
+	ld	a,(OVERLAY_BOOT_DRIVE)
 	cp	(hl)
 	pop	hl
 	push	hl
@@ -5187,6 +5411,18 @@ OVERLAY_NX_FCB:
 	.db	0
 	.ascii	"NEXTOR  DRV"
 	.ds	25
+OVERLAY_NX_MAPTAB:	/* of each drive of the bootstrap, its number here */
+	.ds	8
+OVERLAY_NX_OLD:	/* DRVTBL, HOOKSAV and D_DPBLIST in the other order */
+	.ds	8+4*3+8*2
+OVERLAY_NXO_BUF:
+	.ds	8*5
+OVERLAY_NXO_NEW:
+	.db	0
+OVERLAY_NXO_WHICH:
+	.db	0
+OVERLAY_BOOT_DRIVE:	/* the boot drive, once the kernel is published */
+	.db	0
 OVERLAY_NX_TAB:	/* 8 drives: device, first sector */
 	.ds	8*5
 OVERLAY_NX_BASE:	/* the first sector of the boot drive */
