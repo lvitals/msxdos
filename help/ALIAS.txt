@@ -1,7 +1,5 @@
 ALIAS - aliases of commands
 ---------------------------
-Kernel: only DOS 2
-
 ALIAS [/P] [name [=] [value]]
 ALIAS /R
 ALIAS /L filespec | /S filespec
@@ -22,3 +20,6 @@ quotes. HELP ALI: how aliases work.
 
 ALIAS D = "DIR %1 /W"
 ALIAS /S A:\ALIAS.DAT
+
+On the DOS 1 kernel the list has 256
+bytes of the main memory.

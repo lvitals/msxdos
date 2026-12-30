@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>tools\edlin b:lines.txt
+  End of input file
+  *1
+       1:*one line
+       1:*new
+  *e
+  A:\>type b:lines.txt
+  new
+  two
+
+  A:\>.
+
+
+
+
+
+
+
+
+
+
+

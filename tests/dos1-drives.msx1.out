@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>lock b: on
+  A:\>lock
+  B:
+  A:\>dskchk off
+  A:\>boot
+  A:
+  A:\>buffers 2
+  A:\>assign b: a:
+  A:\>vol b:
+   Volume in drive B: is MSXDOS
+  A:\>drvinfo
+  A: unit 0 of the Disk ROM in slot 3-1
+
+  B: is A: (ASSIGN), unit 0 of the Disk
+   ROM in slot 3-1, locked
+  A:\>buffers
+  BUFFERS=2
+  A:\>.
+
+
+
+

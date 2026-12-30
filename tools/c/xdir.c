@@ -829,11 +829,11 @@ bool dos1_shell(void)
     static const byte entry[] = WORK_ENTRY_HEAD;
     byte* j = *(byte**)6;
 
-    if (memcmp(j, entry, WORK_ENTRY_LEN) != 0) return false;
-    w = (struct work*)(j + WORK_ENTRY_SIZE);
+    if (memcmp(WORK_ENTRY(j), entry, WORK_ENTRY_LEN) != 0) return false;
+    w = (struct work*)(WORK_ENTRY(j) + WORK_ENTRY_SIZE);
     /* out of page 1, like the shell's, and below this stack: fs.c uses
        only its two sectors */
-    wb = (struct workbuf*)(j - 512 - 1024 - 2 * SecSize);
+    wb = (struct workbuf*)(j - 512 - 2 * SecSize);
     return w->cwdmagic == CwdMagic && w->drive < 8;
 }
 

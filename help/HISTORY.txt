@@ -1,7 +1,5 @@
 HISTORY - the command history
 -----------------------------
-Kernel: only DOS 2
-
 HISTORY [size] [/D] [/P]
 
 (none)   lists the commands entered
@@ -12,3 +10,7 @@ size     128 to 4095 bytes (clears it)
 Kept in the shell RAM segment
 (SHELLRAM OFF: not available). HELP
 EDITING: the keys that recall them.
+
+On the DOS 1 kernel it has 256 bytes,
+always, and only the arrow keys recall
+the lines.

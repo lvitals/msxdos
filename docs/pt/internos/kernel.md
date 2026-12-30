@@ -199,8 +199,8 @@ igual em toda máquina.
   bytes cada, um por unidade. Senão cada unidade fica com o seu, e a segunda
   parte vai para baixo das rotinas de slot, com 1 280 bytes a menos de TPA.
 - **Custo, medido** em um MSX1 de 64 KiB no fMSX com duas unidades: o `(0006h)`
-  que um programa vê vai de `CCB0h`, com o kernel da Disk ROM, para `C6B0h`. A
-  TPA vai de 52 144 para 50 608 bytes.
+  que um programa vê vai de `C960h`, com o kernel da Disk ROM, para `C360h`. A
+  TPA vai de 51 296 para 49 760 bytes.
 - **Instalação:** `sys/dos1.c`. O kernel da Disk ROM continua, com o `IO.SYS`,
   se ela for DOS 2, ou se o nosso não estiver no `MSXDOS.SYS`.
 - **BASIC:** o `BASIC` devolve os discos ao kernel da Disk ROM, e o
@@ -218,6 +218,33 @@ DOS 1 (`command/c/cmd2.c`): chama `CHOICE` e `DSKFMT` da Disk ROM. Num disco com
 identificação de volume, apagar nesse shell preserva a última cópia da FAT e a
 primeira letra do nome, como faz o MSX-DOS 2. Um programa que apaga por FCB não
 faz isso, e o `UNDEL` não acha esses arquivos.
+
+**Funções de arquivo por handle.** `XCOPY`, `FSIZE`, `MKDSK`, `CONCLUS` e
+`EDLIN` também são ligados com `tools/lib/dos2file.c`: as funções de diretório,
+handle e caminho do MSX-DOS 2 sobre o `command/c/fs.c`, que trabalha com
+setores. São seis handles a partir do 5, `NUL` é o único dispositivo e os
+arquivos vão até 32 MiB. Ele usa 1536 bytes no fim da TPA e uns 17 KB em cada
+programa.
+
+**O shell DOS 1 fica em duas partes** do `COMMAND.COM`. A primeira é lida
+depois de cada programa. A segunda (`command/c/sh2.c`) tem os comandos menos
+usados e é lida do disco cada vez que um deles é digitado: `ALIAS /S` e `/L`,
+`ASSIGN`, `ATDIR`, `ATTRIB`, `BOOT`, `BUFFERS`, `COLOR`, `DATE`, `DRVINFO`,
+`DSKCHK`, `FORMAT`, `FREE`, `HERTZ`, `HISTORY`, `LOCK`, `MEM`, `TIME`, `VER`,
+`VERIFY`, `VOL` e `YENSLASH`.
+
+- Os aliases e o histórico (256 bytes cada) ficam na área de trabalho acima da
+  TPA, e por isso continuam depois dos programas. Não continuam depois do `BASIC`.
+- **Redirecionamento e pipes** (`command/c/redir.c`): um bloco abaixo do shell
+  toma o lugar da entrada do DOS e leva as funções de console para um arquivo,
+  ou as traz dele. Vale também para programas que escrevem por `0005h`. O
+  arquivo de entrada tem até 64 KB, e o de saída até 64 clusters. O eco de
+  uma tecla lida com a função `01h` continua indo para a tela.
+- **`LOCK`, `DSKCHK`, `ASSIGN` e `BUFFERS`** (`command/c/hooks.c`): o kernel não
+  tem bytes livres, então três instruções dele na RAM são mudadas para passar
+  por código na área de trabalho. Precisam do nosso kernel e são desfeitas
+  quando o BASIC começa. Um erro de disco abortado não destrava o drive. Cada
+  buffer toma 512 bytes da TPA, e só são criados os que cabem.
 
 Ele dá as mesmas respostas que o kernel de uma Disk ROM (`tests/dos1fn.c`),
 exceto que:

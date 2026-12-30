@@ -1,7 +1,5 @@
 MKDSK - makes a disk image
 --------------------------
-Kernel: only DOS 2
-
 MKDSK file [size[K|M]] [label]
 
 Makes the file with an empty disk,

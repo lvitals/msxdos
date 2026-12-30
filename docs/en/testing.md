@@ -130,6 +130,11 @@ make -n test | grep -c '\.ok'
 | `dos1-format.msx1` | MSX1 64 KiB | On the DOS 1 kernel, `FORMAT` through the disk ROM, then `DIR` and `CHKDSK`. |
 | `dos1-undel.msx1` | MSX1 64 KiB | `FIXDISK /S` gives a volume id; `UNDEL` recovers what the `DEL` of the DOS 1 shell deleted. |
 | `dos1-copy.msx1` | MSX1 64 KiB | `DISKCOPY` of a whole disk, `DELALL` refused, `CHKDSK` of the copy. |
+| `dos1-filetools.msx1` | MSX1 64 KiB | `FSIZE`, `CONCLUS`, `MKDSK` and `XCOPY` on the DOS 1 kernel. |
+| `dos1-edlin.msx1` | MSX1 64 KiB | `EDLIN` changes a line and saves, on the DOS 1 kernel. |
+| `dos1-redir.msx1` | MSX1 64 KiB | `<`, `>`, `>>` and a pipe in the DOS 1 shell, with `INPUT`, a variable and a program. |
+| `dos1-alias.msx1` | MSX1 64 KiB | An alias with parameters, `^` and `>`, an executable extension, and `HISTORY`. |
+| `dos1-drives.msx1` | MSX1 64 KiB | `LOCK`, `DSKCHK`, `BOOT`, `BUFFERS`, `ASSIGN` and `DRVINFO` on the DOS 1 kernel. |
 | `format-s.msx1`, `format-s.msx2` | MSX1 64 KiB, MSX2 256 KiB | `FORMAT /S` on both kernels; the machine then starts from a copy of the new disk. |
 | `help.msx1` | MSX1 128 KiB | `HELP` switches to 40 columns and unpacks a topic from `HELP.LIB`. |
 | `help-dos1.msx1` | MSX1 64 KiB | `HELP` on the DOS 1 kernel: a topic of `A:\HELP`, and one that does not exist. |

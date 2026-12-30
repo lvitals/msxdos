@@ -1,0 +1,1 @@
+ALIAS TWO="ECHO %&>B:V^TYPE B:V"

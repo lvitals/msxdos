@@ -1157,6 +1157,9 @@ D1_CLR:
 /* Run at IX+D1L_CODE, IX = the FCB, BC = the length to read: over this
  * file's code, so nothing of it is used once it reads. */
 D1_LOADER:
+	ld	l,(ix+33)
+	ld	h,(ix+34)
+	push	hl
 	push	bc
 	push	ix
 	ld	de,0x100
@@ -1168,6 +1171,8 @@ D1_LOADER:
 	call	5
 	or	a
 	jp	nz,0
+	pop	hl	/* Its offset in the file, for the warm */
+	ld	(0x105),hl	/* start of the shell. */
 	jp	0x100
 D1_LOADER_END:
 

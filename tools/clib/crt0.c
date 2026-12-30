@@ -30,17 +30,25 @@ clear1:
 	inc	hl
 	jr	clear
 cleared:
-	ld	a,(0xF313)	; on a DOS 1 kernel, the last 512 bytes are for
-	or	a		; the sectors of tools/lib/dos2on1.c
-	jr	nz,start1
-	ld	hl,-512
+	ld	a,(0xF313)	; on a DOS 1 kernel, the last 1536 bytes are for
+	or	a		; the sectors of tools/lib/dos2on1.c and
+	jr	nz,start1	; dos2file.c
+	ld	hl,-1536
 	add	hl,sp
 	ld	sp,hl
 start1:
 	call	cstart
 	ld	a,(0xF313)	; the version of the kernel: 0 is a DOS 1 one,
 	or	a	; which has no function to end with an error
-	jp	z,0	; code and must not be asked for it
+	jr	nz,start2	; code: only tools/lib/dos2on1.c knows it
+	ld	b,l
+	ld	c,_TERM
+	ld	hl,(dosentry)
+	ld	a,h
+	or	a
+	jp	z,0
+	jp	(hl)
+start2:
 	ld	de,(6)	; the DOS entry that goes straight to the kernel
 	ld	a,e	; (F37Dh): MSXDOS.SYS is only loading programs,
 	cp	0x7D	; and the way out is its warm start

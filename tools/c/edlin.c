@@ -201,7 +201,7 @@ dos:
 	ld	l,(ix+12)
 	ld	h,(ix+13)
 	push	iy
-	call	5
+	call	D2CALL
 	pop	iy
 	ld	(dos_hl),hl
 	ld	(dos_de),de
@@ -251,7 +251,7 @@ ab_break:
 	jp	aborted
 __endasm;
 
-void
+static void
 putch(byte c)
 {
 	dos(_CONOUT, 0, 0, c, 0);
@@ -264,7 +264,7 @@ prints(const char *s)
 		putch(*s++);
 }
 
-void
+static void
 crlf(void)
 {
 	putch('\r');
@@ -1458,12 +1458,18 @@ startup_error(const char *msg)
 	return 1;
 }
 
+extern uint dosentry, d2hook;	/* lib/dos2on1.c and lib/dos2file.c */
+void D2CALL(void);
+uint d2file(uint fn);
+
 int
 main(char **argv, int argc)
 {
 	char *a, *d, *s, *e;
 	byte i, flags;
 
+	dosentry = (uint)D2CALL;	/* it runs on a DOS 1 kernel too */
+	d2hook = (uint)d2file;
 	dos(_DOSVER, 0, 0, 0, 0);
 	if((dos_bc >> 8) < 2)
 		return startup_error(bad_vers_err);

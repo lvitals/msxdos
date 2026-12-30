@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>b:al
+  A:\>two x y
+  x y
+
+  A:\>alias .txt=type
+  A:\>b:lines.txt
+  one line
+  two
+
+  A:\>history
+  b:al
+  two x y
+  alias .txt=type
+  b:lines.txt
+  history
+  A:\>alias two
+  ECHO %&>B:V^TYPE B:V
+  A:\>.
+
+
+
+

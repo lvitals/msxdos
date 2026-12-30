@@ -71,11 +71,17 @@ void WriteOneByte(byte fileHandle, byte value);
 
 	/* MAIN */
 	
+extern uint dosentry, d2hook;	/* lib/dos2on1.c and lib/dos2file.c */
+void D2CALL(void);
+uint d2file(uint fn);
+
 int main(char** argv, int argc)
 {
 	byte fileHandle;
 	ulong oldSize;
 
+	dosentry = (uint)D2CALL;	/* it runs on a DOS 1 kernel too */
+	d2hook = (uint)d2file;
 	fileName = (char*)0x8000;
 
 	print(strTitle);

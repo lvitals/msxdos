@@ -4,18 +4,18 @@ mode 0
    Directory of D:\
 
   COMMAND .COM
-   75K in 1 file   4193408K free
+   106K in 1 file   4193408K free
   A:\>dir/w e:
    Volume in drive E: has no name
    Directory of E:\
 
   COMMAND .COM    CONFIG  .SYS
-   75K in 2 files 4193344K free
+   106K in 2 files        4193344K free
+
   A:\>type e:config.sys
   DEVICE=SDMAPPER.DRV
 
   A:\>.
-
 
 
 

@@ -1,7 +1,5 @@
 XCOPY - copies directory trees
 ------------------------------
-Kernel: only DOS 2
-
 XCOPY source [dest] [options]
 
 source  a file, directory or pattern

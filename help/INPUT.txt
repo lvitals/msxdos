@@ -1,7 +1,5 @@
 INPUT - reads a line
 --------------------
-Kernel: only DOS 2
-
 INPUT [text] %%name
 
 Shows the text and reads a line, with

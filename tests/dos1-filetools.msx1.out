@@ -1,0 +1,25 @@
+mode 0
+  File Size Change Tool v1.0
+  By Zetaman, 10/2014
+
+  A:\TOOLS>conclus b:f
+  ...
+  The file is stored across consecutive
+   clusters :-)
+  A:\TOOLS>mkdsk b:i.dsk 100k
+  A:\TOOLS>xcopy b:f b:g
+
+  F
+   1 file copied
+  A:\TOOLS>xdir b:
+  Volume in drive B: is IO
+  X-Directory of B:\
+
+  IO.BAT                98
+  AL.BAT                34
+  LINES.TXT             15
+  F                   3072
+  I.DSK               100K
+  G                   3072
+  106K in 6 files 604K free
+  A:\TOOLS>.

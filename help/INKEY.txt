@@ -1,7 +1,5 @@
 INKEY - reads a key
 -------------------
-Kernel: only DOS 2
-
 INKEY [text] %%name [flags]
 
 Shows the text, reads a key into the

@@ -1,7 +1,5 @@
 CONCLUS - is a file contiguous?
 -------------------------------
-Kernel: only DOS 2
-
 CONCLUS file
 
 Tells whether the file is stored in

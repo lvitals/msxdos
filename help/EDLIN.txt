@@ -1,7 +1,5 @@
 EDLIN - the line editor
 -----------------------
-Kernel: only DOS 2
-
 EDLIN file [/B]
 
 /B   loads up to the physical end of

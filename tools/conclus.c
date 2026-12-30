@@ -14,7 +14,15 @@ INFO:
 	.db	0x1A
 	.db	36
 
+	.globl	main		; (the 32-bit routines of the compiler want one)
+main:
 START:
+	call	D2TOP		; the last bytes are for lib/dos2file.c
+	ld	de,-1024
+	add	hl,de
+	ld	sp,hl
+	ld	hl,d2file
+	ld	(d2hook),hl
 
 	call	CHECK_MSXDOS_21
 
@@ -24,7 +32,7 @@ START:
 	ld	de,L_BUF
 	ld	b,255
 	ld	c,_GENV
-	call	5
+	call	D2CALL
 
 	ld	de,L_BUF
 	call	REMOVE_SPACES
@@ -40,12 +48,12 @@ START:
 	push	de
 	ld	ix,FIB
 	ld	b,0
-	call	5
+	call	D2CALL
 	pop	de
 
 	ld	b,a
 	ld	c,_TERM
-	jp	nz,5	/* Error searching the file? */
+	jp	nz,D2CALL	/* Error searching the file? */
 
 	ld	a,(FIB+25)
 	ld	(DRIVE),a
@@ -61,15 +69,15 @@ GETCLUS_LOOP:
 	ld	hl,L_BUF
 	ld	a,(DRIVE)
 	push	de
-	call	5
+	call	D2CALL
 
 	ld	b,a
 	ld	c,_TERM
-	jp	nz,5	/* Error getting cluster info? */
+	jp	nz,D2CALL	/* Error getting cluster info? */
 
 	ld	e,46
 	ld	c,_CONOUT
-	call	5
+	call	D2CALL
 
 	ld	a,(L_BUF+11)
 	and	8	/* Last cluster of the file? */
@@ -89,7 +97,7 @@ GETCLUS_LOOP:
 
 	ld	e,42
 	ld	c,_CONOUT
-	call	5
+	call	D2CALL
 	ld	de,NOCON_S
 	jp	PRINT_TERM
 
@@ -113,7 +121,7 @@ CHECK_MSXDOS_21:
 	ld	de,0xABCD
 	ld	c,_DOSVER
 	ld	ix,0
-	call	5
+	call	D2CALL
 	push	de
 	pop	hl
 
@@ -150,9 +158,9 @@ PRINT_ERR_TERM:
 	ld	b,1
 PRINT_TERM:
 	ld	c,_STROUT
-	call	5
+	call	D2CALL
 	ld	c,_TERM
-	jp	5
+	jp	D2CALL
 
 BADKER_MSG:
 	.ascii	"*** This program requires MSXDOS 2.1 or later"
@@ -182,4 +190,5 @@ DRIVE:
 FIB:
 	.ds	64
 L_BUF:
+	.ds	256
 __endasm;

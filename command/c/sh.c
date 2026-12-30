@@ -2,8 +2,6 @@
  * table, a drive (B:), or the name of a .COM or .BAT file of the current
  * directory or of the root. */
 #include "sh.h"
-#include "command_version.h"
-#include "../../kernel/version.h"
 #include <string.h>
 
 /* The DOS 1 part of COMMAND.COM, linked on its own at 0100h and appended
@@ -19,53 +17,12 @@ D1_head:
 	.dw	0
 __endasm;
 
+extern char __end[];	/* the first byte after COMMAND.COM (linker) */
+extern u16 d1kernel;	/* the DOS 1 kernel of this system, a page; 0: the
+			 * one of the Disk ROM */
+
 #define D1_END		(*(u16 *)0x103)
 #define D1_OFFSET	(*(u16 *)0x105)
-
-struct work *w;
-struct workbuf *wb;
-
-char *arg[12];
-u8 nargs;
-u8 tmp[11], tmp2[11];
-
-void
-err(u8 e)
-{
-	puts1(fs_error(e));
-	crlf();
-}
-
-/* the line in wb->line+2 into words; 0 ends each one */
-static void
-split(char *p)
-{
-	nargs = 0;
-	for(;;) {
-		while(*p == ' ' || *p == '\t')
-			p++;
-		if(*p == 0 || nargs == 12)
-			return;
-		arg[nargs++] = p;
-		while(*p && *p != ' ' && *p != '\t')
-			p++;
-		if(*p)
-			*p++ = 0;
-	}
-}
-
-static u8
-strncmp1(const char *a, const char *b, u8 n)
-{
-	for(; n; n--, a++, b++) {
-		char x = *a >= 'a' && *a <= 'z' ? *a - 32 : *a;
-		char y = *b >= 'a' && *b <= 'z' ? *b - 32 : *b;
-
-		if(x != y)
-			return 0;
-	}
-	return 1;
-}
 
 static int
 atoi1(const char *s)
@@ -97,140 +54,12 @@ strncpy1(char *d, const char *s, u8 n)
 }
 
 static void
-memmove1(char *d, const char *s, u16 n)
-{
-	while(n--)
-		*d++ = *s++;
-}
-
-u8
-eq(const char *a, const char *b)
-{
-	for(; *a && *b; a++, b++)
-		if((*a >= 'a' && *a <= 'z' ? *a - 32 : *a) != *b)
-			return 0;
-	return *a == 0 && *b == 0;
-}
-
-u8
-need(u8 n)
-{
-	if(nargs > n)
-		return 1;
-	puts1("Required parameter missing");
-	crlf();
-	return 0;
-}
-
-static u8
-name1(const char *s, u8 *n)
-{
-	if(tofcb(s, n))
-		return 1;
-	err(FsBadName);
-	return 0;
-}
-
-
-/* a name, maybe after a path: its directory in *dir */
-u8
-pathname(const char *s, u16 *dir, u8 *n)
-{
-	char pre[64], np[64];
-	const char *last = s, *p;
-	u8 k;
-
-	for(p = s; *p; p++)
-		if(*p == '\\' || (*p == ':' && p == s + 1))
-			last = p + 1;
-	*dir = w->cwd;
-	if(last != s) {
-		k = (u8)(last - s);
-		if(k > sizeof pre - 1)
-			k = sizeof pre - 1;
-		memcpy(pre, s, k);
-		pre[k] = 0;
-		if(k > 1 && pre[k - 1] == '\\' && pre[k - 2] != ':')
-			pre[k - 1] = 0;
-		*dir = walk(pre, np);
-		if(*dir == 0xFFFF) {
-			puts1("Invalid directory");
-			crlf();
-			return 0;
-		}
-	}
-	return name1(last, n);
-}
-
-/* a directory from a path: \, .., names; ~0 if there is none */
-u16
-walk(const char *p, char *newpath)
-{
-	u16 d = w->cwd;
-	struct dirent e;
-	u16 s, o;
-	char part[13];
-	u8 k, n;
-
-	strcpy(newpath, (char *)w->path);
-	if(p[0] && p[1] == ':') {
-		if((u8)((p[0] | 32) - 'a') != w->drive) {
-			d = 0;		/* only the directory of the current
-					 * drive is kept: another starts at
-					 * its root */
-			strcpy(newpath, "\\");
-		}
-		p += 2;
-	}
-	if(*p == '\\') {
-		d = 0;
-		strcpy(newpath, "\\");
-		p++;
-	}
-	while(*p) {
-		for(k = 0; *p && *p != '\\' && k < 12; )
-			part[k++] = *p++;
-		part[k] = 0;
-		if(*p == '\\')
-			p++;
-		if(k == 0)
-			continue;
-		if(strcmp(part, ".") == 0)
-			continue;
-		if(!tofcb(part, tmp) || fs_find(d, tmp, &e, &s, &o) || !(e.attr & AttrDir))
-			return 0xFFFF;
-		d = e.cluster;
-		if(strcmp(part, "..") == 0) {
-			n = (u8)strlen(newpath);
-			while(n > 1 && newpath[n - 1] != '\\')
-				n--;
-			newpath[n > 1 ? n - 1 : 1] = 0;
-		} else {
-			if(newpath[strlen(newpath) - 1] != '\\')
-				strcat(newpath, "\\");
-			for(k = 0; part[k]; k++)
-				if(part[k] >= 'a' && part[k] <= 'z')
-					part[k] -= 32;
-			strcat(newpath, part);
-		}
-	}
-	return d;
-}
-
-static void
 prompt(void)
 {
 	putch((char)('A' + w->drive));
 	putch(':');
 	puts1((char *)w->path);
 	putch('>');
-}
-
-void
-two(u16 v)
-{
-	putch((char)('0' + v / 10 % 10));
-	putch((char)('0' + v % 10));
 }
 
 static void
@@ -252,51 +81,6 @@ c_echo(void)
 			putch(' ');
 	}
 	crlf();
-}
-
-/* the environment: NAME=VALUE items */
-char *
-getenv1(const char *name)
-{
-	char *p = w->env;
-	u8 n = (u8)strlen(name);
-
-	for(; *p; p += strlen(p) + 1)
-		if(strncmp1(p, name, n) && p[n] == '=')
-			return p + n + 1;
-	return 0;
-}
-
-void
-setenv1(const char *name, const char *val)
-{
-	char *p = w->env, *q;
-	u8 n = (u8)strlen(name);
-	u16 used;
-
-	for(; *p; p += strlen(p) + 1)
-		if(strncmp1(p, name, n) && p[n] == '=') {
-			q = p + strlen(p) + 1;
-			memmove1(p, q, (u16)(w->env + sizeof w->env - q));
-			break;
-		}
-	if(*val == 0)
-		return;
-	for(p = w->env; *p; p += strlen(p) + 1)
-		;
-	used = (u16)(p - w->env);
-	if(used + n + strlen(val) + 3 > sizeof w->env) {
-		puts1("Out of environment space");
-		crlf();
-		return;
-	}
-	strcpy(p, name);
-	for(q = p; *q; q++)
-		if(*q >= 'a' && *q <= 'z')
-			*q -= 32;
-	p[n] = '=';
-	strcpy(p + n + 1, val);
-	p[n + 1 + strlen(val) + 1] = 0;
 }
 
 /* SET, SET NAME=VALUE (SET NAME= takes it out) */
@@ -331,7 +115,7 @@ setline(char *p)
 	setenv1(p, eq + 1 + (eq[1] == 0 ? 0 : 0));
 }
 
-static char setbuf[LineMax + 1];
+#define setbuf	((char *)SetLine)
 
 static void
 c_set(void)
@@ -352,162 +136,6 @@ c_set(void)
 
 static void c_rem(void) { }
 static void c_cls(void) { putch(12); }
-/* VER: what the system that runs says of itself, as the full COMMAND.COM
- * shows it: the MSX generation from MSXVER (002Dh of the BIOS ROM), the
- * CPU (GETCPU on a turbo R, a Z80 on the others), the kernel and the
- * MSX-DOS API from _DOSVER - which only this system's kernel has in its
- * MSX-DOS 1 mode, the others of DOS 1 do not -, and the
- * version of this program from its build.  (The BIOS has no version of
- * its own to show: MSXVER is the generation.) */
-u8 rdslt_bios(u16 addr);
-u8 rdslt(u8 slot, u16 addr);
-u8 getcpu(void);
-void dosver(void);
-extern u16 dv_bc, dv_ix, dv_iy;
-
-__asm
-	.text
-	.globl	rdslt_bios, rdslt, getcpu, dosver, dv_bc, dv_ix, dv_iy
-; u8 rdslt_bios(u16 addr): the byte at addr in the slot of the BIOS
-rdslt_bios:
-	pop	de
-	pop	hl
-	push	hl
-	push	de
-	ld	a,(0xFCC1)	; EXPTBL: the slot of the BIOS
-	jr	rdslt_a
-
-; u8 rdslt(u8 slot, u16 addr): the byte at addr in a slot
-rdslt:
-	pop	de
-	pop	bc		; C := the slot
-	pop	hl
-	push	hl
-	push	bc
-	push	de
-	ld	a,c
-rdslt_a:
-	call	0x000C		; RDSLT
-	ei
-	ld	l,a
-	ld	h,0
-	ret
-
-; u8 getcpu(void): GETCPU of a turbo R BIOS
-getcpu:
-	push	ix
-	push	iy
-	ld	iy,(0xFCC0)	; IYh := the slot of the BIOS
-	ld	ix,0x0183	; GETCPU
-	call	0x001C		; CALSLT
-	ei
-	pop	iy
-	pop	ix
-	ld	l,a
-	ld	h,0
-	ret
-
-; void dosver(void): _DOSVER with the magic numbers
-dosver:
-	push	ix
-	push	iy
-	ld	b,0x5A
-	ld	hl,0x1234
-	ld	de,0xABCD
-	ld	ix,0
-	ld	c,0x6F
-	call	5
-	ld	(dv_bc),bc
-	ld	(dv_ix),ix
-	ld	(dv_iy),iy
-	pop	iy
-	pop	ix
-	ret
-dv_bc:	.dw	0
-dv_ix:	.dw	0
-dv_iy:	.dw	0
-__endasm;
-
-static void
-dec(u8 v)
-{
-	putnum(v, 1);
-}
-
-extern u16 d1kernel;	/* the DOS 1 kernel of this system, a page; 0: the
-			 * one of the Disk ROM */
-
-static void
-c_ver(void)
-{
-	static const char *const gens[] = { "MSX1", "MSX2", "MSX2+", "MSX turboR" };
-	static const char *const cpus[] = { "Z80", "R800-ROM", "R800-RAM" };
-	u8 g = rdslt_bios(0x2D), c = 0, k;
-	u8 dos2 = *(u8 *)0xF313 != 0, asks = dos2;	/* DOS_VER */
-
-	/* A DOS 1 kernel does not check the function number: _DOSVER is
-	 * asked only of one known to have it, the kernel of this system in
-	 * its MSX-DOS 1 mode, whose banks all say "DOS3" at 407Bh of the
-	 * master disk ROM (its slot at F348h) */
-	if(!dos2) {
-		for(k = 0; k < 4 && rdslt(*(u8 *)0xF348, 0x407B + k) == (u8)"DOS3"[k]; k++)
-			;
-		asks = k == 4;
-	}
-
-	puts1("MSX-DOS System Information");
-	crlf();
-	crlf();
-	puts1("Hardware:");
-	crlf();
-	puts1("  MSX    : ");
-	puts1(g < 4 ? gens[g] : "Unknown");
-	crlf();
-	puts1("  CPU    : ");
-	if(g >= 3)
-		c = getcpu();
-	puts1(g < 3 ? "Z80" : c < 3 ? cpus[c] : "Unknown");
-	crlf();
-	crlf();
-	puts1("Operating System:");
-	crlf();
-	puts1("  Kernel : ");
-	if(asks)
-		dosver();
-	if(d1kernel) {		/* the same system, its DOS 1 kernel */
-		dec(MAIN_MSXDOS_VERSION);
-		putch('.');
-		dec(SEC_MSXDOS_VERSION_HIGH);
-		puts1(" (MSX-DOS 1 mode)");
-	} else if(asks && dv_ix >> 8 == 1) {
-		dec((u8)dv_ix);
-		putch('.');
-		dec((u8)(dv_iy >> 8));
-		if((u8)dv_iy) {
-			putch('.');
-			dec((u8)dv_iy);
-		}
-		if(!dos2)
-			puts1(" (MSX-DOS 1 mode)");
-	} else
-		puts1("Not available");
-	crlf();
-	puts1("  DOS API: MSX-DOS ");
-	if(asks) {
-		dec((u8)(dv_bc >> 8));
-		putch('.');
-		putch((char)('0' + (dv_bc >> 4 & 15)));
-		putch((char)('0' + (dv_bc & 15)));
-	} else
-		putch('1');
-	crlf();
-	puts1("  Shell  : " COMMAND_VERSION);
-	crlf();
-	crlf();
-	puts1("TYPE COMMAND.COM for more details");
-	crlf();
-}
-
 static void
 c_pause(void)
 {
@@ -549,6 +177,7 @@ c_basic(void)
 	}
 	*(u8 *)0x80 = (u8)(t - (u8 *)0x81);
 	*t = 0;
+	((void (*)(void))w->undo)();
 	basic_go();
 }
 
@@ -582,7 +211,9 @@ d1kernel:
 __endasm;
 
 static void c_shift(void);
+static void farload(void);
 static void c_end(void);
+static void c_alias(void), c_input(void), c_inkey(void);
 
 static const struct {
 	const char *name;
@@ -594,16 +225,15 @@ static const struct {
 	{ "RNDIR", c_rndir }, { "DEL", c_del }, { "ERASE", c_del },
 	{ "ERA", c_del }, { "TYPE", c_type }, { "COPY", c_copy },
 	{ "CONCAT", c_concat }, { "MOVE", c_move }, { "MVDIR", c_mvdir },
-	{ "ATTRIB", c_attrib }, { "ATDIR", c_atdir }, { "VOL", c_vol },
-	{ "FREE", c_free }, { "PATH", c_path }, { "CDPATH", c_cdpath },
-	{ "CLS", c_cls }, { "MODE", c_mode }, { "VER", c_ver },
+	{ "PATH", c_path }, { "CDPATH", c_cdpath },
+	{ "CLS", c_cls }, { "MODE", c_mode },
 	{ "ECHO", c_echo }, { "ECHOS", c_echos }, { "REM", c_rem },
 	{ "PAUSE", c_pause }, { "BASIC", c_basic }, { "SET", c_set },
-	{ "BEEP", c_beep }, { "DATE", c_date }, { "TIME", c_time },
+	{ "BEEP", c_beep },
 	{ "SHIFT", c_shift }, { "END", c_end }, { "EXIT", c_end },
-	{ "PUSHD", c_pushd }, { "POPD", c_popd }, { "COLOR", c_color },
-	{ "FORMAT", c_format }, { "VERIFY", c_verify }, { "HERTZ", c_hertz },
-	{ "RESET", c_reset }, { "MEM", c_mem }, { "MEMORY", c_mem },
+	{ "PUSHD", c_pushd }, { "POPD", c_popd },
+	{ "RESET", c_reset }, { "ALIAS", c_alias },
+	{ "INPUT", c_input }, { "INKEY", c_inkey },
 };
 
 /* the code that loads a program over this one and runs it: HL = the
@@ -687,14 +317,25 @@ void runloader(u8 *code, u16 *list, u16 sp);
 
 static u8 batch(const struct dirent *e, u16 dir);
 
-/* run NAME.COM or NAME.BAT (NAME.EXT as it is) of the current directory
- * or of the root */
+enum { NameMax = 64 };		/* of a redirection */
+
+/* the name in tmp has an extension, and not that of a program */
+static u8
+notprog(void)
+{
+	return tmp[8] != ' ' && memcmp(tmp + 8, "COM", 3) && memcmp(tmp + 8, "BAT", 3);
+}
+
+/* NAME.COM or NAME.BAT of the current directory or of the root */
 static u8
 findprog(struct dirent *e, u16 *dir)
 {
 	static const char ext[2][4] = { "COM", "BAT" };
 	u8 hadext = tmp[8] != ' ', d, x;
 	u16 s, o;
+
+	if(notprog())
+		return 0;
 
 	for(d = 0; d < 2; d++) {
 		*dir = d ? 0 : w->cwd;
@@ -712,21 +353,6 @@ findprog(struct dirent *e, u16 *dir)
 			memset(tmp + 8, ' ', 3);
 	}
 	return 0;
-}
-
-/* pathname, with the drive of the path in use */
-static u8
-progpath(const char *s, u16 *dir)
-{
-	u8 r = fs_use(s[1] == ':' ? (u8)((s[0] | 32) - 'a') : w->drive);
-
-	if(r) {
-		puts1("*** ");
-		puts1(fs_error(r));
-		crlf();
-		return 0;
-	}
-	return pathname(s, dir, tmp);
 }
 
 static u8
@@ -749,6 +375,8 @@ program(void)
 
 			if(!progpath(arg[0], &d))
 				return 1;
+			if(notprog())
+				return 0;
 			if(tmp[8] == ' ')
 				memcpy(tmp + 8, "COM", 3);
 			if(fs_find(d, tmp, &e, &s, &o) || (e.attr & AttrDir)) {
@@ -827,16 +455,61 @@ program(void)
 static void run(char *line);
 static u8 batchline(char *out);
 static u8 eq1(const char *line, const char *word);
+static u8 chr1(const char *s, char c);
+static void rest(char *out, u8 from);
 
-/* a line of a batch file: %0 to %9 by the words it was started with */
-static void
-expand(char *out, const char *in)
+/* the quote at `s` has its pair: what follows that one, or `s` */
+static const char *
+quoted(const char *s)
 {
-	u8 k;
-	char *a, *end = out + LineMax;
+	const char *e;
 
+	if(*s == '"' || *s == '\'')
+		for(e = s + 1; *e; e++)
+			if(*e == *s)
+				return e + 1;
+	return s;
+}
+
+/* a line: %0 to %9 by the words the batch file was started with, %NAME% by
+ * the value of that item (nothing, without one), and %% is a %.  ALIAS keeps
+ * what is between quotes */
+static void
+expand(char *out, const char *in, u8 inbatch)
+{
+	u8 k, keep;
+	char *a, *end = out + LineMax;
+	const char *q;
+	char name[32];
+
+	for(q = in; *q == ' ' || *q == '@'; q++)
+		;
+	keep = eq1(q, "ALIAS");
 	while(*in && out < end) {
-		if(*in == '%' && in[1] >= '0' && in[1] <= '9') {
+		if(keep) {
+			q = quoted(in);
+			while(in < q && out < end)
+				*out++ = *in++;
+			if(*in == 0 || out == end)
+				break;
+		}
+		if(*in == '%' && in[1] == '%') {
+			*out++ = '%';
+			in += 2;
+			continue;
+		}
+		if(*in == '%') {
+			for(q = in + 1, k = 0; *q > ' ' && *q != '%' && !chr1(",;=()<>|^\"", *q) && k < 31; )
+				name[k++] = *q++;
+			name[k] = 0;
+			if(k && *q == '%' && (name[0] < '0' || name[0] > '9' || !inbatch)) {
+				in = q + 1;
+				for(a = getenv1(name); a && *a && out < end; )
+					*out++ = *a++;
+				continue;
+			}
+		}
+		if(inbatch && *in == '%' && in[1] >= '0' && in[1] <= '9') {
 			k = (u8)(in[1] - '0');
 			in += 2;
 			if(k >= w->batch.nargs)
@@ -887,19 +560,22 @@ readline1(char *out)
 	}
 	raw[n] = 0;
 	w->batch.pos = pos;
-	expand(out, raw);
+	strcpy(out, raw);
 	return 1;
 }
 
 static u8
 batchline(char *out)
 {
+	char raw[LineMax + 1];
 	u8 r;
 
 	if(fs_use(w->batch.drive))
 		return 0;
-	r = readline1(out);
+	r = readline1(raw);
 	fs_use(w->drive);
+	if(r)
+		expand(out, raw, 1);
 	return r;
 }
 
@@ -1206,6 +882,444 @@ c_for(void)
 	}
 }
 
+static u8
+chr1(const char *s, char c)
+{
+	for(; *s; s++)
+		if(*s == c)
+			return 1;
+	return 0;
+}
+
+/* A command that is not kept here (sh2.c): the warm start reads that part of
+ * COMMAND.COM instead of this one, and this one again at its end.  The line
+ * is at 0081h. */
+static const char *const others[] = {
+	"FORMAT", "HERTZ", "MEM", "MEMORY", "ASSIGN", "BOOT", "BUFFERS",
+	"DRVINFO", "DSKCHK", "HISTORY", "LOCK", "ATTRIB", "ATDIR", "VOL",
+	"DATE", "TIME", "VER", "COLOR", "FREE", "VERIFY", "YENSLASH"
+};
+
+static void
+far(void)
+{
+	char *p = (char *)0x81;
+	u8 k;
+
+	if(!w->reload[0]) {
+		bad("Not enough memory");
+		return;
+	}
+	*p = 0;
+	for(k = 0; k < nargs; k++) {
+		if(strlen(p) + strlen(arg[k]) > 120)
+			break;
+		if(k)
+			strcat(p, " ");
+		strcat(p, arg[k]);
+	}
+	farload();
+}
+
+static void run(char *line);
+
+/* NAME.EXT with an alias .EXT: its value runs with the line */
+static u8
+extension(void)
+{
+	static u8 busy;		/* not from what it runs */
+	char line[LineMax + 1], *p, *dot = 0, *v;
+
+	for(p = arg[0]; *p; p++)
+		if(*p == '.')
+			dot = p;
+		else if(*p == '\\')
+			dot = 0;
+	if(busy || dot == 0 || (v = item(w->alias, dot)) == 0)
+		return 0;
+	rest(line, 0);
+	if(strlen(v) + strlen(line) + 1 > LineMax)
+		return 0;
+	memmove1(line + strlen(v) + 1, line, strlen(line) + 1);
+	memcpy(line, v, strlen(v));
+	line[strlen(v)] = ' ';
+	busy = 1;
+	run(line);
+	busy = 0;
+	return 1;
+}
+
+/* where `line` ends for the character `set` has, out of quotes; 0: nowhere */
+static char *
+cut(char *line, const char *set)
+{
+	const char *q;
+
+	while(*line) {
+		q = quoted(line);
+		if(q != line) {
+			line = (char *)q;
+			continue;
+		}
+		if(chr1(set, *line))
+			return line;
+		line++;
+	}
+	return 0;
+}
+
+/* <name, >name and >>name out of the line; 0 (said): there is no name */
+static u8
+redirs(char *line, char *in, char *out, u8 *app)
+{
+	char *p, *q, *to;
+	u8 k;
+
+	while((p = cut(line, "<>")) != 0) {
+		q = p + 1;
+		to = in;
+		if(*p == '>') {
+			to = out;
+			*app = *q == '>';
+			if(*app)
+				q++;
+		}
+		while(*q == ' ')
+			q++;
+		for(k = 0; *q && !chr1(" <>|^", *q); q++)
+			if(k < NameMax - 1)
+				to[k++] = *q;
+		to[k] = 0;
+		if(k == 0) {
+			bad("Invalid filename");
+			return 0;
+		}
+		*p = ' ';
+		memmove1(p + 1, q, strlen(q) + 1);
+	}
+	return 1;
+}
+
+/* the value of the alias that starts `line`, with the arguments it asks for;
+ * its commands are not aliases any more.  0: there is none */
+static u8
+unalias(char *line, char *out)
+{
+	char *v, *o = out, *p, *end = out + LineMax - 1;
+	u8 k, all;
+
+	v = getenv1("ALIAS");
+	if(v && eq(v, "OFF"))
+		return 0;
+	strcpy(out, line);
+	split(out);
+	if(nargs == 0 || arg[0][0] == '.' || (v = item(w->alias, arg[0])) == 0)
+		return 0;
+	split(line);			/* the words, out of the way */
+	*o++ = '@';
+	while(*v && o < end) {
+		if(*v == '%' && ((v[1] >= '1' && v[1] <= '9') || v[1] == '&')) {
+			k = 1;
+			if(*++v != '&') {
+				k = *v++ - '0';
+				all = *v == '&';
+			} else
+				all = 1;
+			if(all)
+				v++;
+			for(; k < nargs; k++) {
+				for(p = arg[k]; *p && o < end; )
+					*o++ = *p++;
+				if(!all)
+					break;
+				if(o < end)
+					*o++ = ' ';
+			}
+			continue;
+		}
+		*o++ = *v++;
+		if(o[-1] == '^' || o[-1] == '|')
+			*o++ = '@';
+	}
+	*o = 0;
+	return 1;
+}
+
+/* the file of a pipe */
+static void
+pipename(char *s, u8 n)
+{
+	char *t = getenv1("TEMP");
+
+	*s = 0;
+	if(t && *t && strlen(t) < 40) {
+		strcpy(s, t);
+		if(s[strlen(s) - 1] == '\\')
+			s[strlen(s) - 1] = 0;
+	}
+	strcat(s, n ? "\\PIPE1.$$$" : "\\PIPE0.$$$");
+}
+
+/* a whole line, already expanded: its commands, one by one.  What is after ^
+ * or | waits in w->next, as a program does not come back here.  With `piped`,
+ * the file of the last one is read */
+static void
+exec(char *line, u8 piped)
+{
+	char *const in = (char *)InName, *const out = (char *)OutName;
+	char *const text = (char *)TextLine;
+	char *p, c = 0;
+	u8 app = 0, plain = 0, redir;
+
+	in[0] = out[0] = 0;
+	w->next[0] = 0;
+	while(*line == ' ')
+		line++;
+	if(*line == '@') {
+		plain = 1;
+		line++;
+	}
+	if(*line == ':' || eq1(line, "REM") || w->iffskip) {
+		run(line);
+		return;
+	}
+	p = getenv1("REDIR");
+	redir = !(p && eq(p, "OFF"));
+	for(;;) {
+		p = eq1(line, "ALIAS") ? 0 : cut(line, redir ? "^|" : "^");
+		if(p) {
+			c = *p;
+			*p++ = 0;
+			if(strlen(p) + strlen(w->next) + 2 > sizeof w->next) {
+				bad("Command too long");
+				w->next[0] = 0;
+				return;
+			}
+			memmove1(w->next + strlen(p) + 1, w->next, strlen(w->next) + 1);
+			memcpy(w->next + 1, p, strlen(p));
+			w->next[0] = c;
+		}
+		if(redir && !redirs(line, in, out, &app)) {
+			w->next[0] = 0;
+			return;
+		}
+		if(plain || !unalias(line, text))
+			break;
+		line = text + 1;
+		plain = 1;
+	}
+	if(piped)
+		pipename(in, w->pipe);
+	if(c == '|' && w->next[0] == '|') {
+		w->pipe ^= 1;
+		pipename(out, w->pipe);
+		app = 0;
+	}
+	if(in[0] || out[0]) {
+		if(!redir_begin(in, out, app, piped)) {
+			w->next[0] = 0;
+			return;
+		}
+	}
+	run(line);
+	redir_end();
+}
+
+/* a key back to the buffer of the keyboard */
+static void
+unkey(u8 k)
+{
+	u8 *g = *(u8 **)0xF3FA;		/* GETPNT */
+
+	g = g == (u8 *)0xFBF0 ? (u8 *)0xFC17 : g - 1;
+	*g = k;
+	*(u8 **)0xF3FA = g;
+}
+
+static void
+remember(const char *s)
+{
+	char *p, *last = 0;
+	u16 n = strlen(s) + 1, used;
+
+	for(p = w->hist; *p; p += strlen(p) + 1)
+		last = p;
+	if(n == 1 || (last && strcmp(last, s) == 0))
+		return;
+	used = p - w->hist;
+	while(used + n + 1 > sizeof w->hist) {		/* the oldest one goes */
+		p = w->hist + strlen(w->hist) + 1;
+		used -= p - w->hist;
+		memmove1(w->hist, p, used + 1);
+	}
+	strcpy(w->hist + used, s);
+	w->hist[used + n] = 0;
+}
+
+/* a line typed.  The cursor keys, first, bring the lines of the history: RETURN
+ * takes the one shown, and any other key edits it with those of the kernel,
+ * which has it as its template */
+static void
+askline(char *line)
+{
+	char *p, *cur, *last = 0;
+	u8 k, n, shown = 0;
+
+	for(p = w->hist; *p; p += strlen(p) + 1)
+		last = p;
+	cur = p;			/* past the newest */
+	for(;;) {
+		k = getkey();
+		if((k != 30 && k != 31) || last == 0)
+			break;
+		if(k == 30 && cur != w->hist) {
+			for(p = w->hist; p + strlen(p) + 1 != cur; p += strlen(p) + 1)
+				;
+			cur = p;
+		} else if(k == 31 && *cur)
+			cur += strlen(cur) + 1;
+		for(; shown; shown--)
+			puts1("\b \b");
+		puts1(cur);
+		shown = strlen(cur);
+	}
+	if(k == 13 && shown) {
+		strcpy(line, cur);
+		crlf();
+		return;
+	}
+	n = shown;
+	for(; shown; shown--)
+		puts1("\b \b");
+	p = n ? cur : last ? last : "";
+	LINE[0] = LineMax;
+	LINE[1] = strlen(p);
+	strcpy((char *)LINE + 2, p);
+	LINE[2 + LINE[1]] = 13;
+	unkey(k);
+	if(n)
+		unkey(31);
+	bdos(0x0A, (u16)LINE, 0);
+	crlf();
+	LINE[2 + LINE[1]] = 0;
+	strcpy(line, (char *)LINE + 2);
+	remember(line);
+}
+
+/* ALIAS [name [=] value], /R, /S file, /L file */
+static void
+c_alias(void)
+{
+	char v[LineMax + 1], *p, *q, c;
+	u8 k = 2;
+
+	if(nargs == 1 || eq(arg[1], "/P")) {
+		paged(nargs > 1);
+		for(p = w->alias; *p; p += strlen(p) + 1) {
+			puts1(p);
+			nl();
+		}
+		return;
+	}
+	if(eq(arg[1], "/R")) {
+		w->alias[0] = 0;
+		return;
+	}
+	if(arg[1][0] == '/') {
+		far();
+		return;
+	}
+	for(p = arg[1]; *p && *p != '='; p++)
+		;
+	c = *p;
+	*p = 0;
+	rest(v, 2);
+	p++;
+	if(c == '=' && *p) {		/* NAME=VALUE */
+		memmove1(v + strlen(p) + 1, v, strlen(v) + 1);
+		memcpy(v, p, strlen(p));
+		v[strlen(p)] = nargs > 2 ? ' ' : 0;
+	}
+	for(q = v; *q == ' '; q++)
+		;
+	if(*q == '=' && c != '=') {
+		c = '=';
+		for(q++; *q == ' '; q++)
+			;
+	}
+	if(c != '=' && *q == 0) {
+		p = item(w->alias, arg[1]);
+		if(p) {
+			puts1(p);
+			crlf();
+		}
+		return;
+	}
+	(void)k;
+	if(quoted(q) != q && *quoted(q) == 0) {
+		q[strlen(q) - 1] = 0;
+		q++;
+	}
+	setitem(w->alias, arg[1], q);
+}
+
+/* INPUT [text] %%name, INKEY [text] %%name [flags]: 1 does not wait, 2 empties
+ * the buffer of the keyboard, 4 is the code of the key */
+static void
+ask(u8 key)
+{
+	u8 k, n, f = 0, c = 0;
+	char *name;
+	static const char hex[] = "0123456789ABCDEF";
+	char v[LineMax + 1];
+
+	n = nargs - 1;
+	if(key && nargs > 2 && arg[n][0] != '%') {
+		f = number(arg[n]);
+		n--;
+	}
+	if(nargs < 2 || arg[n][0] != '%' || arg[n][1] == 0 || f > 7) {
+		bad(nargs < 2 ? "Missing parameter" : "Invalid parameter");
+		return;
+	}
+	name = arg[n] + 1;
+	for(k = 1; k < n; k++) {
+		puts1(arg[k]);
+		putch(' ');
+	}
+	v[0] = 0;
+	if(!key) {
+		LINE[0] = LineMax;
+		LINE[1] = 0;
+		LINE[2] = 0;
+		bdos(0x0A, (u16)LINE, 0);
+		LINE[2 + LINE[1]] = 0;
+		strcpy(v, (char *)LINE + 2);
+		crlf();
+	} else {
+		if(!(f & 1))
+			nokeys();
+		if(!(f & 1) || bdos(11, 0, 0))
+			c = getkey();
+		v[0] = c;
+		v[1] = 0;
+		if(c && (f & 4)) {
+			v[0] = hex[c >> 4];
+			v[1] = hex[c & 15];
+			v[2] = 0;
+		} else if(c) {
+			putch(c);
+			crlf();
+		}
+		if(f & 2)
+			nokeys();
+	}
+	setenv1(name, v);
+}
+
+static void c_input(void) { ask(0); }
+static void c_inkey(void) { ask(1); }
+
 static void
 run(char *line)
 {
@@ -1254,7 +1368,12 @@ run(char *line)
 			cmds[k].f();
 			return;
 		}
-	if(!program()) {
+	for(k = 0; k < sizeof others / sizeof others[0]; k++)
+		if(eq(arg[0], others[k])) {
+			far();
+			return;
+		}
+	if(!program() && !extension()) {
 		puts1("Bad command or file name");
 		crlf();
 	}
@@ -1325,7 +1444,7 @@ void
 shell(void)
 {
 	u8 first = *(u8 *)0x80 == 0xFF;
-	char line[LineMax + 1];
+	char line[LineMax + 1], raw[LineMax + 1];
 
 	if(w->cwdmagic != CwdMagic || first) {
 		w->cwd = 0;
@@ -1337,7 +1456,11 @@ shell(void)
 		w->pushd[0] = 0;
 		w->env[0] = 0;
 		w->drive = bdos(0x19, 0, 0);
+		w->alias[0] = w->alias[1] = 0;
+		w->hist[0] = w->next[0] = 0;
+		w->pipe = w->yen = w->boot = 0;
 	}
+	redir_end();			/* those of a program that ended */
 	fs_setdrive(w->drive);	/* the one of w->cwd */
 	if(first) {
 		config();
@@ -1353,6 +1476,13 @@ shell(void)
 		}
 	}
 	for(;;) {
+		if(w->next[0]) {		/* the rest of the last line */
+			u8 piped = w->next[0] == '|';
+
+			strcpy(line, w->next + 1);
+			exec(line, piped);
+			continue;
+		}
 		if(w->batch.magic == BatchMagic) {
 			if(fs_mount() == FsOk && batchline(line)) {
 				if(w->echo && line[0] != '@' && w->iffskip == 0) {
@@ -1360,19 +1490,18 @@ shell(void)
 					puts1(line);
 					crlf();
 				}
-				run(line[0] == '@' ? line + 1 : line);
+				exec(line[0] == '@' ? line + 1 : line, 0);
 				continue;
 			}
 			w->batch.magic = 0;
 			w->iffdepth = w->iffskip = 0;
 		}
+		if(w->yen)
+			yenpat(1);
 		prompt();
-		wb->line[0] = LineMax;
-		bdos(0x0A, (u16)wb->line, 0);
-		crlf();
-		wb->line[2 + wb->line[1]] = 0;
-		strcpy(line, (char *)wb->line + 2);
-		run(line);
+		askline(raw);
+		expand(line, raw, 0);
+		exec(line, 0);
 	}
 }
 
@@ -1414,15 +1543,18 @@ __endasm;
  * not depend on where it is. */
 void reload_code(void);
 extern u8 reload_end[], rl_kernel[], rl_warm[], rl_sp[], rl_fcb[];
-extern u8 rl_name_op[], rl_stamp[], rl_off[], rl_len[], rl_name[];
+extern u8 rl_name_op[], rl_stamp[], rl_off[], rl_len[], rl_name[], rl_drv[], rl_asg[], rl_undo[], rl_offh[];
 
 __asm
 	.text
 	.globl	reload_code, reload_end, rl_kernel, rl_warm, rl_sp, rl_fcb
-	.globl	rl_name_op, rl_stamp, rl_off, rl_len, rl_name
+	.globl	rl_name_op, rl_stamp, rl_off, rl_len, rl_name, rl_drv, rl_asg, rl_undo, rl_offh
 reload_code:
 	jr	rl_go
 rl_fail:
+	.db	0xCD		; call w->undo
+rl_undo:
+	.dw	0
 	.db	0x21		; ld hl,the kernel entry
 rl_kernel:
 	.dw	0
@@ -1436,8 +1568,18 @@ rl_go:
 	.db	0x31		; ld sp,the stack of the shell
 rl_sp:
 	.dw	0
-	ld	e,0		; the default drive, which a program may
-	ld	c,0x0E		; have changed: that of COMMAND.COM
+	.db	0x3E		; ld a,the drive of COMMAND.COM (BOOT)
+rl_drv:
+	.db	0
+	push	af
+	.db	0x32		; ld (nn),a: no ASSIGN for it
+rl_asg:
+	.dw	0
+	ld	c,0x0D
+	call	5
+	pop	de
+	ld	e,d		; the default one, which a program may
+	ld	c,0x0E		; have changed
 	call	5
 	.db	0xDD, 0x21	; ld ix,the FCB
 rl_fcb:
@@ -1464,7 +1606,10 @@ rl_name_op:
 	call	5
 	pop	ix
 	inc	a
-	jr	z,rl_fail
+	jr	nz,rl_open
+rl_f2:
+	jr	rl_fail		; (too far from the ones below)
+rl_open:
 	push	ix
 	pop	de
 	ld	hl,16
@@ -1477,7 +1622,7 @@ rl_stamp:
 rl_cmp:
 	ld	a,(de)
 	cp	(hl)
-	jr	nz,rl_fail
+	jr	nz,rl_f2
 	inc	hl
 	inc	de
 	djnz	rl_cmp
@@ -1488,6 +1633,9 @@ rl_off:
 	.dw	0
 	ld	(ix+33),l
 	ld	(ix+34),h
+	.db	0xDD, 0x36, 35	; ld (ix+35),n: its high byte
+rl_offh:
+	.db	0
 	ld	de,0x100
 	push	ix
 	ld	c,0x1A		; set DTA
@@ -1501,7 +1649,7 @@ rl_len:
 	ld	c,0x27		; random block read
 	call	5
 	or	a
-	jr	nz,rl_fail
+	jr	nz,rl_f2
 	ld	a,(0xF342)	; RAMAD1: RAM in page 1, as the
 	ld	h,0x40		; warm start of MSXDOS.SYS leaves it
 	call	0x24
@@ -1521,8 +1669,11 @@ __endasm;
 static void
 mkreload(u16 kernel)
 {
+	static u8 *const fix[] = { rl_sp, rl_fcb, rl_name_op, rl_stamp, rl_asg, rl_undo };
 	u16 n = (u16)(reload_end - (u8 *)reload_code);
+	u8 k;
 
+	w->reload[0] = 0;
 	if(n > sizeof w->reload || *(u8 *)0xF313)
 		return;		/* a DOS 2 kernel ends programs its own way */
 	if(*(u8 *)0x80 != 0xFE) {
@@ -1538,6 +1689,9 @@ mkreload(u16 kernel)
 	memcpy(w->reload, (u8 *)reload_code, n);
 	if(*(u16 *)1 != (u16)w->reload)
 		w->oldwarm = *(u16 *)1;
+	*(u8 *)&RL(rl_drv) = w->boot;
+	RL(rl_asg) = (u16)w->hooks + 2 + w->boot;
+	RL(rl_undo) = (u16)w->undo;
 	RL(rl_kernel) = kernel;
 	RL(rl_warm) = w->oldwarm;
 	RL(rl_sp) = (u16)(wb->stack + sizeof wb->stack);
@@ -1547,12 +1701,30 @@ mkreload(u16 kernel)
 	RL(rl_off) = w->d1off;
 	RL(rl_len) = D1_END - 0x100;
 	*(u16 *)1 = (u16)w->reload;
+	for(k = 0; k < sizeof w->rlfix; k++)
+		w->rlfix[k] = (u8)(fix[k] - (u8 *)reload_code);
+	w->rlpart[0] = (u8)(rl_off - (u8 *)reload_code);
+	w->rlpart[1] = (u8)(rl_len - (u8 *)reload_code);
+	w->rlpart[2] = (u8)(rl_offh - (u8 *)reload_code);
+	w->d1len = D1_END - 0x100;
+}
+
+/* the other part of COMMAND.COM: from the end of this one to that of the
+ * file */
+static void
+farload(void)
+{
+	u16 off = w->d1off + (u16)__end - 0x100;	/* (its variables are
+						 * in the file) */
+
+	RL(rl_off) = off;
+	*(u8 *)&RL(rl_offh) = off < w->d1off;
+	RL(rl_len) = *(u16 *)w->stamp - off;
+	((void (*)(void))w->reload)();
 }
 
 /* go on in shell() with SP at `top` */
 void onstack(u8 *top);
-
-extern char __end[];	/* the first byte after COMMAND.COM (linker) */
 
 __asm
 	.text
@@ -1565,59 +1737,23 @@ onstack:
 	jp	0
 __endasm;
 
-/* the DOS entry of the programs (see WORK_ENTRY_HEAD), at `e`, for the
- * kernel entry `kernel` */
-static void
-mkentry(u8 *e, u16 kernel, u8 *top)
-{
-	static const u8 code[42] = {
-		0xF5,			/* push af */
-		0x79,			/* ld a,c */
-		0xB7,			/* or a */
-		0x28, 0x23,		/* jr z,warm */
-		0xFE, 0x62,		/* cp 62h */
-		0x28, 0x1F,		/* jr z,warm */
-		0xED, 0x73, 0, 0,	/* ld (save),sp */
-		0x3A, 0, 0,		/* ld a,(save+1) */
-		0xFE, 0x80,		/* cp 80h */
-		0x30, 0x10,		/* jr nc,keep: a stack in page 2 or 3 */
-		0xF1,			/* pop af */
-		0xED, 0x73, 0, 0,	/* ld (save),sp */
-		0x31, 0, 0,		/* ld sp,bdosstack top */
-		0xCD, 0, 0,		/* call kernel */
-		0xED, 0x7B, 0, 0,	/* ld sp,(save) */
-		0xC9,			/* ret */
-		0xF1,			/* keep: pop af */
-		0xC3, 0, 0,		/* jp kernel */
-		0xF1,			/* warm: pop af */
-		0xC7			/* rst 0 */
-	};
-	u16 save = (u16)e + sizeof code;
-
-	memcpy(e, code, sizeof code);
-	*(u16 *)(e + 11) = save;
-	*(u16 *)(e + 14) = save + 1;
-	*(u16 *)(e + 23) = save;
-	*(u16 *)(e + 26) = (u16)top;
-	if(d1kernel)
-		e[18] = 0x18;	/* jr keep: it has its own stack */
-	*(u16 *)(e + WORK_ENTRY_KERNEL) = kernel;
-	*(u16 *)(e + 33) = save;
-	*(u16 *)(e + 38) = kernel;
-}
-
 void
 start1(void)
 {
 	static const u8 head[WORK_ENTRY_LEN] = WORK_ENTRY_HEAD;
-	u8 *j = *(u8 **)6;
+	u8 *j = *(u8 **)6, *block = j, fresh = 0;
 
 	/* the DOS entry of the programs: the ends of a program (functions
 	 * 00h and 62h) are the warm start of MSXDOS.SYS, which loads this
 	 * program again; the kernel here does not know them, or ends a
 	 * program the way of a system that is not this one */
-	u8 *e = j;
+	u8 *e;
 
+	j = WORK_ENTRY(j);		/* the files of the last command are
+					 * still open: redir.c */
+	if(j == block)
+		block = 0;
+	e = j;
 	if(memcmp(j, head, WORK_ENTRY_LEN) == 0)	/* again */
 		j = *(u8 **)(j + WORK_ENTRY_KERNEL);
 	else
@@ -1633,11 +1769,20 @@ start1(void)
 		if(d1kernel == 0)
 			e -= BDOSSTACK;
 		e = (u8 *)((u16)(e - sizeof(struct work) - WORK_ENTRY_SIZE) & 0xFFF0);
-		mkentry(e, (u16)j, top);
+		mkentry(e, (u16)j, d1kernel ? 0 : top);
 		*(u8 *)5 = 0xC3;		/* 0005h: jp there */
 		*(u8 **)6 = e;
+		fresh = 1;
 	}
 	w = (struct work *)(e + WORK_ENTRY_SIZE);
+	w->d1top = (u16)__end;
+	if(fresh)
+		w->khooks = w->nbufs = w->boot = 0, w->undo[0] = 0xC9;	/* ret */
+	w->d1kernel = d1kernel;
+	if(w->khooks)
+		w->hooks[2 + w->boot] = w->assign[w->boot];	/* reload */
+	if(w->nbufs)				/* no disk is known now */
+		((void (*)(void))((u8 *)w + sizeof *w + 3))();
 	wb = (struct workbuf *)(e - sizeof(struct workbuf));
 	if((u8 *)wb < (u8 *)__end) {
 		puts1("Not enough memory");	/* reloading COMMAND.COM */

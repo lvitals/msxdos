@@ -182,6 +182,10 @@ image(ulong total, const char *label)
 	return put(SecSize);
 }
 
+extern uint dosentry, d2hook;	/* lib/dos2on1.c and lib/dos2file.c */
+void D2CALL(void);
+uint d2file(uint fn);
+
 int
 main(char **argv, int argc)
 {
@@ -190,6 +194,8 @@ main(char **argv, int argc)
 	ulong total = 1440;
 	byte e, k;
 
+	dosentry = (uint)D2CALL;	/* it runs on a DOS 1 kernel too */
+	d2hook = (uint)d2file;
 	if(argc == 0 || argc > 3) {
 		print(usage);
 		return 0;

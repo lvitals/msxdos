@@ -8,7 +8,8 @@
  *	_RDDRV, _WRDRV	by 2Fh and 30h, with the routine of _DEFER on an error
  *	_CHKCHR	without 16-bit characters
  *	_GDLI	every drive is a floppy of a Disk ROM
- *	_DSKCHK, _DEFAB	nothing: they have nothing to act on
+ *	_DSKCHK	nothing: it has nothing to act on
+ *	_DEFAB	the routine runs on _TERM and on CTRL+C
  *	_TERM	says what the error is, as COMMAND.COM does on MSX-DOS 2
  *
  * The functions on paths and the one of FORMAT are in dos2path.c and
@@ -84,7 +85,7 @@ D2_GO:
 	cp	0x62		; _TERM
 	jp	z,D2_TERM
 	cp	0x63		; _DEFAB
-	jp	z,D2_OK
+	jp	z,D2_DEFAB
 	cp	0x64		; _DEFER
 	jp	z,D2_DEFER
 	cp	0x6E		; _DSKCHK
@@ -221,7 +222,37 @@ D2_GD:
 	djnz	D2_GD
 	pop	hl
 	jr	D2_OK
+D2_DEFAB:
+	ld	(d2abort),de
+	ld	hl,D2_VECTOR	; COMMAND.COM puts its own back
+	ld	(0xF325),hl
+	jp	D2_OK
+D2_VECTOR:
+	.dw	D2_BREAK
+D2_BREAK:			; CTRL+C: the routine may not come back
+	ld	a,0x9E
+	jr	D2_END
 D2_TERM:
+	ld	a,(d2b)
+D2_END:
+	push	af
+	ld	hl,(d2abort)
+	ld	d,a
+	ld	a,h
+	or	l
+	ld	a,d
+	call	nz,D2_JPHL
+	ld	hl,0		; only once, when it comes back
+	ld	(d2abort),hl
+	ld	hl,(d2hook)	; what is open is closed
+	ld	a,h
+	or	l
+	ld	bc,0x62
+	push	bc
+	call	nz,D2_JPHL
+	pop	bc
+	pop	af
+	ld	(d2b),a
 	call	d2term
 	jp	0
 
@@ -324,6 +355,7 @@ d2de:		.dw	0
 d2hl:		.dw	0
 d2ix:		.dw	0
 d2hook:		.dw	0
+d2abort:	.dw	0
 d2a:		.db	0
 d2c:		.db	0
 d2b:		.db	0
@@ -478,7 +510,13 @@ d2term(void)
 		{ ENoRam, "Not enough memory" }, { EDrive, "Invalid drive" },
 		{ EParam, "Invalid parameter" }, { 0x88, "Invalid option" },
 		{ 0xD9, "Invalid pathname" }, { ENoFile, "File not found" },
-		{ ENoDir, "Directory not found" }, { 0x8A, "Too many parameters" }
+		{ ENoDir, "Directory not found" }, { 0x8A, "Too many parameters" },
+		{ 0xDA, "Invalid filename" }, { 0xD5, "Root directory full" },
+		{ 0xD4, "Disk full" }, { 0xD3, "Duplicate filename" },
+		{ 0xD1, "Read only file" }, { 0xCB, "File exists" },
+		{ 0xCC, "Directory exists" }, { 0xC4, "No spare file handles" },
+		{ 0xC1, "Invalid device operation" },
+		{ 0x8F, "Wrong version of COMMAND" }, { 0x9E, "Ctrl-C pressed" }
 	};
 	const char *p;
 	byte k;

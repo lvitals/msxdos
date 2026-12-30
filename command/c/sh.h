@@ -52,6 +52,10 @@ u8 fs_delete(u16 dir, const u8 *name);
 u8 fs_create(u16 dir, const u8 *name, struct dirent *e, u16 *sec, u16 *off);
 u8 fs_read(u16 cluster, u16 n, u8 *buf);
 u16 fs_secof(u16 cluster);
+u16 fs_clof(u16 sec);
+void fs_cut(u16 cluster, u8 all);
+void fs_stamp(struct dirent *e);
+u8 fs_where1(u16 dir, const u8 *name, u16 *sec, u16 *off);
 u16 fs_nextcl(u16 cluster);
 u16 fs_alloc(u16 after);
 u8 fs_freechain(u16 cluster);
@@ -81,6 +85,29 @@ u8 pathname(const char *s, u16 *dir, u8 *n);
 void two(u16 v);
 char *getenv1(const char *name);
 void setenv1(const char *name, const char *val);
+char *item(char *tab, const char *name);
+void setitem(char *tab, const char *name, const char *val);
+void split(char *line);
+u8 strncmp1(const char *a, const char *b, u8 n);
+void memmove1(char *d, const char *s, u16 n);
+void line(const char *s);	/* and a new line */
+u8 bad(const char *s);		/* an error: 0 */
+u8 number(const char *s);
+void nokeys(void);		/* what was typed before goes */
+u8 progpath(const char *s, u16 *dir);
+
+/* util.c: a byte and a routine of a ROM, with its carry and A */
+u8 rdslt_bios(u16 addr);
+u8 rdslt(u8 slot, u16 addr);
+u16 slotcall(u8 slot, u16 addr, u16 a, u16 de, u16 hl, u16 bc);
+extern u8 slota, slotcf;
+
+/* redir.c, hooks.c */
+u8 redir_begin(const char *in, const char *out, u8 app, u8 del);
+void redir_end(void);
+u8 hooks(void);
+void setbufs(u8 n);
+void mkentry(u8 *e, u16 kernel, u8 *top);	/* util.c */
 
 /* cmd1.c: the commands on files, with the options of the full COMMAND.COM */
 void c_dir(void), c_dirb(void), c_cd(void), c_cdd(void), c_md(void);
@@ -92,9 +119,14 @@ void c_date(void), c_time(void), c_pushd(void), c_popd(void), c_color(void);
 void nl(void);			/* a new line, paged by /P */
 void paged(u8 on);
 
-/* cmd2.c: the commands on the machine */
-void c_format(void), c_verify(void), c_mode(void), c_hertz(void), c_reset(void);
-void c_mem(void);
+void c_verify(void), c_mode(void), c_reset(void);
+
+/* cmd2.c, cmd3.c: those of sh2.c */
+void c_format(void), c_hertz(void), c_mem(void);
+void c_assign(void), c_boot(void), c_buffers(void), c_drvinfo(void);
+void c_dskchk(void), c_history(void), c_lock(void), c_aliasfile(void);
+void c_ver(void), c_yenslash(void);
+void yenpat(u8 on);		/* util.c */
 
 /* name.c */
 u8 tofcb(const char *s, u8 *name);	/* "NAME.EXT" to 8 + 3; 0 if bad */

@@ -1,7 +1,5 @@
 BUFFERS - number of disk buffers
 --------------------------------
-Kernel: only DOS 2
-
 BUFFERS [[=] number]
 
 (none)   shows the number
@@ -14,3 +12,8 @@ SET, COPY or CONCAT say 'Not enough
 memory', fewer buffers may help.
 
 BUFFERS 10
+
+On the DOS 1 kernel they are besides
+its own, 0 to 8 (default 0), and take
+512 bytes each of the memory of the
+programs.

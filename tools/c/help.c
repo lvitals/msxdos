@@ -367,11 +367,11 @@ shell1(void)
 	static const u8 entry[] = WORK_ENTRY_HEAD;
 	u8 *j = *(u8 **)6;
 
-	if(memcmp(j, entry, WORK_ENTRY_LEN))
+	if(memcmp(WORK_ENTRY(j), entry, WORK_ENTRY_LEN))
 		return 0;
-	w = (struct work *)(j + WORK_ENTRY_SIZE);
-	/* below this stack; fs.c uses only its two sectors */
-	wb = (struct workbuf *)(j - 512 - StackRoom - 2 * SecSize);
+	w = (struct work *)(WORK_ENTRY(j) + WORK_ENTRY_SIZE);
+	/* above this stack (crt0.c); fs.c uses only its two sectors */
+	wb = (struct workbuf *)(j - 512 - 2 * SecSize);
 	return w->cwdmagic == CwdMagic && w->drive < 8;
 }
 
@@ -386,7 +386,7 @@ main(char **argv, int argc)
 			puts1("*** Wrong version of COMMAND.COM\r\n");
 			return 0;
 		}
-		top = (u8 *)wb;
+		top = (u8 *)wb - StackRoom;
 	} else
 		top = *(u8 **)6 - StackRoom;
 	paging = onscreen();

@@ -211,6 +211,7 @@ fs_wipe(void)
 }
 
 u16 fs_secof(u16 c) { return datasec + (c - 2) * spc; }
+u16 fs_clof(u16 sec) { return (sec - datasec) / spc + 2; }
 
 /* the next cluster of a chain; 0 at its end */
 u16
@@ -255,6 +256,25 @@ fs_alloc(u16 after)
 			c = 2;
 	} while(c != start);
 	return 0;
+}
+
+/* the chain ends at c, or with `all` is all free: clusters that were never
+ * used, so there is nothing here for UNDEL */
+void
+fs_cut(u16 c, u8 all)
+{
+	u16 n;
+
+	if(!all) {
+		n = fs_nextcl(c);
+		if(n)
+			fatset(c, fat16 ? 0xFFFF : 0xFFF);
+		c = n;
+	}
+	for(; c; c = n) {
+		n = fs_nextcl(c);
+		fatset(c, 0);
+	}
 }
 
 u8
@@ -347,6 +367,15 @@ fs_next(u16 dir, u16 *index, struct dirent *e)
 	}
 }
 
+/* where the entry of a file is; its sector stays in wb->sec */
+u8
+fs_where1(u16 dir, const u8 *name, u16 *sec, u16 *off)
+{
+	struct dirent e;
+
+	return fs_find(dir, name, &e, sec, off);
+}
+
 static u8
 match(const u8 *pat, const u8 *name)
 {
@@ -426,8 +455,8 @@ freeslot(u16 dir, u16 *sec, u16 *off)
 }
 
 /* the date and time of now, as a directory entry keeps them */
-static void
-stamp(struct dirent *e)
+void
+fs_stamp(struct dirent *e)
 {
 	bdos(0x2A, 0, 0);		/* HL = year, D = month, E = day */
 	e->date = (u16)((bdos_hl - 1980) << 9 | (bdos_de >> 8) << 5 | (bdos_de & 31));
@@ -449,7 +478,7 @@ fs_create(u16 dir, const u8 *name, struct dirent *e, u16 *sec, u16 *off)
 	memset(e, 0, sizeof *e);
 	memcpy(e->name, name, 11);
 	e->attr = 0x20;		/* archive, as the DOS 2 kernel does */
-	stamp(e);
+	fs_stamp(e);
 	return FsOk;
 }
 

@@ -18,6 +18,9 @@ extern uint d2de, d2hl;
 extern byte *d2ix;
 extern uint d2hook;		/* uint hook(uint fn) */
 
+uint d2file(uint fn);		/* dos2file.c: files by handle */
+void D2CALL(void);
+
 uint d2dparm(void);		/* _DPARM of the drive d2l to d2de */
 /* _RDDRV (2Fh) or _WRDRV (30h) of the drive, 0 = A: */
 byte d2sectors(uint fn, byte drive, uint sec, byte n, byte *p);

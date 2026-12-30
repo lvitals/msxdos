@@ -6,10 +6,14 @@ What works only on the DOS 2 kernel
 is at the end (VER shows the kernel).
 
 COMMANDS OF THE SHELL
+ALIAS .... aliases of commands
+ASSIGN ... drive letter assignments
 ATDIR .... hides/shows directories
 ATTRIB ... file attributes
 BASIC .... goes to MSX Disk BASIC
 BEEP ..... makes a beep
+BOOT ..... sets the boot drive
+BUFFERS .. number of disk buffers
 CD ....... see CHDIR
 CDD ...... changes drive and dir
 CDPATH ... search path of CD
@@ -22,6 +26,8 @@ DATE ..... date
 DEL ...... see ERASE
 DIR ...... lists files
 DIRB ..... DIR with sizes in bytes
+DRVINFO .. what each drive is
+DSKCHK ... disk change check
 ECHO ..... prints a text
 ECHOS .... prints, no new line
 ELSE ..... see IFF
@@ -35,8 +41,12 @@ FREE ..... disk space
 GOSUB .... calls a .BTM routine
 GOTO ..... jumps in a .BTM file
 HERTZ .... 50 or 60 Hz
+HISTORY .. command history
 IF ....... runs a command if true
 IFF ...... IF for a block
+INKEY .... reads a key
+INPUT .... reads a line
+LOCK ..... locks/unlocks a drive
 MD ....... see MKDIR
 MEM ...... memory, compact
 MEMORY ... memory, in detail
@@ -64,17 +74,24 @@ TYPE ..... shows files
 VER ...... versions of the system
 VERIFY ... write verification
 VOL ...... volume name
+YENSLASH . yen sign as backslash
 
 PROGRAMS (TOOLS DIRECTORY)
 CHKDSK ... checks a disk
+CONCLUS .. is a file contiguous?
 DELALL ... empties a drive
 DISKCOPY . copies a whole disk
+EDLIN .... the line editor
 FIXDISK .. fixes old disks
+FSIZE .... sets a file size
 HELP ..... this help
+MKDSK .... makes a disk image
 UNDEL .... recovers deleted files
+XCOPY .... copies directory trees
 XDIR ..... lists directory trees
 
 TOPICS
+ALI ...... aliases, extensions
 BATCH .... batch files
 CALLS .... BASIC CALL statements
 COMMAND .. the shell COMMAND.COM
@@ -83,45 +100,30 @@ DISKS .... disks, SD and IDE
 EDITING .. editing command lines
 ENV ...... environment items
 ERRORS ... error messages
+IO ....... redirection and pipes
 STARTUP .. how the system starts
 SYNTAX ... notation of the help
 
 ONLY DOS 2: SHELL
-ALIAS .... aliases of commands
-ASSIGN ... drive letter assignments
-BOOT ..... sets the boot drive
-BUFFERS .. number of disk buffers
 CPU ...... CPU mode (turbo R)
 DEVINFO .. devices of a driver
 DRIVERS .. the disk drivers
-DRVINFO .. what each drive is
-DSKCHK ... disk change check
-HISTORY .. command history
-INKEY .... reads a key
-INPUT .... reads a line
-LOCK ..... locks/unlocks a drive
 MAPDRV ... maps a drive
 RALLOC ... reduced allocation mode
 RAMDISK .. the RAM disk (H:)
 SHELLRAM . RAM segment of the shell
-YENSLASH . yen sign as backslash
 Z80MODE .. Z80 mode of a driver
 
 ONLY DOS 2: PROGRAMS
-CONCLUS .. is a file contiguous?
 DRVROP ... loads/removes a driver
 DRVTEST .. tests a driver
-EDLIN .... the line editor
 EMUFILE .. disk image emulation
 EPTCFT ... extended partition code
 FASTOUT .. fast string output
-FSIZE .... sets a file size
 INSTALL .. installs the system
 KMODE .... Kanji screen mode
-MKDSK .... makes a disk image
 SYSVER ... reported DOS version
 VSFT ..... fixes a volume size
-XCOPY .... copies directory trees
 
 ONLY DOS 2: KERNEL COMMANDS
 CURDRV ... the current drive
@@ -135,6 +137,4 @@ SETSCREEN  screen at boot time
 UDRIVER .. removes a RAM driver
 
 ONLY DOS 2: TOPICS
-ALI ...... aliases, extensions
 FUNCS .... variables, functions
-IO ....... redirection and pipes

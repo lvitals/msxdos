@@ -1,8 +1,8 @@
 /* The commands on files and directories of the DOS 1 mode, with the
  * syntax and the options of the full COMMAND.COM (docs/en/internals/shell-commands.md):
  * DIR and DIRB, CD and CDD, MD, RD, REN and RNDIR, DEL, TYPE, COPY,
- * CONCAT, MOVE and MVDIR, ATTRIB and ATDIR, VOL, FREE, PATH and CDPATH,
- * and the small ones of the console: ECHOS, BEEP, DATE and TIME.
+ * CONCAT, MOVE and MVDIR, FREE, PATH and CDPATH, and the small ones of the
+ * console: ECHOS and BEEP.
  *
  * A name may have a drive and a path, and * and ? in its last part; a
  * directory alone stands for all of its files.  The options:
@@ -16,337 +16,7 @@
  *		file (as in the full COMMAND.COM)
  *	/V	what is written is read back and compared
  *	/W /2	DIR: wide, or two columns */
-#include "sh.h"
-#include <string.h>
-
-enum {
-	OptA = 1, OptB = 2, OptH = 4, OptP = 8, OptS = 16, OptT = 32,
-	OptV = 64, OptW = 128, Opt2 = 256
-};
-static const char optnames[] = "ABHPSTVW2";
-
-static u16 opt;
-static u8 lines, paging;
-
-enum { Files = 1, Dirs = 2, Both = 3 };
-enum { Stop = 0xFF };	/* each() stops, the error already shown */
-#define AttrRO		0x01
-#define AttrHid		0x02
-#define AttrSys		0x04
-#define AttrArc		0x20
-
-/* the place a name selects: a drive, a directory and the 8 + 3 of the
- * names in it, ? for any character */
-struct loc {
-	u8 drive;
-	u16 dir;
-	u8 pat[11];
-	char path[64];		/* the directory, \ ... */
-};
-
-/* what the small C library of the tools does not have */
-static char *
-chr(const char *s, char c)
-{
-	for(; *s; s++)
-		if(*s == c)
-			return (char *)s;
-	return 0;
-}
-
-static u8
-wild(const u8 *n)
-{
-	u8 k;
-
-	for(k = 0; k < 11; k++)
-		if(n[k] == '?')
-			return 1;
-	return 0;
-}
-
-static void
-move(char *d, const char *s, u16 n)
-{
-	if(d < s)
-		while(n--)
-			*d++ = *s++;
-	else
-		while(n--)
-			d[n] = s[n];
-}
-
-static void
-msg(const char *s)
-{
-	puts1(s);
-	nl();
-}
-
-/* *** and the message, as the full COMMAND.COM shows an error */
-static void
-fail(const char *s)
-{
-	puts1("*** ");
-	msg(s);
-}
-
-static void
-failfs(u8 e)
-{
-	fail(fs_error(e));
-}
-
-void
-paged(u8 on)
-{
-	paging = on;
-	lines = 0;
-}
-
-/* a new line; with /P a full screen waits for a key */
-void
-nl(void)
-{
-	crlf();
-	if(paging && ++lines >= *(u8 *)0xF3B1 - 1) {	/* CRTCNT */
-		puts1("Press any key to continue ");
-		getkey();
-		crlf();
-		lines = 0;
-	}
-}
-
-static u8
-upper(char c)
-{
-	return (u8)(c >= 'a' && c <= 'z' ? c - 32 : c);
-}
-
-/* the /X options of the line, out of arg[]: 0 (said why) for one that is
- * not in `valid`.  An option may follow a word with no space: DIR/W */
-static u8
-options(const char *valid)
-{
-	u8 i, k = 1;
-	char *s, *p;
-	const char *v;
-
-	opt = 0;
-	for(i = 1; i < nargs; i++) {
-		s = arg[i];
-		for(p = s; *p && *p != '/'; p++)
-			;
-		while(*p == '/') {
-			*p = 0;
-			for(v = valid; *v && *v != upper(p[1]); v++)
-				;
-			if(*v == 0 || p[1] == 0 || (p[2] && p[2] != '/')) {
-				fail("Invalid option");
-				return 0;
-			}
-			opt |= 1 << (chr(optnames, *v) - optnames);
-			p += 2;
-		}
-		if(*s)
-			arg[k++] = s;
-	}
-	nargs = k;
-	paged((opt & OptP) != 0);
-	return 1;
-}
-
-/* the drive of a name, and that drive in use; 0xFF (said why) when it
- * cannot be */
-static u8
-drivepart(const char *s, const char **rest)
-{
-	u8 d = w->drive, r;
-
-	*rest = s;
-	if(s[0] && s[1] == ':') {
-		d = (u8)((s[0] | 32) - 'a');
-		*rest = s + 2;
-		if(d > 7) {
-			fail("Invalid drive");
-			return 0xFF;
-		}
-	}
-	r = fs_use(d);
-	if(r) {
-		failfs(r);
-		return 0xFF;
-	}
-	return d;
-}
-
-/* what the name `s` selects.  With `contents`, a directory stands for
- * all that is in it; else the last part is the name to look for, in the
- * directory of the rest */
-static u8
-locate(const char *s, struct loc *l, u8 contents)
-{
-	const char *p, *last;
-	char pre[64];
-	u16 d;
-	u8 k;
-
-	l->drive = drivepart(s, &p);
-	if(l->drive == 0xFF)
-		return 0;
-	if(contents) {
-		d = walk(s, l->path);
-		if(d != 0xFFFF) {
-			l->dir = d;
-			memset(l->pat, '?', 11);
-			return 1;
-		}
-	}
-	for(last = p; *p; p++)
-		if(*p == '\\')
-			last = p + 1;
-	k = (u8)(last - s);
-	if(k > sizeof pre - 1)
-		k = sizeof pre - 1;
-	memcpy(pre, s, k);
-	pre[k] = 0;
-	if(k > 1 && pre[k - 1] == '\\' && pre[k - 2] != ':')
-		pre[k - 1] = 0;
-	d = walk(pre, l->path);
-	if(d == 0xFFFF) {
-		fail("Directory not found");
-		return 0;
-	}
-	l->dir = d;
-	if(*last == 0) {
-		memset(l->pat, '?', 11);
-		return 1;
-	}
-	if(!tofcb(last, l->pat)) {
-		fail("Invalid name");	/* "." and ".." too, which */
-		return 0;		/* no command takes as a name */
-	}
-	return 1;
-}
-
-static u8
-match(const u8 *pat, const u8 *name)
-{
-	u8 k;
-
-	for(k = 0; k < 11; k++)
-		if(pat[k] != '?' && pat[k] != name[k])
-			return 0;
-	return 1;
-}
-
-static u8
-isdots(const struct dirent *e)
-{
-	return e->name[0] == '.';
-}
-
-/* a hidden or a system entry is left out without /H */
-static u8
-leftout(const struct dirent *e)
-{
-	return (e->attr & (AttrHid | AttrSys)) && !(opt & OptH);
-}
-
-/* the name of an entry, NAME.EXT */
-static void
-fname(char *out, const u8 *n)
-{
-	u8 k;
-
-	for(k = 0; k < 8 && n[k] != ' '; k++)
-		*out++ = (char)n[k];
-	if(n[8] != ' ') {
-		*out++ = '.';
-		for(k = 8; k < 11 && n[k] != ' '; k++)
-			*out++ = (char)n[k];
-	}
-	*out = 0;
-}
-
-/* NAME.EXT -- message: an error with one of the files */
-static void
-failname(const u8 *n, const char *s)
-{
-	char b[13];
-
-	fname(b, n);
-	puts1(b);
-	puts1(" -- ");
-	msg(s);
-}
-
-/* /P with a command that changes files: NAME.EXT (Y/N)? */
-static u8
-ask(const u8 *n)
-{
-	char b[13];
-	u8 c;
-
-	if(!(opt & OptP))
-		return 1;
-	fname(b, n);
-	puts1(b);
-	puts1(" (Y/N)? ");
-	c = getkey();
-	putch((char)c);
-	crlf();
-	return c == 'y' || c == 'Y';
-}
-
-/* the entries of l->dir that l->pat and `kind` select (with /S, those of
- * its subdirectories too), each given to `f` with where it is: a
- * non-zero answer stops it all */
-typedef u8 (*visit)(struct loc *l, struct dirent *e, u16 index);
-static u16 found;
-static u8 dots;		/* DIR: "." and ".." too */
-
-static u8
-each(struct loc *l, u8 kind, visit f)
-{
-	struct dirent e;
-	u16 i = 0, dir = l->dir;
-	u8 r, n;
-
-	while(fs_next(l->dir, &i, &e)) {
-		if((e.attr & AttrVol) || !match(l->pat, e.name))
-			continue;
-		if(leftout(&e))
-			continue;
-		if(e.attr & AttrDir ? !(kind & Dirs) || (isdots(&e) && !dots) : !(kind & Files))
-			continue;
-		found++;
-		r = f(l, &e, i - 1);
-		if(r)
-			return r;
-	}
-	if(!(opt & OptS))
-		return 0;
-	for(i = 0; fs_next(dir, &i, &e); ) {
-		if(!(e.attr & AttrDir) || isdots(&e) || (e.attr & AttrVol))
-			continue;
-		if(leftout(&e))
-			continue;
-		n = (u8)strlen(l->path);
-		if(n + 13 >= sizeof l->path)
-			continue;
-		if(n > 1)
-			strcat(l->path, "\\");
-		fname(l->path + strlen(l->path), e.name);
-		l->dir = e.cluster;
-		r = each(l, kind, f);
-		l->dir = dir;
-		l->path[n > 1 ? n : 1] = 0;
-		if(r)
-			return r;
-	}
-	return 0;
-}
+#include "cmds.h"
 
 /* -------- DIR, DIRB */
 
@@ -415,75 +85,6 @@ amount(u32 v)
 		putnum(v, 1);
 		puts1(v == 1 ? " byte" : " bytes");
 	}
-}
-
-/* the date of an entry as the DATE item orders it (mm-dd-yy by default) */
-static void
-date(u16 d)
-{
-	char *f = getenv1("DATE");
-	u8 k, part[3], c, n = 0;
-
-	part[0] = 'M', part[1] = 'D', part[2] = 'Y';
-	for(; f && *f && n < 3; f++) {
-		c = upper(*f);
-		if((c == 'Y' || c == 'M' || c == 'D') && (n == 0 || part[n - 1] != c || f[-1] != *f))
-			part[n++] = c;
-	}
-	if(n < 3)
-		part[0] = 'M', part[1] = 'D', part[2] = 'Y';
-	for(k = 0; k < 3; k++) {
-		if(k)
-			putch('-');
-		if(part[k] == 'Y')
-			two(((d >> 9) + 80) % 100);
-		else if(part[k] == 'M')
-			two(d >> 5 & 15);
-		else
-			two(d & 31);
-	}
-}
-
-/* the time: hh:mm and a or p, or 24 hours when the TIME item says 24 */
-static void
-time1(u16 t)
-{
-	char *f = getenv1("TIME");
-	u8 h = (u8)(t >> 11), h24 = f && f[0] == '2' && f[1] == '4', ap = ' ';
-
-	if(!h24) {
-		ap = h < 12 ? 'a' : 'p';
-		if(h >= 12)
-			h -= 12;
-		if(h == 0)
-			h = 12;
-	}
-	putch(h >= 10 ? (char)('0' + h / 10) : ' ');
-	putch((char)('0' + h % 10));
-	putch(':');
-	two(t >> 5 & 63);
-	putch((char)ap);
-}
-
-static void
-volname(u8 d)
-{
-	struct dirent e;
-	u16 i = 0;
-	u8 k;
-
-	puts1(" Volume in drive ");
-	putch((char)('A' + d));
-	puts1(": ");
-	while(fs_next(0, &i, &e))
-		if(e.attr & AttrVol) {
-			puts1("is ");
-			for(k = 0; k < 11; k++)
-				putch((char)e.name[k]);
-			nl();
-			return;
-		}
-	msg("has no name");
 }
 
 static void
@@ -827,45 +428,6 @@ c_popd(void)
 	goto1(top);
 }
 
-/* COLOR foreground [background [border]]: 0 to 15, by the BIOS (CHGCLR) */
-void chgclr(void);
-
-__asm
-	.text
-	.globl	chgclr
-chgclr:
-	push	ix
-	push	iy
-	ld	iy,(0xFCC1-1)	; IYh := the slot of the BIOS (EXPTBL)
-	ld	ix,0x0062	; CHGCLR
-	call	0x001C		; CALSLT
-	pop	iy
-	pop	ix
-	ei
-	ret
-__endasm;
-
-void
-c_color(void)
-{
-	u8 k, v;
-	const char *p;
-
-	if(!need(1))
-		return;
-	for(k = 1; k < nargs && k < 4; k++) {
-		v = 0;
-		for(p = arg[k]; *p >= '0' && *p <= '9'; p++)
-			v = (u8)(v * 10 + (*p - '0'));
-		if(*p || p == arg[k] || v > 15) {
-			fail("Invalid parameter");
-			return;
-		}
-		((u8 *)0xF3E9)[k - 1] = v;	/* FORCLR, BAKCLR, BDRCLR */
-	}
-	chgclr();
-}
-
 /* CDD [d:][path]: the drive becomes the current one too */
 void
 c_cdd(void)
@@ -971,7 +533,7 @@ c_rd(void)
 	}
 }
 
-/* -------- DEL, REN, RNDIR, ATTRIB, ATDIR */
+/* -------- DEL, REN, RNDIR */
 
 static u8
 delone(struct loc *l, struct dirent *e, u16 index)
@@ -1076,99 +638,6 @@ ren1(u8 kind)
 
 void c_ren(void) { ren1(Files); }
 void c_rndir(void) { ren1(Dirs); }
-
-static u8 attron, attroff;
-
-static u8
-attrone(struct loc *l, struct dirent *e, u16 index)
-{
-	u16 s, o;
-
-	if(!ask(e->name))
-		return 0;
-	fs_where(l->dir, index, &s, &o);
-	e->attr = (u8)((e->attr | attron) & ~attroff);
-	return fs_putent(s, o, e);
-}
-
-/* ATTRIB with no + or -: RHSA  D:\PATH\NAME, each letter or a space */
-static u8
-attrshow(struct loc *l, struct dirent *e, u16 index)
-{
-	static const char letters[] = "RHS\0\0A";
-	char b[13];
-	u8 k;
-
-	(void)index;
-	for(k = 0; k < 6; k++)
-		if(letters[k])
-			putch(e->attr & (1 << k) ? letters[k] : ' ');
-	puts1("  ");
-	putch((char)('A' + l->drive));
-	putch(':');
-	puts1(l->path);
-	if(l->path[1])
-		putch('\\');
-	fname(b, e->name);
-	msg(b);
-	return 0;
-}
-
-/* ATTRIB {+|-}{R|H|A}... name... [/S] [/P] [/H]; with no + or - it
- * lists the attributes, of all the files when no name is given.  S is
- * not set: a system IO.SYS or MSXDOS.SYS would not boot.
- * ATDIR {+|-}H... name... [/S] [/P] [/H].  As in the full COMMAND.COM, a
- * letter both + and - is an error, and a hidden file is only found with
- * /H (-H too) */
-static void
-attrib1(u8 kind)
-{
-	struct loc l;
-	u8 k, r, bit, list;
-	char *a;
-
-	if(!options("SPH"))
-		return;
-	attron = attroff = 0;
-	for(k = 1; k < nargs && (arg[k][0] == '+' || arg[k][0] == '-'); k++)
-		for(a = arg[k]; *a == '+' || *a == '-'; a += 2) {
-			switch(upper(a[1])) {
-			case 'R': bit = AttrRO; break;
-			case 'H': bit = AttrHid; break;
-			case 'A': bit = AttrArc; break;
-			default: bit = 0;
-			}
-			if(bit == 0 || (kind == Dirs && bit != AttrHid) ||
-			    (*a == '+' ? attroff : attron) & bit) {
-				fail("Invalid attributes");
-				return;
-			}
-			if(*a == '+')
-				attron |= bit, attroff &= ~bit;
-			else
-				attroff |= bit, attron &= ~bit;
-		}
-	list = (attron | attroff) == 0;
-	if(list ? kind == Dirs : k >= nargs) {
-		fail("Missing parameter");
-		return;
-	}
-	if(k >= nargs)
-		arg[nargs++] = "";	/* ATTRIB alone: the current directory */
-	for(; k < nargs; k++) {
-		if(!locate(arg[k], &l, kind == Files))
-			return;
-		found = 0;
-		r = each(&l, kind, list ? attrshow : attrone);
-		if(r)
-			failfs(r);
-		else if(found == 0)
-			fail(kind == Dirs ? "Directory not found" : "File not found");
-	}
-}
-
-void c_attrib(void) { attrib1(Files); }
-void c_atdir(void) { attrib1(Dirs); }
 
 /* -------- MOVE, MVDIR */
 
@@ -1346,8 +815,8 @@ static u16 bufsecs;
 static u8
 setbuf1(void)
 {
-	u16 start = (u16)__end < 0x8000 ? 0x8000 : ((u16)__end + SecSize - 1) & ~(SecSize - 1);
-	u16 top = (u16)wb;
+	u16 start = (u16)__end < 0x8000 ? 0x8000 : (u16)__end;
+	u16 top = *(u16 *)6 < (u16)wb ? *(u16 *)6 : (u16)wb;	/* redir.c */
 
 	buf = (u8 *)start;
 	bufsecs = top > start ? (top - start) / SecSize : 0;
@@ -1673,68 +1142,6 @@ end:
 void c_copy(void) { copy1(0); }
 void c_concat(void) { copy1(1); }
 
-/* -------- VOL, FREE */
-
-/* VOL [d:] [label] */
-void
-c_vol(void)
-{
-	struct dirent e;
-	u16 i = 0, s, o;
-	const char *p;
-	u8 d, k;
-
-	if(!options(""))
-		return;
-	d = drivepart(nargs > 1 ? arg[1] : "", &p);
-	if(d == 0xFF)
-		return;
-	k = 1;
-	if(nargs > 1 && arg[1][1] == ':' && arg[1][2] == 0)
-		k = 2;
-	if(nargs <= k) {
-		volname(d);
-		return;
-	}
-	while(fs_next(0, &i, &e))
-		if(e.attr & AttrVol)
-			break;
-	if(!(e.attr & AttrVol) || i == 0) {
-		if(fs_create(0, (const u8 *)"           ", &e, &s, &o) && fs_where(0, 0, &s, &o)) {
-			failfs(FsFull);
-			return;
-		}
-	} else
-		fs_where(0, i - 1, &s, &o);
-	memset(e.name, ' ', 11);
-	for(p = arg[k]; *p && p - arg[k] < 11; p++)
-		e.name[p - arg[k]] = upper(*p);
-	e.attr = AttrVol;
-	e.cluster = 0;
-	e.size = 0;
-	if(fs_putent(s, o, &e))
-		failfs(FsDisk);
-}
-
-/* FREE [d:] */
-void
-c_free(void)
-{
-	const char *p;
-	u32 f;
-	u8 d;
-
-	if(!options(""))
-		return;
-	d = drivepart(nargs > 1 ? arg[1] : "", &p);
-	if(d == 0xFF)
-		return;
-	f = (u32)fs_free() * fs_spc() * SecSize;
-	putch(' ');
-	putnum(f / 1024, 1);
-	msg("K free");
-}
-
 /* -------- PATH, CDPATH */
 
 static u8
@@ -1802,7 +1209,7 @@ list1(const char *name)
 void c_path(void) { list1("PATH"); }
 void c_cdpath(void) { list1("CDPATH"); }
 
-/* -------- ECHOS, BEEP, DATE, TIME */
+/* -------- ECHOS, BEEP */
 
 void
 c_echos(void)
@@ -1818,117 +1225,43 @@ c_echos(void)
 
 void c_beep(void) { putch(7); }
 
-/* numbers separated by - / . : or space */
-static u8
-nums(const char *s, u16 *v, u8 max)
-{
-	u8 n = 0;
+/* -------- the machine */
 
-	while(*s && n < max) {
-		if(*s < '0' || *s > '9')
-			return 0;
-		v[n] = 0;
-		while(*s >= '0' && *s <= '9')
-			v[n] = v[n] * 10 + (u16)(*s++ - '0');
-		n++;
-		if(*s == '-' || *s == '/' || *s == '.' || *s == ':' || *s == ' ')
-			s++;
-	}
-	return *s == 0 ? n : 0;
-}
-
-static void
-askline(const char *prompt, char *out)
-{
-	puts1(prompt);
-	wb->line[0] = 20;
-	bdos(0x0A, (u16)wb->line, 0);
-	crlf();
-	wb->line[2 + wb->line[1]] = 0;
-	strcpy(out, (char *)wb->line + 2);
-}
-
-/* DATE [date]: in the order of the DATE item, mm-dd-yy by default */
+/* MODE columns [rows]: 80 columns need the VDP of an MSX2 */
 void
-c_date(void)
+c_mode(void)
 {
-	static const char *const dow[] = { "Sun", "Mon", "Tues", "Wednes",
-		"Thurs", "Fri", "Satur" };
-	char line[24];
-	u16 v[3], y, m, d;
-	u16 packed;
+	u8 cols, rows = *(u8 *)0xF3B1;		/* CRTCNT */
+	u8 slot = *(u8 *)0xFCC1;
 
-	if(nargs < 2) {
-		/* HL = year, D = month, E = day, A = day of the week; the
-		 * console output after it changes them */
-		u8 wd = bdos(0x2A, 0, 0) % 7;
-
-		packed = (u16)((bdos_hl - 1980) << 9 | (bdos_de >> 8) << 5 | (bdos_de & 31));
-		puts1("Current date is ");
-		puts1(dow[wd]);
-		puts1("day ");
-		date(packed);
-		nl();
-		askline("Enter new date: ", line);
-		if(line[0] == 0)
-			return;
+	if(!need(1))
+		return;
+	cols = number(arg[1]);
+	if(nargs > 2)
+		rows = number(arg[2]);
+	if(cols == 0 || cols > 80 || rows == 0 || rows > 26
+	    || (cols > 40 && rdslt_bios(0x2D) == 0)) {
+		bad("Invalid parameter");
+		return;
+	}
+	*(u8 *)0xF3B1 = rows;
+	if(cols > 32) {
+		*(u8 *)0xF3AE = cols;		/* LINL40, INITXT */
+		slotcall(slot, 0x6C, 0, 0, 0, 0);
 	} else {
-		strcpy(line, arg[1]);
+		*(u8 *)0xF3AF = cols;		/* LINL32, INIT32 */
+		slotcall(slot, 0x6F, 0, 0, 0, 0);
 	}
-	if(nums(line, v, 3) != 3) {
-		fail("Invalid date");
-		return;
-	}
-	m = v[0], d = v[1], y = v[2];
-	{
-		char *f = getenv1("DATE");
-
-		if(f && upper(*f) == 'D')
-			d = v[0], m = v[1];
-		else if(f && upper(*f) == 'Y')
-			y = v[0], m = v[1], d = v[2];
-	}
-	if(y < 80)
-		y += 2000;
-	else if(y < 100)
-		y += 1900;
-	if(bdos(0x2B, (u16)(m << 8 | d), y))
-		fail("Invalid date");
 }
 
-/* TIME [hh:mm[:ss]] */
-void
-c_time(void)
-{
-	char line[24];
-	u16 v[3];
-	u8 n;
-
-	if(nargs < 2) {
-		u16 hm, sec;
-
-		bdos(0x2C, 0, 0);	/* H = hours, L = minutes, D = seconds */
-		hm = bdos_hl;
-		sec = bdos_de >> 8;
-		puts1("Current time is ");
-		two(hm >> 8);
-		putch(':');
-		two(hm & 255);
-		putch(':');
-		two(sec);
-		nl();
-		askline("Enter new time: ", line);
-		if(line[0] == 0)
-			return;
-	} else
-		strcpy(line, arg[1]);
-	n = nums(line, v, 3);
-	if(n < 2) {
-		fail("Invalid time");
-		return;
-	}
-	if(n < 3)
-		v[2] = 0;
-	if(bdos(0x2D, (u16)(v[2] << 8), (u16)(v[0] << 8 | v[1])))
-		fail("Invalid time");
-}
+/* void c_reset(void) */
+__asm
+	.text
+	.globl	c_reset
+; void c_reset(void)
+c_reset:
+	ld	iy,(0xFCC0)
+	ld	sp,0xF51F
+	ld	ix,0
+	jp	0x001C
+__endasm;

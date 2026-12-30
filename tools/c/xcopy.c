@@ -266,7 +266,7 @@ put_char:
 	ld	e,(hl)
 	ld	c,2	; _CONOUT
 	push	ix
-	call	5
+	call	D2CALL
 	pop	ix
 	ret
 __endasm;
@@ -419,9 +419,9 @@ do_terminate:
 	ld	a,(term_code)
 	ld	b,a
 	ld	c,0x62	; _TERM
-	call	5
+	call	D2CALL
 	ld	c,0	; _TERM0 (MSX-DOS 1 fallback)
-	jp	5
+	jp	D2CALL
 __endasm;
 
 void terminate(byte code)
@@ -472,12 +472,12 @@ abort_handler:
 	xor	a	; protects against recursive aborts
 	ld	(file_not_ensured),a
 	ld	c,0x52	; _HDELETE (errors ignored)
-	call	5
+	call	D2CALL
 ab_no_del:
 	ld	a,(verify_flag)
 	ld	e,a	; Restore the original verify setting
 	ld	c,0x2E	; _VERIFY
-	call	5
+	call	D2CALL
 	pop	iy
 	pop	ix
 	pop	hl
@@ -1420,6 +1420,10 @@ void alloc_buffer(void)
 
 /*   M A I N   */
 
+extern uint dosentry, d2hook;	/* lib/dos2on1.c and lib/dos2file.c */
+void D2CALL(void);
+uint d2file(uint fn);
+
 int main(char** argv, int argc)
 {
     /* The crt0 does not zero plain globals, so initialize them here */
@@ -1435,6 +1439,8 @@ int main(char** argv, int argc)
     file_not_ensured = 0;
     null_file[0] = '\0';
 
+    dosentry = (uint)D2CALL;	/* it runs on a DOS 1 kernel too */
+    d2hook = (uint)d2file;
     kanji_probe();
     check_ver();
 

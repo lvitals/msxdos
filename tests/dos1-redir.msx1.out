@@ -1,0 +1,25 @@
+mode 0
+  A:\>b:
+  B:\>io
+
+  [one line]
+  first
+  last
+
+  B:\>echo a b|input %%v
+
+  B:\>echo {%v%}
+  {a b}
+  B:\>a:\tools\xdir b: >b:x
+  B:\>type x
+  Volume in drive B: is IO
+  X-Directory of B:\
+
+  IO.BAT                98
+  AL.BAT                34
+  LINES.TXT             15
+  OUT.TXT               13
+  X                      0
+  160 bytes in 5 files 645K free
+
+  B:\>.
