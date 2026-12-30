@@ -1,5 +1,7 @@
 CURDRV - the current drive
 --------------------------
+Kernel: only DOS 2
+
 CURDRV
 
 Shows the current drive.

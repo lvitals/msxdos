@@ -8,9 +8,9 @@
 #include <string.h>
 
 static u8 drive;		/* 0 = A: */
-static u8 mounted = 0xFF;	/* the drive whose FAT is in w->fat */
+static u8 mounted = 0xFF;	/* the drive whose FAT is in wb->fat */
 static u8 spc, nfats, fatdirty, fat16;
-static u16 fatsec = 0xFFFF;	/* the sector of the FAT in w->fat */
+static u16 fatsec = 0xFFFF;	/* the sector of the FAT in wb->fat */
 static u16 reserved, rootents, spf, rootsec, datasec, nclus;
 
 /* 2Fh/30h succeed when the carry is clear. A is not a success code: the
@@ -74,7 +74,7 @@ fs_setdrive(u8 d)
 u8
 fs_mount(void)
 {
-	u8 *b = w->sec;
+	u8 *b = wb->sec;
 
 	bdos(0x0D, 0, 0);	/* the kernel writes and drops what it keeps */
 	if(fs_readsec(0, b))
@@ -100,18 +100,18 @@ fs_mount(void)
 
 u16 fs_spc(void) { return spc; }
 
-/* the byte `off` of the sector `sec` of the FAT, in w->fat */
+/* the byte `off` of the sector `sec` of the FAT, in wb->fat */
 static u8 *
 fatbyte(u16 sec, u16 off)
 {
 	sec += off / SecSize;
 	if(sec != fatsec) {
 		fs_flushfat();
-		if(rw(0x2F, reserved + sec, 1, w->fat))
+		if(rw(0x2F, reserved + sec, 1, wb->fat))
 			return 0;
 		fatsec = sec;
 	}
-	return w->fat + off % SecSize;
+	return wb->fat + off % SecSize;
 }
 
 static u16
@@ -156,7 +156,7 @@ fatset(u16 c, u16 v)
 	fatdirty = 1;
 }
 
-/* the FAT sector in w->fat to the disk, in every copy of the FAT */
+/* the FAT sector in wb->fat to the disk, in every copy of the FAT */
 u8
 fs_flushfat(void)
 {
@@ -166,7 +166,7 @@ fs_flushfat(void)
 		return FsOk;
 	fatdirty = 0;
 	for(k = 0; k < nfats; k++)
-		if(rw(0x30, reserved + k * spf + fatsec, 1, w->fat))
+		if(rw(0x30, reserved + k * spf + fatsec, 1, wb->fat))
 			return FsDisk;
 	bdos(0x0D, 0, 0);
 	return FsOk;
@@ -282,9 +282,9 @@ fs_next(u16 dir, u16 *index, struct dirent *e)
 
 	for(;;) {
 		s = dirsec(dir, *index / 16);
-		if(s == 0 || fs_readsec(s, w->sec))
+		if(s == 0 || fs_readsec(s, wb->sec))
 			return 0;
-		p = w->sec + (*index % 16) * 32;
+		p = wb->sec + (*index % 16) * 32;
 		(*index)++;
 		if(p[0] == 0)
 			return 0;
@@ -324,10 +324,10 @@ fs_find(u16 dir, const u8 *name, struct dirent *e, u16 *sec, u16 *off)
 u8
 fs_putent(u16 sec, u16 off, const struct dirent *e)
 {
-	if(fs_readsec(sec, w->sec))
+	if(fs_readsec(sec, wb->sec))
 		return FsDisk;
-	memcpy(w->sec + off, e, 32);
-	return fs_writesec(sec, w->sec) ? FsDisk : FsOk;
+	memcpy(wb->sec + off, e, 32);
+	return fs_writesec(sec, wb->sec) ? FsDisk : FsOk;
 }
 
 static void
@@ -335,9 +335,9 @@ zerocl(u16 c)
 {
 	u16 k;
 
-	memset(w->sec, 0, SecSize);
+	memset(wb->sec, 0, SecSize);
 	for(k = 0; k < spc; k++)
-		fs_writesec(fs_secof(c) + k, w->sec);
+		fs_writesec(fs_secof(c) + k, wb->sec);
 }
 
 /* a free entry of a directory (a subdirectory grows by a cluster) */
@@ -351,10 +351,10 @@ freeslot(u16 dir, u16 *sec, u16 *off)
 		s = dirsec(dir, i);
 		if(s == 0)
 			break;
-		if(fs_readsec(s, w->sec))
+		if(fs_readsec(s, wb->sec))
 			return FsDisk;
 		for(k = 0; k < 16; k++)
-			if(w->sec[k * 32] == 0 || w->sec[k * 32] == 0xE5) {
+			if(wb->sec[k * 32] == 0 || wb->sec[k * 32] == 0xE5) {
 				*sec = s;
 				*off = k * 32;
 				return FsOk;
@@ -422,11 +422,11 @@ fs_mkdir(u16 dir, const u8 *name)
 	d.attr = AttrDir;
 	d.cluster = c;
 	d.date = e.date;
-	memcpy(w->sec, &d, 32);
+	memcpy(wb->sec, &d, 32);
 	d.name[1] = '.';
 	d.cluster = dir;
-	memcpy(w->sec + 32, &d, 32);
-	if(fs_writesec(fs_secof(c), w->sec))
+	memcpy(wb->sec + 32, &d, 32);
+	if(fs_writesec(fs_secof(c), wb->sec))
 		return FsDisk;
 	e.attr = AttrDir;
 	e.cluster = c;

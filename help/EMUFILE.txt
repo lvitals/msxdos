@@ -1,5 +1,7 @@
 EMUFILE - disk image emulation
 ------------------------------
+Kernel: only DOS 2
+
 EMUFILE [opts] datafile image...
 EMUFILE SET datafile [O|P]
         [-5|-6] [-C] [-S] [-8] [-F]

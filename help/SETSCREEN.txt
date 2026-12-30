@@ -1,5 +1,7 @@
 SETSCREEN - screen at boot time
 -------------------------------
+Kernel: only DOS 2
+
 SETSCREEN [items]
 
 Keeps the screen parameters in the

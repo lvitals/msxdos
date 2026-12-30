@@ -1,5 +1,7 @@
 SYSVER - reported DOS version
 -----------------------------
+Kernel: only DOS 2
+
 SYSVER major.minor
 
 Changes the version of MSXDOS.SYS

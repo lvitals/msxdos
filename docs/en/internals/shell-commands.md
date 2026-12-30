@@ -6,11 +6,11 @@ medium. Square brackets mark optional parameters and `...` allows
 repetition. `source` and `dest` accept the names, paths and wildcards of the
 DOS parser.
 
-The table has 78 entries, in this order:
+The table has 77 entries, in this order:
 
 ```text
 IF CD RD MD CDD CLS CPU DEL DIR END ERA IFF MEM REM REN SET VER VOL
-BEEP BOOT COPY DATE DIRB ECHO ELSE EXIT FREE GOTO HELP LOCK MODE MOVE
+BEEP BOOT COPY DATE DIRB ECHO ELSE EXIT FREE GOTO LOCK MODE MOVE
 PATH POPD THEN TIME TYPE ALIAS ATDIR BASIC CHDIR COLOR ECHOS ERASE GOSUB
 HERTZ INKEY INPUT MKDIR MVDIR PAUSE PUSHD RESET RMDIR RNDIR SHIFT ASSIGN
 ATTRIB CDPATH CONCAT DSKCHK ENDIFF FORMAT MAPDRV MEMORY RALLOC RENAME
@@ -75,7 +75,6 @@ Some kernel `CALL` statements also run as commands, without `CALL` (see
 | `INPUT` | `INPUT [prompt] %%name` | Reads an editable line into an environment variable. |
 | `DATE` | `DATE [date]` | Shows or changes the date, in the regional format. |
 | `TIME` | `TIME [time]` | Shows or changes the time. |
-| `HELP` | `HELP [topic]` | Shows the index or a topic from `HELP.LIB`, in the directory named by the `HELP` environment item. Falls back to `<topic>.HLP`. A screen narrower than 40 columns switches to 40. |
 | `VER` | `VER` | Shows the MSX generation (MSXVER, BIOS `002Dh`), the CPU (GETCPU on turbo R, Z80 on others), the kernel version, the MSX-DOS API version (`_DOSVER`) and the `COMMAND.COM` version. In DOS 1 mode the API shows `3.0 (MSX-DOS 1 mode)` when the master Disk ROM is this system's (signature `DOS3` at `407Bh`), and `Not available` / `MSX-DOS 1` with another DOS 1 Disk ROM. |
 
 ## Batch and flow control

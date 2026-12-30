@@ -199,8 +199,8 @@ igual em toda máquina.
   bytes cada, um por unidade. Senão cada unidade fica com o seu, e a segunda
   parte vai para baixo das rotinas de slot, com 1 280 bytes a menos de TPA.
 - **Custo, medido** em um MSX1 de 64 KiB no fMSX com duas unidades: o `(0006h)`
-  que um programa vê vai de `C3D0h`, com o kernel da Disk ROM, para `BCD0h`. A
-  TPA vai de 49 872 para 48 080 bytes.
+  que um programa vê vai de `CCB0h`, com o kernel da Disk ROM, para `C6B0h`. A
+  TPA vai de 52 144 para 50 608 bytes.
 - **Instalação:** `sys/dos1.c`. O kernel da Disk ROM continua, com o `IO.SYS`,
   se ela for DOS 2, ou se o nosso não estiver no `MSXDOS.SYS`.
 - **BASIC:** o `BASIC` devolve os discos ao kernel da Disk ROM, e o
@@ -381,9 +381,11 @@ Os tópicos de `help/*.txt` (no máximo 39 colunas) são empacotados pelo
   pode alcançar o dicionário, posto logo antes do texto.
 
 O gerador confere cada tópico descomprimindo-o, e limita dicionário + texto +
-comprimido a 16 KB. O `HELP` do `COMMAND.COM` (`command/copy.c`, `HLPLIB` e
-`UNPACK`) descomprime no buffer do `TYPE` e imprime com a paginação do
-`TYPE /P`. Uma tela com menos de 40 colunas passa a 40.
+comprimido a 16 KB. O `HELP.COM` (`tools/c/help.c`) descomprime o tópico na
+TPA e para a cada tela cheia. Uma tela com menos de 40 colunas passa a 40. Ele
+roda nos dois kernels: no DOS 1, lê o disco por `command/c/fs.c`, como o
+`XDIR`. A terceira linha do tópico de cada comando diz em que kernels ele
+funciona, e o índice os lista separados.
 
 ## Convenções do assembly que fica no C
 

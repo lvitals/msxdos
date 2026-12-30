@@ -1,5 +1,7 @@
 SHIFT - shifts the batch arguments
 ----------------------------------
+Kernel: DOS 1 and DOS 2
+
 SHIFT [/n]
 
 %1 becomes %0, %2 becomes %1... With

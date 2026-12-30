@@ -1,5 +1,7 @@
 HELP - this help
 ----------------
+Kernel: DOS 1 and DOS 2
+
 HELP [subject]
 
 (none)    the index
@@ -11,6 +13,8 @@ the directory of the HELP item
 subject not there is looked for as
 subject.HLP in that directory, so new
 help files can be added.
+HELP is a program, HELP.COM: the PATH
+must have its directory (TOOLS).
 HELP shows 40 columns: a narrower
 screen becomes 40 columns. It pauses
 at each screen.

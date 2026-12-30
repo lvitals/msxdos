@@ -1,5 +1,7 @@
 VSFT - fixes a volume size
 --------------------------
+Kernel: only DOS 2
+
 VSFT d: [FIX]
 
 Checks the cluster count of the

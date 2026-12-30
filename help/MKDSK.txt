@@ -1,0 +1,19 @@
+MKDSK - makes a disk image
+--------------------------
+Kernel: only DOS 2
+
+MKDSK file [size[K|M]] [label]
+
+Makes the file with an empty disk,
+to mount with MAPDRV. The size is
+720K if not given, and 32M at most.
+The disk has FAT12 up to 16M, FAT16
+above, and does not boot.
+
+It does not write over a file. To
+mount it, the file must be in one
+piece: see CONCLUS.
+
+MKDSK WORK.DSK
+MKDSK BIG.DSK 20M GAMES
+MAPDRV E: WORK.DSK

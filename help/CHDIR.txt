@@ -1,5 +1,7 @@
 CHDIR - changes or shows the dir
 --------------------------------
+Kernel: DOS 1 and DOS 2
+
 CHDIR [[d:]path | -]
 CD [[d:]path | -]
 [d:]path\

@@ -1,5 +1,7 @@
 REM - a comment
 ---------------
+Kernel: DOS 1 and DOS 2
+
 REM [text]
 
 Does nothing: for batch files.

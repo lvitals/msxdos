@@ -1,5 +1,7 @@
 CHKDSK - checks a disk
 ----------------------
+Kernel: only DOS 2
+
 CHKDSK d: [/F]
 
 Checks the FAT12 or FAT16 file system

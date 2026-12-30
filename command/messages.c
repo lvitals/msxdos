@@ -151,7 +151,7 @@ MESSAGES:
 	.db	0
 
 /* The HELP index text lived here (~4K) until it was moved to the */
-/* INDEX.HLP file, loaded on demand by the HELP command; the slot is */
+/* INDEX.HLP file, loaded on demand by HELP.COM; the slot is */
 /* kept empty because the messages are looked up by index. */
 	.db	0
 
@@ -222,11 +222,7 @@ MESSAGES:
 	.ascii	"Shell RAM state can not be changed from a nested shell"
 	.db	0
 
-/* Message #55: hint printed after 'File for HELP not found' when HELP */
-/* was invoked with no subject and the index file is missing (copy.mac). */
-	.ascii	"The help index is in the INDEX.HLP file,"
-	.db	13, 10
-	.ascii	"in the directory given by the HELP environment item"
+/* Message #55: not used (it was of HELP, now HELP.COM) */
 	.db	0
 
 /* Messages #56-#84: the strings of the msxdos 3 additions (VER, FORMAT, */

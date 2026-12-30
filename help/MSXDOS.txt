@@ -1,5 +1,7 @@
 MSXDOS - kernel version and CALLs
 ---------------------------------
+Kernel: only DOS 2
+
 MSXDOS
 
 The version of the kernel and the

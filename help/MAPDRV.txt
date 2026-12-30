@@ -1,5 +1,7 @@
 MAPDRV - maps a drive
 ---------------------
+Kernel: only DOS 2
+
 MAPDRV [/L] d: part|D|U|S [device
        [slot[-subslot][:segment]]]
 MAPDRV d: [/]file [/RO]

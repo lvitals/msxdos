@@ -1,5 +1,7 @@
 HISTORY - the command history
 -----------------------------
+Kernel: only DOS 2
+
 HISTORY [size] [/D] [/P]
 
 (none)   lists the commands entered

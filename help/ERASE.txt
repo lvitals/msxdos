@@ -1,5 +1,7 @@
 ERASE - deletes files
 ---------------------
+Kernel: DOS 1 and DOS 2
+
 ERASE [/S] [/H] [/P]
       compound-filespec
 DEL ... and ERA ... are the same.

@@ -128,6 +128,8 @@ make -n test | grep -c '\.ok'
 | `dos1-flow.msx1` | MSX1 64 KiB | Fluxo de lote: `IFF/ELSE/ENDIFF` aninhados, `IF` com `AND/OR/XOR`, `GOSUB/RETURN`, `PUSHD/POPD` (`tests/files/FLOW.BAT`). |
 | `dos1-tools.msx1` | MSX1 64 KiB | Os programas voltam a um `COMMAND.COM` recarregado sem perder o estado; uma ferramenta de DOS 2 avisa da versão sem derrubar o sistema; o `XDIR` funciona. |
 | `help.msx1` | MSX1 128 KiB | O `HELP` passa para 40 colunas e descompacta um tópico do `HELP.LIB`. |
+| `help-dos1.msx1` | MSX1 64 KiB | O `HELP` no kernel DOS 1: um tópico de `A:\HELP` e um que não existe. |
+| `mkdsk.msx2` | MSX2 256 KiB | O `MKDSK` cria uma imagem e não grava por cima dela; o `MAPDRV` a monta, um arquivo é copiado e o `CHKDSK` não acha erros. |
 | `shell-call.msx2` | MSX2 | As instruções `CALL` do kernel rodam como comandos do shell (`CURDRV`, `LOCKDRV`) e voltam ao DOS. |
 | `device.msx2` | MSX2 256 KiB | `DEVICE=RAMDISK.DRV` no `CONFIG.SYS` dá a unidade C:, usada por `COPY` e `DIR`. Um arquivo ausente, um que não é driver e uma linha desconhecida dão mensagens no estilo do MS-DOS. |
 | `media-change.msx2` | MSX2 256 KiB | Um driver de teste (`tests/mediachg.c`, dispositivo 64) troca seu disco removível com C: e D:, suas duas partições, em uso: C: e D: recebem as partições ativas do disco novo, seja qual for a unidade que o encontra. D: deixa de ser mapeada quando o disco novo só tem uma partição ativa ou não pode ser lido. |

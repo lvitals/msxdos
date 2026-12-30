@@ -1,5 +1,7 @@
 FORMAT - formats a disk
 -----------------------
+Kernel: only DOS 2
+
 FORMAT [d: [option [/X]]]
 FORMAT [d: [/Q [/X]]]
 

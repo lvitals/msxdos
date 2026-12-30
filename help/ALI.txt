@@ -1,5 +1,7 @@
 ALI - aliases, executable extensions
 ------------------------------------
+Kernel: only DOS 2
+
 An alias is a command name with a
 value that replaces it when typed
 (ALIAS sets them). Arguments after it

@@ -1,5 +1,7 @@
 ELSE - see IFF
 --------------
+Kernel: DOS 1 and DOS 2
+
 ELSE [command]
 
 Inverts the command mode of the IFF

@@ -1,5 +1,7 @@
 IF - runs a command when true
 -----------------------------
+Kernel: DOS 1 and DOS 2
+
 IF [NOT] EXIST filespec [THEN] command
 IF [NOT] a op b [AND|OR|XOR [NOT]
    c op d ...] [THEN] command

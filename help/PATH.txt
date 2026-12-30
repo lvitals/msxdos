@@ -1,5 +1,7 @@
 PATH - program search path
 --------------------------
+Kernel: DOS 1 and DOS 2
+
 PATH [[+|-] [d:]path [[d:]path...]]
 
 (none)   shows it

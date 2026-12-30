@@ -1,5 +1,7 @@
 UNDEL - recovers deleted files
 ------------------------------
+Kernel: only DOS 2
+
 UNDEL filespec
 
 Recovers the deleted files that match

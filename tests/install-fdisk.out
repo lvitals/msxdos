@@ -8,7 +8,7 @@ mode 0
   SUNRISE .DRV    tools
   help            CONFIG  .SYS
   AUTOEXEC.BAT
-   212K in 9 files        32080K free
+   211K in 9 files        32048K free
   C:\>type autoexec.bat
   @ECHO OFF
   PATH + %_BOOT%:\TOOLS

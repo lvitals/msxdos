@@ -1,5 +1,7 @@
 FASTOUT - fast string output
 ----------------------------
+Kernel: only DOS 2
+
 FASTOUT [ON|OFF]
 
 ON: the STROUT and ZSTROUT functions

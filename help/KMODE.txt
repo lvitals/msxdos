@@ -1,5 +1,7 @@
 KMODE - Kanji screen mode
 -------------------------
+Kernel: only DOS 2
+
 KMODE mode
 KMODE [mode] /S [d:]
 

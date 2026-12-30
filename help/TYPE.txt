@@ -1,5 +1,7 @@
 TYPE - shows files
 ------------------
+Kernel: DOS 1 and DOS 2
+
 TYPE [/S] [/H] [/P] [/B]
      compound-filespec | device
 

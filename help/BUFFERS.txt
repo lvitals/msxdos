@@ -1,5 +1,7 @@
 BUFFERS - number of disk buffers
 --------------------------------
+Kernel: only DOS 2
+
 BUFFERS [[=] number]
 
 (none)   shows the number

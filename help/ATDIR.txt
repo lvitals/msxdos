@@ -1,5 +1,7 @@
 ATDIR - hides or shows directories
 ----------------------------------
+Kernel: DOS 1 and DOS 2
+
 ATDIR +|-H [/H] [/P] compound-filespec
 
 +H   the directories become hidden

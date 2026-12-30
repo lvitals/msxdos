@@ -1,3 +1,5 @@
 BEEP - makes a beep
 -------------------
+Kernel: DOS 1 and DOS 2
+
 BEEP

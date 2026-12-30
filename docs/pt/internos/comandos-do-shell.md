@@ -5,11 +5,11 @@ Ela descreve o único `COMMAND.COM`, o mesmo em todos os meios. Colchetes
 indicam parâmetros opcionais; `...` permite repetição; `origem` e `destino`
 aceitam os nomes, caminhos e curingas reconhecidos pelo parser DOS.
 
-A tabela tem 78 entradas, nesta ordem:
+A tabela tem 77 entradas, nesta ordem:
 
 ```text
 IF CD RD MD CDD CLS CPU DEL DIR END ERA IFF MEM REM REN SET VER VOL
-BEEP BOOT COPY DATE DIRB ECHO ELSE EXIT FREE GOTO HELP LOCK MODE MOVE
+BEEP BOOT COPY DATE DIRB ECHO ELSE EXIT FREE GOTO LOCK MODE MOVE
 PATH POPD THEN TIME TYPE ALIAS ATDIR BASIC CHDIR COLOR ECHOS ERASE GOSUB
 HERTZ INKEY INPUT MKDIR MVDIR PAUSE PUSHD RESET RMDIR RNDIR SHIFT ASSIGN
 ATTRIB CDPATH CONCAT DSKCHK ENDIFF FORMAT MAPDRV MEMORY RALLOC RENAME
@@ -74,7 +74,6 @@ tópico para o usuário está em [`help/`](../../../help/).
 | `INPUT` | `INPUT [prompt] %%nome` | Lê uma linha editável para uma variável de ambiente. |
 | `DATE` | `DATE [data]` | Consulta ou altera a data, respeitando o formato regional. |
 | `TIME` | `TIME [hora]` | Consulta ou altera a hora. |
-| `HELP` | `HELP [assunto]` | Mostra o índice ou um assunto do `HELP.LIB`, no diretório do item de ambiente `HELP`; se não achar, o `<assunto>.HLP`. Uma tela com menos de 40 colunas passa a 40. |
 | `VER` | `VER` | Mostra a geração do MSX (MSXVER, 002Dh da BIOS, por RDSLT), a CPU (GETCPU no turbo R; Z80 nos demais), a versão do kernel e a da API MSX-DOS (`_DOSVER`; no modo MSX-DOS 1 só quando a Disk ROM mestre é a deste sistema, pela assinatura `DOS3` em 407Bh, e então `3.0 (MSX-DOS 1 mode)`; com outra Disk ROM DOS 1, `Not available` e `MSX-DOS 1`) e a do `COMMAND.COM` (definida na compilação). |
 
 ## Batch e controle de fluxo

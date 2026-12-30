@@ -1,3 +1,5 @@
 RD - removes directories
 ------------------------
+Kernel: DOS 1 and DOS 2
+
 RD is RMDIR: see HELP RMDIR.

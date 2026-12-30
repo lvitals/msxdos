@@ -1,5 +1,7 @@
 YENSLASH - yen sign as backslash
 --------------------------------
+Kernel: only DOS 2
+
 YENSLASH [ON|OFF [/T]]
 
 (none)   shows the state

@@ -1,5 +1,7 @@
 DRVTEST - tests a driver
 ------------------------
+Kernel: only DOS 2
+
 DRVTEST slot[-sub][:segment] [-l n]
         [-a space] [-i] [-u]
         [-n drive] [-d device] [-t]

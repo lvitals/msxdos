@@ -1,5 +1,7 @@
 DRVROP - loads or removes a driver
 ----------------------------------
+Kernel: only DOS 2
+
 DRVROP I file [/S] [/M]
        [/D data[,data...]]
 DRVROP U slot[-subslot] segment [/S]

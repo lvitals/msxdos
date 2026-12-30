@@ -1,5 +1,7 @@
 DATE - date
 -----------
+Kernel: DOS 1 and DOS 2
+
 DATE [date]
 
 (none)  shows the date and asks for a

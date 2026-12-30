@@ -1,5 +1,7 @@
 VER - versions of the system
 ----------------------------
+Kernel: DOS 1 and DOS 2
+
 VER
 
 The hardware (MSX version, CPU) and

@@ -1,5 +1,5 @@
-/* The work area of COMMAND.COM in the DOS 1 mode (command/c): below
- * MSXDOS.SYS, out of the reach of the programs, it keeps across their runs
+/* The work area of COMMAND.COM in the DOS 1 mode (command/c): below the
+ * kernel, out of the reach of the programs, it keeps across their runs
  * the batch file being run, the environment and the current drive and
  * directory, which the DOS 1 kernel does not know.  A program finds it
  * through the DOS entry the shell sets: (0006h) points to that entry
@@ -12,8 +12,9 @@
 enum {
 	SecSize = 512,
 	LineMax = 127,
-	MaxClusters = 200	/* of a program to run, listed in sec with the
-				 * loader after them (2 * 200 + 64 <= 512) */
+	MaxClusters = 104	/* of a program to run, of a sector at least:
+				 * they are listed in the line buffers of BASIC
+				 * (LoadList) */
 };
 
 /* the batch file being run: it lives across the runs of programs, which
@@ -29,9 +30,6 @@ struct batch {
 #define BatchMagic	0xB47A
 
 struct work {
-	unsigned char sec[SecSize];	/* a sector of a file or a directory */
-	unsigned char fat[SecSize];	/* a sector of the FAT of the disk in use */
-	unsigned char line[2 + LineMax + 1];	/* the typed line (BDOS 0Ah) */
 	struct batch batch;
 	unsigned int cwd;		/* the current directory, by cluster */
 	unsigned char path[64];		/* and its name, \ ... */
@@ -47,16 +45,31 @@ struct work {
 	unsigned char drive;		/* of the current directory, 0 = A: */
 	unsigned char reload[156];	/* the warm start (0000h): it reads
 					 * only the DOS 1 part of COMMAND.COM,
-					 * with its FCB in sec */
+					 * with its FCB in workbuf */
 	unsigned char stamp[8];		/* its size, date and time when it
 					 * was last read whole */
 	unsigned int oldwarm;		/* the warm start it replaces */
 	unsigned int d1off;		/* where the DOS 1 part is in the file */
-	unsigned char bdosstack[256];	/* the DOS entry's, for callers with
-					 * the stack in page 0 or 1 */
-	unsigned char stack[1024];	/* the stack of the commands: the one
-					 * MSXDOS.SYS leaves has little room */
 };
+/* After it, without our DOS 1 kernel: the stack of the DOS entry, for callers
+ * with theirs in page 0 or 1. */
+#define BDOSSTACK	256
+
+/* What the shell needs only while it runs, at the end of the memory of the
+ * programs, right below the DOS entry: they can use it.  fs.c needs only the
+ * first two; XDIR, which is also linked with it, has its own. */
+struct workbuf {
+	unsigned char sec[SecSize];	/* a sector of a file or a directory */
+	unsigned char fat[SecSize];	/* a sector of the FAT of the disk in use */
+	unsigned char line[2 + LineMax + 1];	/* the typed line (BDOS 0Ah) */
+	unsigned char stack[1024];	/* the stack of the commands: the one
+					 * the kernel leaves has little room */
+};
+
+/* While a program is read over all of that: the list of its clusters, the
+ * loader after it and, up to LoadStack, the stack */
+#define LoadList	0xF41F		/* KBUF and BUF of BASIC */
+#define LoadStack	0xF660
 #define CwdMagic	0xC3D1
 
 /* the DOS entry of the programs, at (0006h), which the work area follows:

@@ -1,5 +1,7 @@
 FUNCS - variables and functions
 -------------------------------
+Kernel: only DOS 2
+
 Used as %name% in commands.
 _BOOT _DISK  boot / current drive
 _CWD _CWDS   current dir (S: \ end)

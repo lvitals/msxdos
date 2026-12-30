@@ -1,5 +1,7 @@
 XDIR - lists directory trees
 ----------------------------
+Kernel: DOS 1 and DOS 2
+
 XDIR [filespec] [/H] [/B]
 
 The files of the directory and of all

@@ -1,5 +1,7 @@
 LOCK - locks or unlocks a drive
 -------------------------------
+Kernel: only DOS 2
+
 LOCK [d: [ON|OFF]]
 
 (none)   the locked drives

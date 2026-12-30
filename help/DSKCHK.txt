@@ -1,5 +1,7 @@
 DSKCHK - disk change check
 --------------------------
+Kernel: only DOS 2
+
 DSKCHK [ON|OFF]
 
 ON (default): the boot sector is read

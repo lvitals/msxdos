@@ -1,5 +1,7 @@
 EXIT - leaves the shell
 -----------------------
+Kernel: DOS 1 and DOS 2
+
 EXIT [number]
 
 Ends this COMMAND.COM with the error
@@ -9,6 +11,8 @@ system loads COMMAND.COM again, with
 the environment back to its defaults.
 A second shell (COMMAND typed) goes
 back to the first. HELP COMMAND.
+On DOS 1 it only ends the batch file,
+like END.
 
 EXIT
 EXIT 40

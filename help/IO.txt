@@ -1,5 +1,7 @@
 IO - redirection and pipes
 --------------------------
+Kernel: only DOS 2
+
 command <file    input from the file
 command >file    output to the file
 command >>file   added to its end

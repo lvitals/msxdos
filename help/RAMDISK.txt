@@ -1,5 +1,7 @@
 RAMDISK - the RAM disk, drive H:
 --------------------------------
+Kernel: only DOS 2
+
 RAMDISK [[=] size[K]] [/D]
 
 (none)   shows its size

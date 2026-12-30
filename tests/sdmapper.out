@@ -5,7 +5,7 @@ mode 0
 
   HELLO   .TXT    COMMAND .COM
   sub
-   71K in 3 files 32608K free
+   70K in 3 files 32608K free
   A:\>type c:sub\config.sys
   DEVICE=SDMAPPER.DRV
 

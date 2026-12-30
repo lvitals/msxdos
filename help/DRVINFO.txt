@@ -1,5 +1,7 @@
 DRVINFO - what each drive is
 ----------------------------
+Kernel: only DOS 2
+
 DRVINFO
 
 For each drive in use: its driver and

@@ -1,5 +1,7 @@
 MEM - memory, compact
 ---------------------
+Kernel: only DOS 2
+
 MEM
 
 For each mapper: slot, total,

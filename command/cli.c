@@ -115,8 +115,6 @@ CLI10:
 	call	SETYEN	/* Redefine the yen sign as a backslash */
 /* again if YENFLAG says so (the main */
 /* registers are free here, HL' is not). */
-	xor	a	/* No hint message pending from the */
-	ld	(HINTMSG),a	/* previous command (see ERROR). */
 	ld	iy,REDIRST
 	ld	(iy+0xE),0x0
 	ld	(iy+0x10),0x0
@@ -412,11 +410,6 @@ NABERR:
 	call	PRTSTR	/* Print actual error message. */
 	ld	a,0xE	/* Followed by message after error. */
 	call	DMESSCR
-	ld	hl,HINTMSG	/* Print the pending hint message, */
-	ld	a,(hl)	/* if any (e.g. where the help */
-	ld	(hl),0x0	/* index file is expected to be), */
-	or	a	/* then forget it. */
-	call	nz,DMESSCR
 	pop	af
 	cp	0x3B	/* If error from reading batch file, */
 	jr	z,TBF	/* then issue 'Terminate' prompt. */

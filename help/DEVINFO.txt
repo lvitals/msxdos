@@ -1,5 +1,7 @@
 DEVINFO - devices of a driver
 -----------------------------
+Kernel: only DOS 2
+
 DEVINFO slot[-subslot][:segment]
 DEVINFO 0
 

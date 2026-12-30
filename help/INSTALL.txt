@@ -1,5 +1,7 @@
 INSTALL - installs the system
 -----------------------------
+Kernel: only DOS 2
+
 INSTALL [d:] [/Y]
 
 In 40 columns, in three steps (arrows

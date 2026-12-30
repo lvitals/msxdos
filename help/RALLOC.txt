@@ -1,5 +1,7 @@
 RALLOC - reduced allocation mode
 --------------------------------
+Kernel: only DOS 2
+
 RALLOC [d: [ON|OFF]]
 
 (none)   the drives with the mode on

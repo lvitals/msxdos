@@ -2,16 +2,16 @@ MSX-DOS HELP                    INDEX
 -------------------------------------
 HELP name shows the help of a command
 or of a topic. HELP HELP: the viewer.
+The kernel is the DOS 1 one with 64K
+and no memory mapper, else the DOS 2
+one; VER shows it. Each command says
+in its help where it works.
 
-COMMANDS OF THE SHELL
-ALIAS .... aliases of commands
-ASSIGN ... drive letter assignments
+SHELL: DOS 1 AND DOS 2
 ATDIR .... hides/shows directories
 ATTRIB ... file attributes
 BASIC .... goes to MSX Disk BASIC
 BEEP ..... makes a beep
-BOOT ..... sets the boot drive
-BUFFERS .. number of disk buffers
 CD ....... see CHDIR
 CDD ...... changes drive and dir
 CDPATH ... search path of CD
@@ -20,15 +20,10 @@ CLS ...... clears the screen
 COLOR .... screen colors
 CONCAT ... joins files
 COPY ..... copies files
-CPU ...... CPU mode (turbo R)
 DATE ..... date
 DEL ...... see ERASE
-DEVINFO .. devices of a driver
 DIR ...... lists files
 DIRB ..... DIR with sizes in bytes
-DRIVERS .. the disk drivers
-DRVINFO .. what each drive is
-DSKCHK ... disk change check
 ECHO ..... prints a text
 ECHOS .... prints, no new line
 ELSE ..... see IFF
@@ -37,22 +32,12 @@ ENDIFF ... see IFF
 ERA ...... see ERASE
 ERASE .... deletes files
 EXIT ..... leaves the shell
-FORMAT ... formats a disk
 FREE ..... disk space
 GOSUB .... calls a .BTM routine
 GOTO ..... jumps in a .BTM file
-HELP ..... this help
-HERTZ .... 50 or 60 Hz
-HISTORY .. command history
 IF ....... runs a command if true
 IFF ...... IF for a block
-INKEY .... reads a key
-INPUT .... reads a line
-LOCK ..... locks/unlocks a drive
-MAPDRV ... maps a drive
 MD ....... see MKDIR
-MEM ...... memory, compact
-MEMORY ... memory, in detail
 MKDIR .... creates a directory
 MODE ..... columns and rows
 MOVE ..... moves files
@@ -61,40 +46,53 @@ PATH ..... program search path
 PAUSE .... waits for a key
 POPD ..... back to a PUSHD dir
 PUSHD .... saves the dir, changes
-RALLOC ... reduced allocation mode
-RAMDISK .. the RAM disk (H:)
 RD ....... see RMDIR
 REM ...... a comment
 REN ...... see RENAME
 RENAME ... renames files
-RESET .... resets the computer
 RETURN ... ends a GOSUB routine
 RMDIR .... removes directories
 RNDIR .... renames directories
 SET ...... environment items
-SHELLRAM . RAM segment of the shell
 SHIFT .... shifts batch arguments
 THEN ..... see IF and IFF
 TIME ..... time
 TYPE ..... shows files
 VER ...... versions of the system
-VERIFY ... write verification
 VOL ...... volume name
+
+SHELL: ONLY DOS 2
+ALIAS .... aliases of commands
+ASSIGN ... drive letter assignments
+BOOT ..... sets the boot drive
+BUFFERS .. number of disk buffers
+CPU ...... CPU mode (turbo R)
+DEVINFO .. devices of a driver
+DRIVERS .. the disk drivers
+DRVINFO .. what each drive is
+DSKCHK ... disk change check
+FORMAT ... formats a disk
+HERTZ .... 50 or 60 Hz
+HISTORY .. command history
+INKEY .... reads a key
+INPUT .... reads a line
+LOCK ..... locks/unlocks a drive
+MAPDRV ... maps a drive
+MEM ...... memory, compact
+MEMORY ... memory, in detail
+RALLOC ... reduced allocation mode
+RAMDISK .. the RAM disk (H:)
+RESET .... resets the computer
+SHELLRAM . RAM segment of the shell
+VERIFY ... write verification
 YENSLASH . yen sign as backslash
 Z80MODE .. Z80 mode of a driver
 
-COMMANDS OF THE KERNEL
-CURDRV ... the current drive
-EMUKILL .. ends disk emulation
-FDISK .... partitions a disk
-IDRIVER .. installs a RAM driver
-LOCKDRV .. locks a drive
-MAPDRVL .. MAPDRV, then LOCKDRV
-MSXDOS ... kernel version, CALLs
-SETSCREEN  screen at boot time
-UDRIVER .. removes a RAM driver
+PROGRAMS: DOS 1 AND DOS 2
+HELP ..... this help
+XDIR ..... lists directory trees
 
-PROGRAMS (TOOLS DIRECTORY)
+PROGRAMS: ONLY DOS 2
 CHKDSK ... checks a disk
 CONCLUS .. is a file contiguous?
 DELALL ... empties a drive
@@ -109,11 +107,22 @@ FIXDISK .. fixes old disks
 FSIZE .... sets a file size
 INSTALL .. installs the system
 KMODE .... Kanji screen mode
+MKDSK .... makes a disk image
 SYSVER ... reported DOS version
 UNDEL .... recovers deleted files
 VSFT ..... fixes a volume size
 XCOPY .... copies directory trees
-XDIR ..... lists directory trees
+
+KERNEL COMMANDS: ONLY DOS 2
+CURDRV ... the current drive
+EMUKILL .. ends disk emulation
+FDISK .... partitions a disk
+IDRIVER .. installs a RAM driver
+LOCKDRV .. locks a drive
+MAPDRVL .. MAPDRV, then LOCKDRV
+MSXDOS ... kernel version, CALLs
+SETSCREEN  screen at boot time
+UDRIVER .. removes a RAM driver
 
 TOPICS
 ALI ...... aliases, extensions

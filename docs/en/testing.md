@@ -127,6 +127,8 @@ make -n test | grep -c '\.ok'
 | `dos1-flow.msx1` | MSX1 64 KiB | Batch flow: nested `IFF/ELSE/ENDIFF`, `IF` with `AND/OR/XOR`, `GOSUB/RETURN`, `PUSHD/POPD` (`tests/files/FLOW.BAT`). |
 | `dos1-tools.msx1` | MSX1 64 KiB | Programs return to a reloaded `COMMAND.COM` without losing state; a DOS 2 tool reports the version without crashing; `XDIR` works. |
 | `help.msx1` | MSX1 128 KiB | `HELP` switches to 40 columns and unpacks a topic from `HELP.LIB`. |
+| `help-dos1.msx1` | MSX1 64 KiB | `HELP` on the DOS 1 kernel: a topic of `A:\HELP`, and one that does not exist. |
+| `mkdsk.msx2` | MSX2 256 KiB | `MKDSK` makes an image and does not write over it; `MAPDRV` mounts it, a file is copied and `CHKDSK` finds no error. |
 | `shell-call.msx2` | MSX2 | Kernel `CALL` statements run as shell commands (`CURDRV`, `LOCKDRV`) and return to DOS. |
 | `device.msx2` | MSX2 256 KiB | `DEVICE=RAMDISK.DRV` in `CONFIG.SYS` gives drive C:, which `COPY` and `DIR` use. A missing file, a non-driver file and an unknown line give MS-DOS style messages. |
 | `media-change.msx2` | MSX2 256 KiB | A test driver (`tests/mediachg.c`, device 64) changes its removable disk when C: and D:, its two partitions, are in use: C: and D: get the active partitions of the new disk, whichever drive finds it. D: is unmapped when the new disk has only one active partition, or cannot be read. |

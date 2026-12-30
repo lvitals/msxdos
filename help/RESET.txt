@@ -1,3 +1,5 @@
 RESET - resets the computer
 ---------------------------
+Kernel: only DOS 2
+
 RESET

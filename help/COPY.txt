@@ -1,5 +1,7 @@
 COPY - copies files
 -------------------
+Kernel: DOS 1 and DOS 2
+
 COPY [/S] [/H] [/P] [/A] [/B] [/V]
      [/T] compound-filespec [dest]
 

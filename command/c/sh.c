@@ -23,10 +23,7 @@ __endasm;
 #define D1_OFFSET	(*(u16 *)0x105)
 
 struct work *w;
-
-/* The work area takes 13 pages with the entry: one more would cost the
- * programs 256 bytes of TPA. */
-typedef char work_fits[(int)(0xD01 - sizeof(struct work))];
+struct workbuf *wb;
 
 char *arg[12];
 u8 nargs;
@@ -39,7 +36,7 @@ err(u8 e)
 	crlf();
 }
 
-/* the line in w->line+2 into words; 0 ends each one */
+/* the line in wb->line+2 into words; 0 ends each one */
 static void
 split(char *p)
 {
@@ -677,25 +674,34 @@ ld_run:
 	ld	de,0x80
 	ld	c,0x1A
 	call	5
+	ld	sp,(6)		; its stack: the end of its memory
 	ld	hl,0
 	push	hl
 	jp	0x100
 loader_end:
 
 	.globl	runloader
-; void runloader(u8 *code, u16 *list)
+; void runloader(u8 *code, u16 *list, u16 sp)
 runloader:
 	pop	bc
 	pop	de		; the code
 	pop	hl		; HL = the list
-	push	de
-	ret
-	.globl	loader_start
+	pop	bc
+	ex	de,hl
+	push	hl
+	pop	ix		; the code
+	ld	h,b
+	ld	l,c
+	ld	sp,hl
+	ex	de,hl
+	jp	(ix)
+	.globl	loader_start, loader_stop
 loader_start	= loader
+loader_stop	= loader_end
 __endasm;
 
-extern u8 loader_start[];
-void runloader(u8 *code, u16 *list);
+extern u8 loader_start[], loader_stop[];
+void runloader(u8 *code, u16 *list, u16 sp);
 
 static u8 batch(const struct dirent *e, u16 dir);
 
@@ -800,21 +806,23 @@ program(void)
 	}
 	*(u8 *)0x80 = (u8)(t - (u8 *)0x81);
 	*t = 0;
-	/* the clusters, and room for the program below the work area */
-	if(e.size > (u32)((u16)w - 0x100)) {
+	/* the clusters, and room for the program and a little stack below
+	 * the DOS entry */
+	if(e.size > (u32)(*(u16 *)6 - 0x100 - 128)) {
 		puts1("Not enough memory");
 		crlf();
 		return 1;
 	}
-	/* the list and the loader in w->sec, which nothing needs while the
-	 * program is read (the FAT is in w->fat) */
-	list = (u16 *)w->sec;
+	/* the program may be read over everything of this one: the list and
+	 * the loader are out of its way */
+	list = (u16 *)LoadList;
 	list[0] = (u16)fs_spc() << 8 | fs_drive();
 	for(c = e.cluster; c && n < MaxClusters - 1; c = fs_nextcl(c))
 		list[n++] = fs_secof(c);
 	list[n] = 0;
-	memcpy(w->sec + 2 * MaxClusters, loader_start, 64);
-	runloader(w->sec + 2 * MaxClusters, list);
+	memcpy(list + MaxClusters, loader_start,
+	       (u16)(loader_stop - loader_start));
+	runloader((u8 *)(list + MaxClusters), list, LoadStack);
 	return 1;
 }
 
@@ -865,8 +873,8 @@ batchline(char *out)
 			c = fs_nextcl(c);
 		if(c == 0)
 			break;
-		fs_readsec(fs_secof(c) + (u8)(pos / SecSize % fs_spc()), w->sec);
-		b = w->sec[pos % SecSize];
+		fs_readsec(fs_secof(c) + (u8)(pos / SecSize % fs_spc()), wb->sec);
+		b = wb->sec[pos % SecSize];
 		pos++;
 		if(b == 0x1A)
 			break;
@@ -1347,11 +1355,11 @@ shell(void)
 			w->iffdepth = w->iffskip = 0;
 		}
 		prompt();
-		w->line[0] = LineMax;
-		bdos(0x0A, (u16)w->line, 0);
+		wb->line[0] = LineMax;
+		bdos(0x0A, (u16)wb->line, 0);
 		crlf();
-		w->line[2 + w->line[1]] = 0;
-		strcpy(line, (char *)w->line + 2);
+		wb->line[2 + wb->line[1]] = 0;
+		strcpy(line, (char *)wb->line + 2);
 		run(line);
 	}
 }
@@ -1390,7 +1398,7 @@ __endasm;
  * it gives (0006h) and 0000h back to the system, whose warm start reads all
  * of the file (that also overwrites the work area, which START makes
  * again).  0080h = FEh tells the shell it came this way.  The FCB is in
- * w->sec, free by then.  The operands at RL_* are patched; the rest does
+ * wb->sec, free by then.  The operands at RL_* are patched; the rest does
  * not depend on where it is. */
 void reload_code(void);
 extern u8 reload_end[], rl_kernel[], rl_warm[], rl_sp[], rl_fcb[];
@@ -1504,10 +1512,10 @@ mkreload(u16 kernel)
 		return;		/* a DOS 2 kernel ends programs its own way */
 	if(*(u8 *)0x80 != 0xFE) {
 		/* read whole: what the file is now */
-		memset(w->sec, 0, 37);
-		memcpy(w->sec + 1, "COMMAND COM", 11);
-		if(bdos(0x0F, (u16)w->sec, 0) == 0)
-			memcpy(w->stamp, w->sec + 16, 8);
+		memset(wb->sec, 0, 37);
+		memcpy(wb->sec + 1, "COMMAND COM", 11);
+		if(bdos(0x0F, (u16)wb->sec, 0) == 0)
+			memcpy(w->stamp, wb->sec + 16, 8);
 		else
 			memset(w->stamp, 0xFF, 8);
 		w->d1off = D1_OFFSET;
@@ -1517,8 +1525,8 @@ mkreload(u16 kernel)
 		w->oldwarm = *(u16 *)1;
 	RL(rl_kernel) = kernel;
 	RL(rl_warm) = w->oldwarm;
-	RL(rl_sp) = (u16)(w->stack + sizeof w->stack);
-	RL(rl_fcb) = (u16)w->sec;
+	RL(rl_sp) = (u16)(wb->stack + sizeof wb->stack);
+	RL(rl_fcb) = (u16)wb->sec;
 	RL(rl_name_op) = (u16)(w->reload + (rl_name - (u8 *)reload_code));
 	RL(rl_stamp) = (u16)w->stamp;
 	RL(rl_off) = w->d1off;
@@ -1545,7 +1553,7 @@ __endasm;
 /* the DOS entry of the programs (see WORK_ENTRY_HEAD), at `e`, for the
  * kernel entry `kernel` */
 static void
-mkentry(u8 *e, u16 kernel)
+mkentry(u8 *e, u16 kernel, u8 *top)
 {
 	static const u8 code[42] = {
 		0xF5,			/* push af */
@@ -1575,7 +1583,9 @@ mkentry(u8 *e, u16 kernel)
 	*(u16 *)(e + 11) = save;
 	*(u16 *)(e + 14) = save + 1;
 	*(u16 *)(e + 23) = save;
-	*(u16 *)(e + 26) = (u16)(w->bdosstack + sizeof w->bdosstack);
+	*(u16 *)(e + 26) = (u16)top;
+	if(d1kernel)
+		e[18] = 0x18;	/* jr keep: it has its own stack */
 	*(u16 *)(e + WORK_ENTRY_KERNEL) = kernel;
 	*(u16 *)(e + 33) = save;
 	*(u16 *)(e + 38) = kernel;
@@ -1591,26 +1601,33 @@ start1(void)
 	 * 00h and 62h) are the warm start of MSXDOS.SYS, which loads this
 	 * program again; the kernel here does not know them, or ends a
 	 * program the way of a system that is not this one */
-	if(memcmp(j, head, WORK_ENTRY_LEN) == 0) {
-		w = (struct work *)(j + WORK_ENTRY_SIZE);	/* again */
-		j = *(u8 **)(j + WORK_ENTRY_KERNEL);
-	} else {
-		w = (struct work *)(((u16)j & 0xFF00) - sizeof(struct work)
-				    & 0xFF00);
-		u8 *k = (u8 *)w - WORK_ENTRY_SIZE;
+	u8 *e = j;
 
-		mkentry(k, (u16)j);
-		*(u8 *)5 = 0xC3;		/* 0005h: jp there */
-		*(u8 **)6 = k;
-	}
+	if(memcmp(j, head, WORK_ENTRY_LEN) == 0)	/* again */
+		j = *(u8 **)(j + WORK_ENTRY_KERNEL);
+	else
+		e = 0;
 	if(memcmp((u8 *)((u16)j & 0xFF00), "MSXD1K", 6) == 0) {
 		d1kernel = (u16)j & 0xFF00;
 		d1vectors();
 	}
-	if((u8 *)w - WORK_ENTRY_SIZE < (u8 *)__end) {
+	if(e == 0) {
+		u8 *top = (u8 *)((u16)j & 0xFF00);
+
+		e = top;
+		if(d1kernel == 0)
+			e -= BDOSSTACK;
+		e = (u8 *)((u16)(e - sizeof(struct work) - WORK_ENTRY_SIZE) & 0xFFF0);
+		mkentry(e, (u16)j, top);
+		*(u8 *)5 = 0xC3;		/* 0005h: jp there */
+		*(u8 **)6 = e;
+	}
+	w = (struct work *)(e + WORK_ENTRY_SIZE);
+	wb = (struct workbuf *)(e - sizeof(struct workbuf));
+	if((u8 *)wb < (u8 *)__end) {
 		puts1("Not enough memory");	/* reloading COMMAND.COM */
 		crlf();				/* would lose the work area */
 	} else
 		mkreload((u16)j);
-	onstack(w->stack + sizeof w->stack);
+	onstack(wb->stack + sizeof wb->stack);
 }

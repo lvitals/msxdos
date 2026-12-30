@@ -1,3 +1,5 @@
 DEL - deletes files
 -------------------
+Kernel: DOS 1 and DOS 2
+
 DEL is ERASE: see HELP ERASE.

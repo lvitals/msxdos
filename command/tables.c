@@ -249,10 +249,6 @@ CMDTAB:
 	.dw	IY_GOTO
 
 	.db	4
-	.ascii	"HELP"
-	.dw	IY_HELP
-
-	.db	4
 	.ascii	"LOCK"
 	.dw	IY_LOCK
 

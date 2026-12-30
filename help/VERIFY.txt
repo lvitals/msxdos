@@ -1,5 +1,7 @@
 VERIFY - write verification
 ---------------------------
+Kernel: only DOS 2
+
 VERIFY [ON|OFF]
 
 ON: each write is read back and

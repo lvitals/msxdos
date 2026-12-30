@@ -1,5 +1,7 @@
 EPTCFT - extended partition code
 --------------------------------
+Kernel: only DOS 2
+
 EPTCFT d: [FIX|UNFIX]
 EPTCFT device slot [FIX|UNFIX]
 

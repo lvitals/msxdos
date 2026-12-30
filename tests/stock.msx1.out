@@ -11,7 +11,7 @@ mode 0
   Operating System:
     Kernel : 3.0 (MSX-DOS 1 mode)
     DOS API: MSX-DOS 1
-    Shell  : 3.0 beta 2
+    Shell  : 3.0
 
   TYPE COMMAND.COM for more details
   A:\>dir msxdos.sys

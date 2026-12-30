@@ -3,6 +3,6 @@
 #ifndef COMMAND_VERSION_H
 #define COMMAND_VERSION_H
 
-#define COMMAND_VERSION	"3.0 beta 2"
+#define COMMAND_VERSION	"3.0"
 
 #endif

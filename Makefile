@@ -294,9 +294,14 @@ $(foreach t,$(TOOLNAMES),$(eval $(call TOOLRULE,$(t))))
 YB        = $(BUILD)/tools/c
 YFLAGS    = --target=z80-bare -nostartfiles -Iinclude/libc -Iinclude
 YHDRS     = $(wildcard include/*.h include/libc/*.h)
-CTOOLNAMES = fsize eptcft vsft emufile drvrop drvtest install edlin
+CTOOLNAMES = help fsize mkdsk eptcft vsft emufile drvrop drvtest install edlin
 CLIB      = asmcall printf libc strcmpi
 CLIB_emufile = persistent_storage
+# on DOS 1, HELP and XDIR read the disk with the DOS 1 mode code of COMMAND.COM
+D1FSOBJS  = $(CB)/c1_fs.o $(CB)/c1_name.o $(CB)/c1_bdos.o
+YFLAGS_help = -Icommand/c
+COBJS_help = $(D1FSOBJS)
+$(YB)/help.o: command/c/sh.h
 CTOOLCOMS = $(foreach t,$(CTOOLNAMES),$(XB)/$(call uc,$(t)).COM)
 
 tools: $(CTOOLCOMS)
@@ -314,18 +319,17 @@ YFLAGS_install = -I$(BUILD)/boot
 $(YB)/install.o: $(BOOTCODE)
 
 define CTOOLRULE
-$(XB)/$(call uc,$(1)).COM: $(YB)/lib_crt0.o $(YB)/$(1).o $$(CLIB:%=$(YB)/lib_%.o) $$(CLIB_$(1):%=$(YB)/lib_%.o)
+$(XB)/$(call uc,$(1)).COM: $(YB)/lib_crt0.o $(YB)/$(1).o $$(CLIB:%=$(YB)/lib_%.o) $$(CLIB_$(1):%=$(YB)/lib_%.o) $$(COBJS_$(1))
 	$$(ALEFC) $$(YFLAGS) --org=0x100 -o $$@ $(YB)/lib_crt0.o $(YB)/$(1).o \
-	    $$(CLIB:%=$(YB)/lib_%.o) $$(CLIB_$(1):%=$(YB)/lib_%.o)
+	    $$(CLIB:%=$(YB)/lib_%.o) $$(CLIB_$(1):%=$(YB)/lib_%.o) $$(COBJS_$(1))
 endef
 $(foreach t,$(CTOOLNAMES),$(eval $(call CTOOLRULE,$(t))))
 
 # the three that start with the help text (TYPE shows it): the first
 # object is the jump and the text (name_head), and their messages are apart
 BIGNAMES  = diskcopy xcopy xdir
-# on DOS 1, XDIR reads the disk with the DOS 1 mode code of COMMAND.COM
 YFLAGS_xdir = -Icommand/c
-BIGOBJS_xdir = $(CB)/c1_fs.o $(CB)/c1_name.o $(CB)/c1_bdos.o
+BIGOBJS_xdir = $(D1FSOBJS)
 $(YB)/xdir.o: command/c/sh.h
 BIGCOMS   = $(foreach t,$(BIGNAMES),$(XB)/$(call uc,$(t)).COM)
 
@@ -564,7 +568,7 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/full.msx1.ok $(TB)/disk-only-boot.msx2.ok $(TB)/kernel-driver.msx2.ok \
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
       $(TB)/dos1-tools.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
-      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/device.msx2.ok \
+      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/device.msx2.ok \
       $(TB)/dos1-fn.msx1.ok $(TB)/dos1-two.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
       $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
 
@@ -747,6 +751,7 @@ $(TB)/copy-many.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tes
 # A file that is open cannot be created again, deleted or renamed
 # (tests/openfile.c), and so COPY does not destroy the file it reads: 100000
 # bytes, more than its buffer; copies that are among the files to copy stay
+# (three files of 7000 bytes: they must not fit in the buffer together)
 OPENFILEKEYS = 4000:o,4014:p,4028:e,4042:n,4056:f,4070:i,4084:l,4098:e,4112:RETURN,5000:c,5014:o,5028:p,5042:y,5056:SPACE,5070:b,5084:i,5098:g,5112:.,5126:d,5140:a,5154:t,5168:SPACE,5182:b,5196:i,5210:g,5224:.,5238:d,5252:a,5266:t,5280:RETURN,6000:c,6014:o,6028:p,6042:y,6056:SPACE,6070:SHIFT*8,6072:/,6084:SHIFT*8,6086:/,6098:.,6112:d,6126:a,6140:t,6154:SPACE,6168:x,6182:SHIFT*8,6184:8,6196:.,6210:SHIFT*8,6212:8,6224:RETURN,7300:d,7314:i,7328:r,7342:/,7356:w,7370:SPACE,7384:SHIFT*8,7386:8,7398:.,7412:d,7426:a,7440:t,7454:RETURN
 
 $(TB)/OPENFILE.COM: tests/openfile.c $(YB)/lib_crt0.o $(YB)/lib_printf.o $(YB)/lib_libc.o
@@ -756,7 +761,7 @@ $(TB)/OPENFILE.COM: tests/openfile.c $(YB)/lib_crt0.o $(YB)/lib_printf.o $(YB)/l
 
 $(TB)/open-file.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/OPENFILE.COM tests/open-file.msx2.out $(DOSTOOL)
 	$(DOSTOOL) rm $(TB)/open-file.msx2.scr
-	$(DOSTOOL) fill 6000 $(TB)/open-file.bin 0x41
+	$(DOSTOOL) fill 7000 $(TB)/open-file.bin 0x41
 	$(DOSTOOL) fill 100000 $(TB)/open-file-big.bin 0x42
 	$(BIN)/mkdsk -o $(TB)/open-file.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) $(TB)/OPENFILE.COM \
 	    -n OPEN.DAT $(TB)/open-file.bin -n BIG.DAT $(TB)/open-file-big.bin \
@@ -1297,6 +1302,32 @@ $(TB)/help.msx1.ok: $(BUILD)/msxdos.dsk tests/help.msx1.out $(DOSTOOL)
 	    -dumpscreen $(TB)/help.msx1.scr </dev/null >/dev/null 2>&1
 	$(DOSTOOL) same $(TB)/help.msx1.scr tests/help.msx1.out
 	$(DOSTOOL) cp tests/help.msx1.out $@
+
+# HELP on the DOS 1 kernel, which knows only the root directory: a topic of
+# A:\HELP\HELP.LIB, and one that is not there
+HELPDOS1KEYS = 1800:h,1814:e,1828:l,1842:p,1856:SPACE,1870:v,1884:o,1898:l,1912:RETURN,2900:h,2914:e,2928:l,2942:p,2956:SPACE,2970:n,2984:a,2998:d,3012:a,3026:RETURN
+
+$(TB)/help-dos1.msx1.ok: $(BUILD)/msxdos.dsk tests/help-dos1.msx1.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/help-dos1.msx1.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/help-dos1.msx1.dsk
+	$(FMSXHEAD) -frames 4100 -ram 64k -msx1 -keys '$(HELPDOS1KEYS)' -diska $(TB)/help-dos1.msx1.dsk \
+	    -dumpscreen $(TB)/help-dos1.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/help-dos1.msx1.scr tests/help-dos1.msx1.out
+	$(DOSTOOL) cp tests/help-dos1.msx1.out $@
+
+# MKDSK makes an image, does not write over it, and MAPDRV mounts it: a file
+# is copied to it and CHKDSK finds nothing wrong
+MKDSKKEYS = 3000:m,3014:k,3028:d,3042:s,3056:k,3070:SPACE,3084:w,3098:.,3112:d,3126:s,3140:k,3154:SPACE,3168:1,3182:0,3196:0,3210:k,3224:SPACE,3238:t,3252:e,3266:s,3280:t,3294:e,3308:RETURN,4400:m,4414:k,4428:d,4442:s,4456:k,4470:SPACE,4484:w,4498:.,4512:d,4526:s,4540:k,4554:RETURN,5200:m,5214:a,5228:p,5242:d,5256:r,5270:v,5284:SPACE,5298:e,5312:SHIFT*8,5314:;,5326:SPACE,5340:w,5354:.,5368:d,5382:s,5396:k,5410:RETURN,5800:c,5814:o,5828:p,5842:y,5856:SPACE,5870:a,5884:u,5898:t,5912:o,5926:e,5940:x,5954:e,5968:c,5982:.,5996:b,6010:a,6024:t,6038:SPACE,6052:e,6066:SHIFT*8,6068:;,6080:RETURN,6600:d,6614:i,6628:r,6642:SPACE,6656:e,6670:SHIFT*8,6672:;,6684:RETURN,7300:c,7314:h,7328:k,7342:d,7356:s,7370:k,7384:SPACE,7398:e,7412:SHIFT*8,7414:;,7426:RETURN
+
+$(TB)/mkdsk.msx2.ok: $(BUILD)/msxdos.dsk tests/mkdsk.msx2.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/mkdsk.msx2.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/mkdsk.msx2.dsk
+	$(FMSXHEAD) -frames 9500 -ram 256k -msx2 -keys '$(MKDSKKEYS)' -diska $(TB)/mkdsk.msx2.dsk \
+	    -dumpscreen $(TB)/mkdsk.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/mkdsk.msx2.scr tests/mkdsk.msx2.out
+	$(DOSTOOL) cp tests/mkdsk.msx2.out $@
 
 $(TB)/fdisk.msx2.ok: $(BUILD)/msxdos.dsk tests/fdisk.msx2.out $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)

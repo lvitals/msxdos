@@ -1,5 +1,7 @@
 UDRIVER - removes a RAM driver
 ------------------------------
+Kernel: only DOS 2
+
 UDRIVER slot segment [flags]
 
 slot and segment as DRIVERS shows

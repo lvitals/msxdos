@@ -195,8 +195,8 @@ DOS 1 mode is then the same on every machine.
   each drive. Otherwise each drive keeps its own, and the second part goes
   below the slot routines, 1 280 bytes less of TPA.
 - **Cost, measured** on a 64 KiB MSX1 in fMSX with two drives: `(0006h)`, as
-  a program sees it, goes from `C3D0h` with the Disk ROM kernel to `BCD0h`.
-  The TPA goes from 49 872 to 48 080 bytes.
+  a program sees it, goes from `CCB0h` with the Disk ROM kernel to `C6B0h`.
+  The TPA goes from 52 144 to 50 608 bytes.
 - **Installation:** `sys/dos1.c`. The kernel of the Disk ROM stays, with
   `IO.SYS`, if that is a DOS 2 one, or if ours is not in `MSXDOS.SYS`.
 - **BASIC:** `BASIC` gives the disks back to the Disk ROM kernel, and
@@ -375,10 +375,12 @@ into `HELP.LIB`:
   may reach into the dictionary, which is placed just before the text.
 
 The generator checks every topic by decompressing it, and limits
-dictionary + text + packed data to 16 KB. `HELP` in `COMMAND.COM`
-(`command/copy.c`, `HLPLIB` and `UNPACK`) unpacks into the `TYPE` buffer and
-prints with `TYPE /P` paging. A screen narrower than 40 columns switches to
-40.
+dictionary + text + packed data to 16 KB. `HELP.COM` (`tools/c/help.c`)
+unpacks the topic in the TPA and stops at each full page. A screen narrower
+than 40 columns switches to 40. It runs on both kernels: on the DOS 1 one it
+reads the disk through `command/c/fs.c`, as `XDIR` does. The third line of
+each command's topic says on which kernels it works, and the index lists
+them apart.
 
 ## Conventions for assembly kept in C
 

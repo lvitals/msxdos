@@ -1,5 +1,7 @@
 DRIVERS - the disk drivers
 --------------------------
+Kernel: only DOS 2
+
 DRIVERS
 
 Each driver: name and version (or

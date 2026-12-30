@@ -1,5 +1,7 @@
 MAPDRVL - maps a drive and locks it
 -----------------------------------
+Kernel: only DOS 2
+
 MAPDRVL d: part [device [slot
         [segment]]]
 MAPDRVL d: file [flags]

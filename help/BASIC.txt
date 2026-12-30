@@ -1,5 +1,7 @@
 BASIC - goes to MSX Disk BASIC
 ------------------------------
+Kernel: DOS 1 and DOS 2
+
 BASIC [program]
 
 program  a BASIC program, loaded and

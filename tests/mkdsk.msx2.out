@@ -1,0 +1,25 @@
+mode 0
+
+  A:\>mkdsk w.dsk 100k teste
+
+  A:\>mkdsk w.dsk
+
+  *** File exists
+
+  A:\>mapdrv e: w.dsk
+  A:\>copy autoexec.bat e:
+  A:\>dir e:
+   Volume in drive E: is TESTE
+   Drive mapped to file W.DSK on A:
+   Directory of E:\
+
+  AUTOEXEC BAT        28 01-01-80
+   28 bytes in 1 file   94K free
+  A:\>chkdsk e:
+
+        95K total disk space
+         1K in 1 user file
+        94K available disk space
+
+
+  A:\>.

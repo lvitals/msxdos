@@ -484,7 +484,6 @@ STA_NOCFG:
 	ld	(LANG),a	/* runs SETLANG; this also keeps the */
 /* re-load message copies made below */
 /* (STRCODES) English. */
-	ld	(HINTMSG),a	/* No hint message pending (see ERROR). */
 	ld	(BATPAGE),a	/* No .BTM segment allocated (the end of */
 /* a batch file releases it if not 0). */
 	ld	b,0x5A	/* _DOSVER with the magic numbers: */

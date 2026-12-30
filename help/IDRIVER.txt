@@ -1,5 +1,7 @@
 IDRIVER - installs a RAM driver
 -------------------------------
+Kernel: only DOS 2
+
 IDRIVER file [flags [data...]]
 IDRIVER file flags pointer length
 

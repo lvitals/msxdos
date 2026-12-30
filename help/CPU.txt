@@ -1,5 +1,7 @@
 CPU - CPU mode (MSX turbo R)
 ----------------------------
+Kernel: only DOS 2
+
 CPU [mode]
 
 (none)  shows the mode

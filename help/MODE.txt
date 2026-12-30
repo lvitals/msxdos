@@ -1,11 +1,14 @@
 MODE - columns and rows
 -----------------------
+Kernel: DOS 1 and DOS 2
+
 MODE columns [rows]
 
 columns  1 to 80 (above 40: MSX2)
 rows     1 to 26 (24 are visible)
 
-Clears the screen.
+Clears the screen. On DOS 1 it knows
+only MODE 40.
 
 MODE 80
 MODE 40 15

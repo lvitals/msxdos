@@ -1,5 +1,7 @@
 FIXDISK - fixes old disks
 -------------------------
+Kernel: only DOS 2
+
 FIXDISK d: [/S|/B]
 
 Rewrites the disk parameters of the

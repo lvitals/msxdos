@@ -1,5 +1,7 @@
 ASSIGN - drive letter assignments
 ---------------------------------
+Kernel: only DOS 2
+
 ASSIGN [d: [d:]]
 
 (none)   cancels all assignments

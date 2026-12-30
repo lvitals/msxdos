@@ -1,5 +1,7 @@
 FDISK - partitions a disk
 -------------------------
+Kernel: only DOS 2
+
 FDISK
 
 Choose the driver (1-9), then the

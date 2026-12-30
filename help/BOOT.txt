@@ -1,5 +1,7 @@
 BOOT - sets the boot drive
 --------------------------
+Kernel: only DOS 2
+
 BOOT d:
 
 The drive the system is loaded from

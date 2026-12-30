@@ -1,5 +1,7 @@
 LOCKDRV - locks or unlocks a drive
 ----------------------------------
+Kernel: only DOS 2
+
 LOCKDRV d: [action]
 
 action  0 unlocks, other values lock;

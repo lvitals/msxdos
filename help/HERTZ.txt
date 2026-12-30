@@ -1,5 +1,7 @@
 HERTZ - 50 or 60 Hz
 -------------------
+Kernel: only DOS 2
+
 HERTZ 50|60
 
 The refresh rate of the VDP (MSX2 and

@@ -1,5 +1,7 @@
 PAUSE - waits for a key
 -----------------------
+Kernel: DOS 1 and DOS 2
+
 PAUSE [text]
 
 Prints the text, then 'Press any key

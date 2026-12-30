@@ -815,7 +815,8 @@ void xdir(byte level, byte* search_fib)
 #define FIB_PATTERN	30	/* 11 characters, '?' for any */
 #define FIB_ATTR	41	/* the attributes searched for */
 
-struct work* w;			/* the shell's, which fs.c works in */
+struct work* w;			/* the shell's */
+struct workbuf* wb;		/* where fs.c works */
 
 static byte d1_mounted = 0xFF;	/* the drive fs.c has read, 0 = A: */
 static char d1_path[MAX_CMD_LEN];	/* the directory of the last search */
@@ -830,6 +831,9 @@ bool dos1_shell(void)
 
     if (memcmp(j, entry, WORK_ENTRY_LEN) != 0) return false;
     w = (struct work*)(j + WORK_ENTRY_SIZE);
+    /* out of page 1, like the shell's, and below this stack: fs.c uses
+       only its two sectors */
+    wb = (struct workbuf*)(j - 1024 - 2 * SecSize);
     return w->cwdmagic == CwdMagic && w->drive < 8;
 }
 

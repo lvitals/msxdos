@@ -4,8 +4,8 @@
  *
  * A DOS 1 kernel runs with its ROM in page 1: nothing given to it may be
  * at 4000h-7FFFh. The code is there; every buffer it hands to the
- * kernel is in the work area (struct work), high in page 2, below
- * MSXDOS.SYS. */
+ * kernel is in the work area (struct work, struct workbuf), high in page 2
+ * or 3, below the kernel. */
 #ifndef SH_H
 #define SH_H
 
@@ -16,6 +16,7 @@ typedef unsigned long u32;
 #include "dos1work.h"
 
 extern struct work *w;
+extern struct workbuf *wb;
 
 /* bdos.c: the DOS through 0005h; A comes back, and HL in bdos_hl */
 u8 bdos(u8 fn, u16 de, u16 hl);

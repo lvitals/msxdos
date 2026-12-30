@@ -1,5 +1,7 @@
 FSIZE - sets the size of a file
 -------------------------------
+Kernel: only DOS 2
+
 FSIZE file [+]size[K|M]
 
 Creates the file, or changes its

@@ -1,5 +1,7 @@
 EMUKILL - ends the disk emulation
 ---------------------------------
+Kernel: only DOS 2
+
 EMUKILL
 
 Ends the persistent disk image

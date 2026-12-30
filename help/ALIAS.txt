@@ -1,5 +1,7 @@
 ALIAS - aliases of commands
 ---------------------------
+Kernel: only DOS 2
+
 ALIAS [/P] [name [=] [value]]
 ALIAS /R
 ALIAS /L filespec | /S filespec

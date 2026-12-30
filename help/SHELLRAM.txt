@@ -1,5 +1,7 @@
 SHELLRAM - RAM segment of the shell
 -----------------------------------
+Kernel: only DOS 2
+
 SHELLRAM [ON|OFF [/T]]
 
 (none)   shows the state

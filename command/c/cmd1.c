@@ -1212,10 +1212,10 @@ moveone(struct loc *l, struct dirent *e, u16 index)
 	if(fs_putent(s, o, &x))
 		return FsDisk;
 	if(e->attr & AttrDir) {		/* its ".." */
-		if(fs_readsec(fs_secof(e->cluster), w->sec))
+		if(fs_readsec(fs_secof(e->cluster), wb->sec))
 			return FsDisk;
-		*(u16 *)(w->sec + 32 + 26) = to.dir;
-		if(fs_writesec(fs_secof(e->cluster), w->sec))
+		*(u16 *)(wb->sec + 32 + 26) = to.dir;
+		if(fs_writesec(fs_secof(e->cluster), wb->sec))
 			return FsDisk;
 	}
 	return 0;
@@ -1301,10 +1301,10 @@ typeone(struct loc *l, struct dirent *e, u16 index)
 	}
 	for(c = e->cluster; c && left; c = fs_nextcl(c))
 		for(k = 0; k < fs_spc() && left; k++) {
-			if(fs_readsec(fs_secof(c) + k, w->sec))
+			if(fs_readsec(fs_secof(c) + k, wb->sec))
 				return FsDisk;
 			for(b = 0; b < SecSize && left; b++, left--)
-				if(typechar(w->sec[b])) {
+				if(typechar(wb->sec[b])) {
 					nl();
 					return 0;
 				}
@@ -1347,7 +1347,7 @@ static u8
 setbuf1(void)
 {
 	u16 start = (u16)__end < 0x8000 ? 0x8000 : ((u16)__end + SecSize - 1) & ~(SecSize - 1);
-	u16 top = (u16)w - WORK_ENTRY_SIZE;
+	u16 top = (u16)wb;
 
 	buf = (u8 *)start;
 	bufsecs = top > start ? (top - start) / SecSize : 0;
@@ -1394,8 +1394,8 @@ outwrite(u16 n, u16 bytes)
 		if(fs_writesec(fs_secof(out.last) + out.used, buf + k * SecSize))
 			return FsDisk;
 		if(opt & OptV) {
-			if(fs_readsec(fs_secof(out.last) + out.used, w->sec) ||
-			   memcmp(w->sec, buf + k * SecSize, SecSize))
+			if(fs_readsec(fs_secof(out.last) + out.used, wb->sec) ||
+			   memcmp(wb->sec, buf + k * SecSize, SecSize))
 				return FsDisk;
 		}
 		out.used++;
@@ -1461,12 +1461,12 @@ appendbytes(const struct dirent *e)
 	for(c = e->cluster; c && left; c = fs_nextcl(c))
 		for(k = 0; k < fs_spc() && left; k++) {
 			r = fs_use(srcdrive);
-			if(r || fs_readsec(fs_secof(c) + k, w->sec))
+			if(r || fs_readsec(fs_secof(c) + k, wb->sec))
 				return FsDisk;
 			for(b = 0; b < SecSize && left; b++, left--) {
-				if(out.ascii && w->sec[b] == 0x1A)
+				if(out.ascii && wb->sec[b] == 0x1A)
 					return FsOk;
-				buf[partial++] = w->sec[b];
+				buf[partial++] = wb->sec[b];
 				if(partial == bufsecs * SecSize) {
 					r = outwrite(bufsecs, bufsecs * SecSize);
 					if(r)
@@ -1841,11 +1841,11 @@ static void
 askline(const char *prompt, char *out)
 {
 	puts1(prompt);
-	w->line[0] = 20;
-	bdos(0x0A, (u16)w->line, 0);
+	wb->line[0] = 20;
+	bdos(0x0A, (u16)wb->line, 0);
 	crlf();
-	w->line[2 + w->line[1]] = 0;
-	strcpy(out, (char *)w->line + 2);
+	wb->line[2 + wb->line[1]] = 0;
+	strcpy(out, (char *)wb->line + 2);
 }
 
 /* DATE [date]: in the order of the DATE item, mm-dd-yy by default */

@@ -1,5 +1,7 @@
 MEMORY - memory, in detail
 --------------------------
+Kernel: only DOS 2
+
 MEMORY [/K] [/P]
 
 Each mapper: total, free, used by the
