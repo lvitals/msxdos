@@ -73,10 +73,10 @@ from disk when used. The plan:
    with ROM primary; nested calls; interrupts during every window.
 3. **TPA limit.** Without a mapper, the kernel data stays at the same
    addresses in page 2. `ALL_P2` must refuse (`E_NORAM`) any allocation below
-   a `HEAP_FLOOR = B1D6h - H`, where `H` is the heap budget. Today it only
+   a `HEAP_FLOOR = B1CCh - H`, where `H` is the heap budget. Today it only
    refuses below `8000h` (`kernel/bank2/kinit.c`). Example budget: 3 604
    (boot) + 464 (8 extra open files) + 512 (environment) + 66 (one nested
-   process) + 128 (fragmentation) = 4 774 bytes, giving `HEAP_FLOOR = 9F6Ch`
+   process) + 128 (fragmentation) = 4 774 bytes, giving `HEAP_FLOOR = 9F26h`
    and a TPA of ~39 KiB. The kernel must compute the TPA at boot from the
    same floor, and tests must check `MEMORY` and "Bytes free".
 4. **Points to handle:** `bank2/err.c` reads the current bank from `40FFh`;

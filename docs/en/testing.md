@@ -188,8 +188,15 @@ make -n test | grep -c '\.ok'
 | `big-file` | A file of 2600 MB on a 4095 MB card (`tests/bigfile.c`): reads and writes across 2 GB, appends, seeks, `_GETCLUS` above cluster 8002h; `fatcheck` finds no error in the card. |
 | `fat32-read` | `tests/fat32rd.c` on a 300 MB card: `_DPARM`, `_ALLOC`, `_GETCLUS`, find, and reads by handle and by FCB of files whose clusters are above `FFFFh`. |
 | `fat32-big` | A file of 2100 MB with 33600 clusters: reads in sequence and after seeks across 2 GB, and at the end of the file. |
-| `fat32-far` | A volume of 20 GB: `FREE`, a directory beyond 8 GB, and `_RDDRV` and `_WRDRV` of a sector of more than 24 bits. |
-| `fat32-lock` | `COPY`, `DEL`, `MD` and `REN` on FAT32 give the write-protected disk error. In the four tests the card stays the same, byte by byte. |
+| `fat32-far` | A volume of 20 GB: `FREE`, a directory beyond 8 GB, and `_RDDRV` and `_WRDRV` of a sector of more than 24 bits. In these three tests the card stays the same, byte by byte. |
+| `fat32-files` | `tests/fat32wr.c` on a 300 MB card: it makes, grows, shortens and deletes files, by handle and by FCB, across cluster `FFFFh`. In all the tests from here on, `fatcheck` checks the card at the end. |
+| `fat32-fat1` | The same, with only the second FAT active and a wrong FSInfo. |
+| `fat32-dirs` | A root directory and a subdirectory that grow past one cluster, and a file moved between directories. |
+| `fat32-full` | A write that fills the disk, and another one after the file is deleted. |
+| `fat32-huge` | A file that reaches 4 GB minus 1 byte and is then shortened. |
+| `fat32-shell` | `COPY`, `MD`, `MOVE`, `REN`, `DEL`, `RD` and `ATTRIB` beyond 8 GB. |
+| `fat32-mount` | `MAPDRV` of a floppy image that is beyond 8 GB: a copy to it, and the error when it is deleted while mounted. |
+| `fat32-undel` | `UNDEL` recovers a file, a directory and what was in it; a name that is in use becomes `FILE0001.UDL`. |
 | `install-sunrise-fmsx` | `INSTALL.COM` on the Sunrise slave; the next boot is from the slave, which becomes C:. |
 
 ## Continuous integration

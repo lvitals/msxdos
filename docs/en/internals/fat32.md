@@ -1,19 +1,20 @@
 # FAT32
 
-How FAT32 works in the kernel. **For now it only reads:** writing gives the
-write-protected disk error. `mkdsk -part32` makes test images, and `dostool
-fatcheck` checks them.
+How FAT32 works in the kernel. It reads and writes. `FORMAT` does not make
+FAT32 volumes yet, and `CHKDSK` does not check them yet. `mkdsk -part32` makes
+test images, and `dostool fatcheck` checks them.
 
 A FAT32 volume is refused in DOS 1 mode, in the drives of the old drivers,
-which take sectors of 23 bits, and in a mounted file.
+which take sectors of 23 bits, and inside a mounted file. The mounted image
+file itself can be on a FAT32 volume.
 
 Out of scope: long names (only the 8.3 name is seen), exFAT, the DOS 1
 kernel, and sectors other than 512 bytes.
 
 ## Space
 
-Free bytes in each bank of the kernel before FAT32. With reading done, 1166
-are left in bank 2, 2460 in bank 4 and 3046 in bank 6:
+Free bytes in each bank of the kernel before FAT32. With reading and writing
+done, 52 are left in bank 2, 2239 in bank 4 and 3046 in bank 6:
 
 | Bank | Free | Use for FAT32 |
 |---|---|---|
@@ -23,8 +24,8 @@ are left in bank 2, 2460 in bank 4 and 3046 in bank 6:
 | 4 | 3261 | free space count, `_GETCLUS`, FSInfo, MSX DPB |
 | 6 | 3436 | reading the BPB (`NEW_UPB6`), `FORMAT` |
 
-If bank 2 fills up, `CLEAN_DISK`/`DIRTY_DISK` and `Q_FAT_INIT` move to
-bank 4 first, because they run rarely.
+Bank 2 is full. To make room, `CLEAN_DISK`/`DIRTY_DISK` and `Q_FAT_INIT` can
+move to bank 4, because they run rarely.
 
 The structures below live in the data segment of the kernel, in the mapper,
 so they take nothing from the TPA.
@@ -35,7 +36,9 @@ so they take nothing from the TPA.
   `CLU_HI`, holds its high word, going in and coming out of `Q_FAT_LOOKUP`,
   `Q_CLU_TO_SEC`, `Q_FAT__SET`, `Q_AL_CLUSTERS` and `Q_FR_CHAIN`. On FAT12
   and FAT16 these routines do not look at it, so those paths only gain a
-  test of the volume type.
+  test of the volume type. Where there are two clusters, the high word of the
+  second one, in `BC`, is in `LNK_HI`: the value that `Q_FAT__SET` writes, and
+  the first cluster that `Q_AL_CLUSTERS` returns.
 - **End of chain:** `DE` = `FFFFh` and `CLU_HI` = `FFFFh`. In FAT32 `FFFFh`
   alone is the low half of a valid cluster (`1FFFFh`), so every test for a
   negative cluster has to look at both.
@@ -86,6 +89,33 @@ root is read as a subdirectory. All the existing tests for the root remain
 valid, and `..` with cluster 0 still means the root. What has to change is
 the code that assumes that the root cannot grow.
 
+## Writing
+
+- **FAT:** the top 4 bits of each entry are kept. Every copy is written, or
+  only the active one if mirroring is off.
+- **Allocation:** the search goes on from the last cluster allocated, which
+  the first time comes from the FSInfo, and goes round the disk once. If the
+  disk fills up, what that write had allocated is freed again.
+- **FSInfo:** the number of free clusters and the last one allocated are
+  written after each allocation and each release. A value larger than the
+  volume, or `FFFFFFFFh`, is not used: the whole FAT is counted, but only when
+  something asks for the free space; until then the FSInfo has `FFFFFFFFh`.
+  On 300 MB with one sector per cluster that
+  takes more than a minute. After a write with `_WRDRV` or `_WRABS` the number
+  is read again.
+- **Size:** a file has at most 4 GB minus 1 byte.
+
+On FAT32, `UNDEL` does not have the late copy of the FAT that it uses on FAT12
+and FAT16. It takes the deleted file as if it had been in one piece, from the
+first cluster on, which the directory entry keeps. If one of those clusters is
+in use by now, the file comes back shorter. A file that was fragmented comes
+back with wrong contents, and no warning. To help it, with 65536 free clusters
+or more the kernel does not use again soon those that were just freed. The code
+is in `tools/lib/undel32.c`.
+
+In a mounted image, the high word of the first cluster and the high byte of the
+first sector are in place of `UD_FIRST_DEVICE_SECTOR`, which has no use there.
+
 ## Largest volume
 
 Sectors go from 24 to 32 bits, so the limit is that of the partition table:
@@ -118,6 +148,3 @@ value, and never a truncated cluster.**
 | `_GETCLUS` | Error `.NDOS`, as today. With bit 7 of the drive number set, the program says that it knows FAT32: +12 and +13 of its buffer hold the high word of the cluster going in, and that of the entry coming out; +14 and +15, the high word of the FAT sector. Bit 5 of the flags means FAT32. |
 | FIB, bytes 19 and 20 | The first cluster if it fits, or `FFFFh`. The kernel uses bytes 56 to 59. |
 | `_RDABS`, `_WRABS` | Only the first 65536 sectors, as on FAT16. `_RDDRV` and `_WRDRV` reach them all. |
-
-Until the write phase is finished, writing to FAT32 fails with the
-write-protected disk error.

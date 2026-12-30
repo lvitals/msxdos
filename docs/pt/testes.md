@@ -189,8 +189,15 @@ make -n test | grep -c '\.ok'
 | `big-file` | Um arquivo de 2600 MB em um cartão de 4095 MB (`tests/bigfile.c`): leituras e gravações através dos 2 GB, acréscimo, posicionamento e `_GETCLUS` acima do cluster 8002h; o `fatcheck` não acha erro no cartão. |
 | `fat32-read` | `tests/fat32rd.c` em um cartão de 300 MB: `_DPARM`, `_ALLOC`, `_GETCLUS`, busca, e leitura por handle e por FCB de arquivos cujos clusters passam de `FFFFh`. |
 | `fat32-big` | Um arquivo de 2100 MB com 33600 clusters: leituras em sequência e posicionadas através dos 2 GB, e no fim do arquivo. |
-| `fat32-far` | Um volume de 20 GB: `FREE`, um diretório depois dos 8 GB, e `_RDDRV` e `_WRDRV` com um setor de mais de 24 bits. |
-| `fat32-lock` | `COPY`, `DEL`, `MD` e `REN` em FAT32 dão o erro de disco protegido. Nos quatro testes o cartão fica igual byte a byte. |
+| `fat32-far` | Um volume de 20 GB: `FREE`, um diretório depois dos 8 GB, e `_RDDRV` e `_WRDRV` com um setor de mais de 24 bits. Nestes três testes o cartão fica igual byte a byte. |
+| `fat32-files` | `tests/fat32wr.c` em um cartão de 300 MB: cria, aumenta, encurta e apaga arquivos, por handle e por FCB, através do cluster `FFFFh`. Em todos os testes daqui para baixo, o `fatcheck` confere o cartão no fim. |
+| `fat32-fat1` | O mesmo, com só a segunda FAT ativa e um FSInfo errado. |
+| `fat32-dirs` | Uma raiz e um subdiretório que crescem além de um cluster, e um arquivo que muda de diretório. |
+| `fat32-full` | Uma gravação que enche o disco, e outra depois de apagar o arquivo. |
+| `fat32-huge` | Um arquivo que chega a 4 GB menos 1 byte e depois é encurtado. |
+| `fat32-shell` | `COPY`, `MD`, `MOVE`, `REN`, `DEL`, `RD` e `ATTRIB` depois dos 8 GB. |
+| `fat32-mount` | `MAPDRV` de uma imagem de disquete que está depois dos 8 GB: copiar para ela, e o erro ao apagá-la montada. |
+| `fat32-undel` | `UNDEL` recupera um arquivo, um diretório e o que havia nele; um nome já em uso vira `FILE0001.UDL`. |
 | `install-sunrise-fmsx` | O `INSTALL.COM` no slave do Sunrise; a partida seguinte é pelo slave, que vira C:. |
 
 ## Integração contínua

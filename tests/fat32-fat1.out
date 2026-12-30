@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  FBLabs SDHC driver v1.0.7
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>fat32wr files
+  grow: 0
+  seek: 0
+  shorten: 0
+  append: 0
+  empty: 0
+  fcb: 0
+  delete: 0
+
+  A:\>.
+
+
+
+
+
+
+

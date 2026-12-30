@@ -159,9 +159,9 @@ Medido num MSX2 de 128 KiB, parado em `Q_F_DOSVER`:
 
 | Item | Bytes |
 |---|---|
-| variáveis fixas (`B1D6h-BFFFh`) | 3 626 |
+| variáveis fixas (`B1CCh-BFFFh`) | 3 636 |
 | heap alocado na partida (5 buffers de setor de 524 bytes, FABs, UPBs…), medido antes do FAT32 | 3 604 |
-| **total na partida** | **~7 230**, mais 22 por unidade e 10 por arquivo aberto |
+| **total na partida** | **~7 240**, mais 22 por unidade e 10 por arquivo aberto |
 
 Tamanhos dos blocos do heap (`kernel/kvar.h`; cada bloco é o tamanho
 arredondado para par, mais 2 bytes de cabeçalho):

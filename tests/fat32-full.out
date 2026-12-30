@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  FBLabs SDHC driver v1.0.7
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>fat32wr full
+  error D4 after 376832
+  fill: 0
+  again: 0
+
+  A:\>.
+
+
+
+
+
+
+
+
+
+
+

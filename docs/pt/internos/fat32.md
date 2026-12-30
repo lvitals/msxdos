@@ -1,19 +1,20 @@
 # FAT32
 
-Como o FAT32 funciona no kernel. **Por enquanto ele só lê:** gravar dá o erro
-de disco protegido. O `mkdsk -part32` cria imagens de teste, e o `dostool
-fatcheck` as confere.
+Como o FAT32 funciona no kernel. Ele lê e grava. O `FORMAT` ainda não cria
+volumes FAT32, e o `CHKDSK` ainda não os confere. O `mkdsk -part32` cria
+imagens de teste, e o `dostool fatcheck` as confere.
 
 Um volume FAT32 é recusado no modo DOS 1, nas unidades dos drivers antigos,
-que recebem setores de 23 bits, e em um arquivo montado.
+que recebem setores de 23 bits, e dentro de um arquivo montado. O arquivo de
+imagem montado, ele sim, pode estar em um volume FAT32.
 
 Fora do escopo: nomes longos (só o nome 8.3 aparece), exFAT, o kernel DOS 1 e
 setores que não sejam de 512 bytes.
 
 ## Espaço
 
-Bytes livres em cada banco do kernel antes do FAT32. Depois da leitura restam
-1166 no banco 2, 2460 no 4 e 3046 no 6:
+Bytes livres em cada banco do kernel antes do FAT32. Com a leitura e a
+gravação prontas restam 52 no banco 2, 2239 no 4 e 3046 no 6:
 
 | Banco | Livre | Uso para o FAT32 |
 |---|---|---|
@@ -23,7 +24,7 @@ Bytes livres em cada banco do kernel antes do FAT32. Depois da leitura restam
 | 4 | 3261 | contagem do espaço livre, `_GETCLUS`, FSInfo, DPB do MSX |
 | 6 | 3436 | leitura do BPB (`NEW_UPB6`), `FORMAT` |
 
-Se o banco 2 encher, `CLEAN_DISK`/`DIRTY_DISK` e `Q_FAT_INIT` vão primeiro
+O banco 2 está cheio. Para abrir espaço, `CLEAN_DISK`/`DIRTY_DISK` e `Q_FAT_INIT` podem ir
 para o banco 4, porque rodam pouco.
 
 As estruturas abaixo ficam no segmento de dados do kernel, no mapper, e por
@@ -35,7 +36,9 @@ isso não tiram nada da TPA.
   nova, `CLU_HI`, guarda a sua palavra alta, na entrada e na saída de
   `Q_FAT_LOOKUP`, `Q_CLU_TO_SEC`, `Q_FAT__SET`, `Q_AL_CLUSTERS` e
   `Q_FR_CHAIN`. Em FAT12 e FAT16 essas rotinas não olham para ela: esses
-  caminhos só ganham um teste do tipo do volume.
+  caminhos só ganham um teste do tipo do volume. Quando há dois clusters, a
+  palavra alta do segundo, em `BC`, fica em `LNK_HI`: o valor que o
+  `Q_FAT__SET` grava e o primeiro cluster que o `Q_AL_CLUSTERS` devolve.
 - **Fim da cadeia:** `DE` = `FFFFh` e `CLU_HI` = `FFFFh`. Em FAT32 o `FFFFh`
   sozinho é a metade baixa de um cluster válido (`1FFFFh`), e por isso todo
   teste de cluster negativo precisa olhar as duas.
@@ -86,6 +89,32 @@ um subdiretório. Todos os testes de raiz existentes continuam valendo, e `..`
 com cluster 0 ainda quer dizer raiz. O que precisa mudar é o código que supõe
 que a raiz não cresce.
 
+## Gravação
+
+- **FAT:** os 4 bits altos de cada entrada são mantidos. Todas as cópias são
+  gravadas, ou só a ativa, se o espelhamento estiver desligado.
+- **Alocação:** a procura continua do último cluster alocado, que na primeira
+  vez vem do FSInfo, e dá a volta no disco uma vez. Se o disco encher, o que
+  já foi alocado naquela gravação volta a ficar livre.
+- **FSInfo:** a quantidade de clusters livres e o último alocado são gravados
+  depois de cada alocação e de cada liberação. Um valor maior que o volume, ou
+  `FFFFFFFFh`, não é usado: a FAT inteira é contada, mas só quando alguém
+  pergunta pelo espaço livre; até lá o FSInfo fica com `FFFFFFFFh`. Em 300 MB com um setor por cluster isso leva mais
+  de um minuto. Depois de uma gravação por `_WRDRV` ou `_WRABS` a quantidade
+  é lida de novo.
+- **Tamanho:** um arquivo tem no máximo 4 GB menos 1 byte.
+
+O `UNDEL` não tem em FAT32 a cópia atrasada da FAT que usa em FAT12 e FAT16.
+Ele supõe que o arquivo apagado estava em um pedaço só, a partir do primeiro
+cluster, que a entrada do diretório guarda. Se algum desses clusters já está em
+uso, o arquivo volta mais curto. Um arquivo que estava fragmentado volta com
+conteúdo errado, sem aviso. Para ajudar, com 65536 clusters livres ou mais o
+kernel não reusa logo os que acabaram de ser liberados. O código está em
+`tools/lib/undel32.c`.
+
+Em uma imagem montada, a palavra alta do primeiro cluster e o byte alto do
+primeiro setor ficam no lugar de `UD_FIRST_DEVICE_SECTOR`, que ali não tem uso.
+
 ## Maior volume
 
 Os setores passam de 24 para 32 bits, e o limite fica sendo o da tabela de
@@ -118,6 +147,3 @@ limitado, e nunca um cluster truncado.**
 | `_GETCLUS` | Erro `.NDOS`, como hoje. Com o bit 7 do número da unidade ligado, o programa diz que conhece FAT32: +12 e +13 do buffer guardam a palavra alta do cluster na entrada, e a do valor lido na saída; +14 e +15, a palavra alta do setor da FAT. O bit 5 dos indicadores quer dizer FAT32. |
 | FIB, bytes 19 e 20 | O primeiro cluster, se couber, ou `FFFFh`. O kernel usa os bytes 56 a 59. |
 | `_RDABS`, `_WRABS` | Só os primeiros 65536 setores, como em FAT16. `_RDDRV` e `_WRDRV` alcançam todos. |
-
-Até a fase de escrita terminar, gravar em FAT32 falha com o erro de disco
-protegido.

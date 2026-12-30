@@ -1,6 +1,7 @@
 #include "kernel.h"
 
 __asm
+	.globl	Q_PARENT_CLU
 	.globl	Q_F_GCD, Q_F_CHDIR, Q_F_PARSE, Q_F_PFILE, Q_F_CHKCHR, Q_F_WPATH
 	.globl	Q_F_FFIRST, Q_F_FNEW, Q_F_FNXT, Q_FILL_FIB, Q_MOC_FIB, Q_CHKMNT
 	.globl	Q_LOC_FIB, Q_NEW_FIB, Q_O_FIB, Q_O_DEV, Q_GT_DVARS, Q_FND_FIRST
@@ -456,10 +457,16 @@ MOCF_LOOP:
 	cp	(ix+25)
 	jr	nz,MOCF_NEXT
 	ld	a,(iy+UD_MOUNT_START_CLUSTER)
-	cp	(ix+19)
+	cp	(ix+FIB_CLUSTER32)
 	jr	nz,MOCF_NEXT
 	ld	a,(iy+UD_MOUNT_START_CLUSTER+1)
-	cp	(ix+20)
+	cp	(ix+FIB_CLUSTER32+1)
+	jr	nz,MOCF_NEXT
+	ld	a,(iy+UD_MOUNT_CLUSTER_HI)
+	cp	(ix+FIB_CLUSTER32+2)
+	jr	nz,MOCF_NEXT
+	ld	a,(iy+UD_MOUNT_CLUSTER_HI+1)
+	cp	(ix+FIB_CLUSTER32+3)
 	jr	nz,MOCF_NEXT
 
 	pop	iy
@@ -840,6 +847,7 @@ create_entry:
 
 not_dot_reject:
 	ld	bc,0	/* CREATE ENTRY.  If not creating */
+	ld	(LNK_HI),bc
 	bit	AT_DIR,(ix+FIB_SEARCH_ATTRIBUTES)	/* sub-directory then jump with */
 	jr	z,create_not_dir	/* BC=0 (cluster number) */
 
@@ -880,11 +888,14 @@ INIT_SUB_DIR:
 /* must be in "DE_START" so that the ".." entry can be set up. */
 
 /* Entry:       HL = Pointer to unit descriptor */
-/* BC = Sub-directory cluster number */
+/* BC, (LNK_HI) = Sub-directory cluster number */
 /* Returns:    None */
 /* Corrupts:   AF */
 
 	push	de	/* Save caller's DE */
+	ld	de,(LNK_HI)
+	ld	(CLU_HI),de
+	push	de
 	ld	d,b
 	ld	e,c
 	xor	a	/* Find sector number of first */
@@ -908,8 +919,10 @@ INIT_SUB_DIR:
 	ld	hl,32
 	add	hl,de
 	ex	de,hl	/* DE -> second entry in sector */
+	push	ix
+	pop	hl
+	call	Q_PARENT_CLU	/* BC := cluster number of start */
 	ld	hl,Q_DOT_DOT_NAME	/* HL -> ".." name */
-	ld	bc,(DE_START)	/* BC := cluster number of start */
 /* of parent directory. */
 	ld	a,ATM_DIR	/* Attributes for entry */
 	call	SETUP_ENT	/* Set up the ".." entry */
@@ -917,6 +930,39 @@ INIT_SUB_DIR:
 
 	ex	(sp),ix	/* Restore loads of stuff and */
 	pop	hl	/* return to caller. */
+	pop	de
+	ld	(LNK_HI),de
+	pop	de
+	ret
+
+Q_PARENT_CLU:
+
+/* The cluster to put in the ".." entry of a sub-directory of the current */
+/* directory: 0 if it is the root. */
+
+/* Entry:      HL = Address of unit descriptor */
+/* (DE_START), (DE_START_HI) = Current directory */
+/* Returns:    BC, (LNK_HI) = Cluster (LNK_HI is 0 on FAT12 and FAT16) */
+/* Corrupts:   AF,(CLU_HI) */
+
+	push	de
+	ld	de,(DE_START_HI)
+	ld	(CLU_HI),de
+	ld	de,(DE_START)
+	ld	b,d
+	ld	c,e
+	call	Q_CLU_NEG
+	ld	de,0
+	jr	nz,parent_sub
+	ld	b,d
+	ld	c,e
+	jr	parent_hi
+parent_sub:
+	call	Q_IS_F32
+	jr	nz,parent_hi
+	ld	de,(DE_START_HI)
+parent_hi:
+	ld	(LNK_HI),de
 	pop	de
 	ret
 
@@ -932,8 +978,8 @@ SETUP_ENT:
 /* directory entry.  It is also called by "INIT_SUB_DIR" to set up the "."  and */
 /* ".."  entries in a new sub-directory.  It copies the filename and attributes */
 /* byte into the entry, zeroes the rest of it and puts  the  specified  cluster */
-/* number  in.  If the cluster number is -ve then it is stored in the directory */
-/* as zero, to  represent  the  root  directory.   It  then  drops  through  to */
+/* number  in  (its high word, LNK_HI, goes in bytes which on FAT12 and FAT16 */
+/* are zero, as it is there).   It  then  drops  through  to */
 /* "DATE_TIME"  which  puts in the date and time. */
 
 /* Entry:       HL  = Pointer to expanded filename */
@@ -969,17 +1015,16 @@ zero_ent_loop:
 	ld	(hl),c	/* zeroes for now. */
 	djnz	zero_ent_loop
 
-	pop	de	/* Get cluster start number and */
-	ld	a,d
-	and	e
-	inc	a	/* if it is -ve then set it to */
-	jr	nz,not_root	/* zero (indicates root dir.). */
-	ld	d,b
-	ld	e,b
-not_root:
+	pop	de	/* Get cluster start number */
 	ld	bc,-4	/* Point back at start cluster */
 	add	hl,bc	/* position in entry and put */
 	ld	(hl),d	/* the cluster number in. */
+	dec	hl
+	ld	(hl),e
+	ld	de,(LNK_HI)
+	ld	bc,DR_CLUSTER_HI+1-DR_FIRST_CLUSTER
+	add	hl,bc
+	ld	(hl),d
 	dec	hl
 	ld	(hl),e
 	pop	de
@@ -1155,10 +1200,11 @@ Q_GT_ENTRY:
 
 /* DIRECTORY FULL */
 no_free_ent:
+	ld	de,(DE_CLUSTER_HI)
+	ld	(CLU_HI),de
 	ld	de,(DE_CLUSTER)	/* If it is root directory (-ve) */
-	ld	a,d	/* then just return a .DRFUL */
-	and	e	/* error as it cannot be */
-	inc	a	/* extended. */
+	call	Q_CLU_NEG	/* then just return a .DRFUL */
+/* error as it cannot be extended (on FAT32 it is like the others). */
 	jr	nz,fr_ent_subdir
 	or	E_DRFUL	/* A = .DRFUL## / Cy = 0 */
 	jr	fr_ent_err_1
@@ -1170,9 +1216,15 @@ fr_ent_subdir:
 	jr	nz,fr_ent_err_1	/* and return if disk full. */
 
 	push	bc	/* Chain the new cluster onto */
+	ld	bc,(DE_CLUSTER_HI)
+	ld	(CLU_HI),bc
+	pop	bc
+	push	bc
 	call	Q_FAT_ASET	/* the end of the directory */
 	pop	bc	/* and store the cluster number */
 	ld	(DE_NEXT_CLU),bc	/* so that DI_NEXT will know */
+	ld	bc,(LNK_HI)
+	ld	(DE_NEXT_HI),bc
 /* it is there. */
 
 	call	Q_DI_NEXT	/* Step on to first entry in new */

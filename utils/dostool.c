@@ -626,7 +626,11 @@ fatcheck(const char *path, int part)
 	if(f.fat32)
 		fat32check(&f);
 	f.fat = f.disk + (long)f.reserved * 512;
-	for(i = 1; i < f.nfats; i++)
+	if(f.fat32 && (f.disk[0x28] & 0x80)) {	/* only one FAT is active */
+		if((f.disk[0x28] & 15U) >= f.nfats)
+			fail("no such active FAT", path);
+		f.fat += (f.disk[0x28] & 15L) * f.spf * 512;
+	}else for(i = 1; i < f.nfats; i++)
 		if(memcmp(f.fat, f.fat + (long)i * f.spf * 512, f.spf * 512L))
 			fail("FAT copies differ", path);
 	/* entry 0 holds the media byte, entry 1 the end of a chain */

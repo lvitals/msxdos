@@ -374,6 +374,7 @@ dspace_f32:
 dspace_f32_free:
 	push	ix
 	pop	hl
+	ld	c,0
 	call	Q_FREE32
 	ld	e,(ix+UD32_FREE)
 	ld	d,(ix+UD32_FREE+1)
@@ -397,50 +398,64 @@ Q_FREE32:
 /* The number of free clusters of a FAT32 volume.  It is kept in the unit */
 /* descriptor; the first time after a disk change it is taken from the FSInfo */
 /* sector, if it has a value that can be true, or else the whole FAT is */
-/* counted. */
+/* counted.  The cluster where the search for free ones starts is also taken */
+/* from the FSInfo. */
 
 /* Entry:     HL -> Unit descriptor (UD32_FREE is filled in) */
+/* C = 0: get it */
+/* 1: the same, but do not count: it stays FFFFFFFFh (not known) */
+/* 2: write both in the FSInfo */
+/* 3: as 1, before the chain from (CLU_HI):DE on is freed.  If there is */
+/* little space left, the next search starts there.  If not, those */
+/* clusters are left alone for as long as possible, for UNDEL. */
 /* Preserves: HL,IX */
 
+	ld	a,c
+	cp	3
+	jr	nz,FREE32_GO
+	ld	c,1
+	push	de
+	call	FREE32_GO
+	pop	de
+	push	ix
+	push	hl
+	pop	ix
+	ld	a,(ix+UD32_FREE+2)
+	or	(ix+UD32_FREE+3)
+	jr	nz,FREE32_KEEP	/* 65536 or more, or not known */
+	ld	bc,(CLU_HI)
+	ld	a,d
+	or	e
+	dec	de
+	jr	nz,FREE32_HERE
+	dec	bc
+FREE32_HERE:
+	ld	(ix+UD_ALLOCATION_CLUSTER),e
+	ld	(ix+UD_ALLOCATION_CLUSTER+1),d
+	ld	(ix+UD32_ALLOC_HI),c
+	ld	(ix+UD32_ALLOC_HI+1),b
+FREE32_KEEP:
+	pop	ix
+	ret
+
+FREE32_GO:
 	push	ix
 	push	hl
 	push	hl
 	pop	ix
+	push	bc
+	ld	a,c
+	cp	2
+	jp	z,FREE32_WRITE
 	ld	a,(ix+UD32_FREE)
 	and	(ix+UD32_FREE+1)
 	and	(ix+UD32_FREE+2)
 	and	(ix+UD32_FREE+3)
 	inc	a
-	jp	nz,FREE32_END	/* It is known */
+	jp	nz,FREE32_POP	/* It is known */
 
-	ld	e,(ix+UD32_FSINFO)
-	ld	d,(ix+UD32_FSINFO+1)
-	ld	a,d
-	or	e
-	jr	z,FREE32_COUNT	/* There is no FSInfo */
-	ld	l,(ix+UD_RESERVED_SECTORS)
-	ld	h,(ix+UD_RESERVED_SECTORS+1)
-	scf
-	sbc	hl,de
-	jr	c,FREE32_COUNT	/* It would not be a reserved sector */
-	xor	a
-	ld	(SEC_HI),a
-	ld	b,1
-	call	K_BF_SECTOR
-	ld	de,BD_DATA
-	add	hl,de
-	push	hl
-	ld	de,FSI_SIG1
-	ld	b,4
-	call	K_CP_FLSTR
-	pop	hl
-	jr	nz,FREE32_COUNT
-	ld	de,484
-	add	hl,de
-	ld	de,FSI_SIG2
-	ld	b,4
-	call	K_CP_FLSTR	/* HL -> number of free clusters */
-	jr	nz,FREE32_COUNT
+	call	GET_FSINFO
+	jr	nz,FREE32_NOT
 	ld	e,(hl)
 	inc	hl
 	ld	d,(hl)
@@ -448,6 +463,8 @@ Q_FREE32:
 	ld	c,(hl)
 	inc	hl
 	ld	b,(hl)
+	inc	hl
+	push	hl
 	ld	l,(ix+UD_CLUSTER_COUNT)	/* (this is the number of clusters + 1) */
 	ld	h,(ix+UD_CLUSTER_COUNT+1)
 	scf
@@ -455,7 +472,35 @@ Q_FREE32:
 	ld	l,(ix+UD32_COUNT_HI)
 	ld	h,(ix+UD32_COUNT_HI+1)
 	sbc	hl,bc
-	jp	nc,FREE32_STORE	/* Else, not known or wrong */
+	pop	hl
+	jr	c,FREE32_NOT	/* Not known, or wrong */
+	push	de
+	ld	e,(hl)	/* The last cluster allocated: if it is */
+	inc	hl	/* not one, the search goes round */
+	ld	d,(hl)
+	inc	hl
+	ld	a,(hl)
+	inc	hl
+	ld	h,(hl)
+	ld	l,a
+	ld	a,d
+	or	e
+	dec	de
+	jr	nz,FREE32_ALLOC
+	dec	hl
+FREE32_ALLOC:
+	ld	(ix+UD_ALLOCATION_CLUSTER),e
+	ld	(ix+UD_ALLOCATION_CLUSTER+1),d
+	ld	(ix+UD32_ALLOC_HI),l
+	ld	(ix+UD32_ALLOC_HI+1),h
+	pop	de
+	pop	hl	/* (C) */
+	jp	FREE32_STORE
+
+FREE32_NOT:
+	pop	bc
+	dec	c
+	jp	z,FREE32_END
 
 FREE32_COUNT:
 	pop	hl
@@ -562,6 +607,77 @@ FREE32_STORE:
 FREE32_END:
 	pop	hl
 	pop	ix
+	ret
+
+FREE32_WRITE:
+	call	GET_FSINFO
+	jr	nz,FREE32_POP
+	ex	de,hl
+	push	ix
+	pop	hl
+	ld	bc,UD32_FREE
+	add	hl,bc
+	ld	c,4
+	ldir
+	ld	l,(ix+UD_ALLOCATION_CLUSTER)
+	ld	h,(ix+UD_ALLOCATION_CLUSTER+1)
+	ld	c,(ix+UD32_ALLOC_HI)
+	ld	b,(ix+UD32_ALLOC_HI+1)
+	inc	hl
+	ld	a,h
+	or	l
+	jr	nz,FREE32_NEXT
+	inc	bc
+FREE32_NEXT:
+	ex	de,hl
+	ld	(hl),e
+	inc	hl
+	ld	(hl),d
+	inc	hl
+	ld	(hl),c
+	inc	hl
+	ld	(hl),b
+	call	K_DIRT_CACHE
+FREE32_POP:
+	pop	bc
+	jr	FREE32_END
+
+/* Get the FSInfo sector in a buffer */
+
+/* Entry:     IX -> Unit descriptor */
+/* Returns:   Z => HL -> number of free clusters in it, NZ => there is none */
+/* Corrupts:  AF,BC,DE,HL */
+
+GET_FSINFO:
+	ld	e,(ix+UD32_FSINFO)
+	ld	d,(ix+UD32_FSINFO+1)
+	ld	a,d
+	or	e
+	jr	z,GET_FSI_NONE
+	ld	l,(ix+UD_RESERVED_SECTORS)
+	ld	h,(ix+UD_RESERVED_SECTORS+1)
+	scf
+	sbc	hl,de
+	jr	c,GET_FSI_NONE	/* It would not be a reserved sector */
+	xor	a
+	ld	(SEC_HI),a
+	ld	b,1
+	call	K_BF_SECTOR
+	ld	de,BD_DATA
+	add	hl,de
+	push	hl
+	ld	de,FSI_SIG1
+	ld	b,4
+	call	K_CP_FLSTR
+	pop	hl
+	ret	nz
+	ld	de,484
+	add	hl,de
+	ld	de,FSI_SIG2
+	ld	b,4
+	jp	K_CP_FLSTR	/* HL -> number of free clusters */
+GET_FSI_NONE:
+	or	0xFF
 	ret
 
 FSI_SIG1:
@@ -782,12 +898,15 @@ FGC32_BAD:
 /* (so the file is stored across consecutive sectors in the filesystem). */
 
 /* Entry:    A  = drive number (0=default) */
-/* DE = first cluster number */
+/* DE = first cluster number (LNK_HI = high word) */
 /* Returns:  A = error code (.ICLUS if not consecutive chain) */
 
 CLUSQ:
 	ld	c,a
+	set	7,c	/* We know about FAT32 */
 CLUSQLOOP:
+	ld	hl,(LNK_HI)
+	ld	(TEMP_FCB+12),hl
 	ld	hl,TEMP_FCB
 	push	bc
 	push	de
@@ -803,14 +922,29 @@ CLUSQLOOP:
 	ret	nz	/* Yes: end with no error. */
 
 	inc	de	/* DE = Checked cluster number + 1 */
+	ld	a,d
+	or	e
+	jr	nz,CLUSQ_NEXT
+	ld	hl,(LNK_HI)
+	inc	hl
+	ld	(LNK_HI),hl
+CLUSQ_NEXT:
 	ld	l,(ix+8)
 	ld	h,(ix+9)	/* HL = Next cluster number in the chain */
 	or	a
 	sbc	hl,de
-	ld	a,h
-	or	l
+	jr	nz,CLUSQ_BAD
+	bit	5,(ix+11)	/* On FAT32, the high words too */
+	jr	z,CLUSQLOOP
+	push	de
+	ld	l,(ix+12)
+	ld	h,(ix+13)
+	ld	de,(LNK_HI)
+	sbc	hl,de	/* (carry is clear) */
+	pop	de
 	jr	z,CLUSQLOOP	/* Next cluster = checked + 1? Then continue... */
 
+CLUSQ_BAD:
 	ld	a,E_ICLUS
 	ret	/* ...otherwise error. */
 

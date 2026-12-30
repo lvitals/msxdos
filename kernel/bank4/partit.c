@@ -2115,9 +2115,9 @@ NORDISK:
 	inc	de
 	ld	a,(ix+UD_MOUNT_FIRST_DRIVE_SECTOR+2)
 	ld	(de),a
-/* inc de	;The buffer has been zeroed previously */
-/* xor a */
-/* ld (de),a */
+	inc	de
+	ld	a,(ix+UD_MOUNT_SECTOR_HI)
+	ld	(de),a
 
 	xor	a
 	ret
@@ -3331,8 +3331,11 @@ MF_OK_SIZE:
 /* * Check if cluster chain is consecutive */
 
 	ld	a,(ix+FIB_DRIVE_NUMBER)
-	ld	e,(ix+FIB_START_CLUSTER)
-	ld	d,(ix+FIB_START_CLUSTER+1)
+	ld	e,(ix+FIB_CLUSTER32+2)
+	ld	d,(ix+FIB_CLUSTER32+3)
+	ld	(LNK_HI),de
+	ld	e,(ix+FIB_CLUSTER32)
+	ld	d,(ix+FIB_CLUSTER32+1)
 	push	hl
 	push	ix
 	call	CLUSQ
@@ -3390,17 +3393,25 @@ MF_UD_OK:
 
 /* Start cluster */
 
-	ld	bc,FIB_START_CLUSTER
+	push	hl
+	ld	bc,FIB_CLUSTER32
 	add	hl,bc	/* Now HL points to start cluster in FIB */
 	ld	a,(hl)
 	ld	(ix+UD_MOUNT_START_CLUSTER),a
 	inc	hl
 	ld	a,(hl)
 	ld	(ix+UD_MOUNT_START_CLUSTER+1),a
+	inc	hl
+	ld	a,(hl)
+	ld	(ix+UD_MOUNT_CLUSTER_HI),a
+	inc	hl
+	ld	a,(hl)
+	ld	(ix+UD_MOUNT_CLUSTER_HI+1),a
+	pop	hl
 
 /* Maximum sector count = (File size / 512) - 1 */
 
-	ld	bc,4
+	ld	bc,FIB_START_CLUSTER+1+4
 	add	hl,bc	/* Now HL points to 4th byte of file size in FIB */
 	ld	a,(hl)
 	rra
@@ -3434,6 +3445,9 @@ MF_UD_OK:
 	inc	hl
 	ld	d,(hl)	/* DE=Address of unit descriptor */
 	ex	de,hl
+	ld	e,(ix+UD_MOUNT_CLUSTER_HI)
+	ld	d,(ix+UD_MOUNT_CLUSTER_HI+1)
+	ld	(CLU_HI),de
 	ld	e,(ix+UD_MOUNT_START_CLUSTER)
 	ld	d,(ix+UD_MOUNT_START_CLUSTER+1)
 	xor	a
@@ -3448,11 +3462,8 @@ MF_UD_OK:
 	ld	(ix+UD_FLAGS),a
 	ld	a,17	/* First sector is already valid */
 	ld	(ix+UD_DFLAGS),a
-	xor	a
-	ld	(ix+UD_FIRST_DEVICE_SECTOR),a
-	ld	(ix+UD_FIRST_DEVICE_SECTOR+1),a
-	ld	(ix+UD_FIRST_DEVICE_SECTOR+2),a
-	ld	(ix+UD_FIRST_DEVICE_SECTOR+3),a
+	ld	a,(SEC_HI)
+	ld	(ix+UD_MOUNT_SECTOR_HI),a
 
 /* --- All done */
 

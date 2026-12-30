@@ -155,9 +155,9 @@ Measured on a 128 KiB MSX2, stopped in `Q_F_DOSVER`:
 
 | Item | Bytes |
 |---|---|
-| fixed variables (`B1D6h-BFFFh`) | 3 626 |
+| fixed variables (`B1CCh-BFFFh`) | 3 636 |
 | heap allocated at boot (5 sector buffers of 524 bytes, FABs, UPBs…), measured before FAT32 | 3 604 |
-| **total at boot** | **~7 230**, plus 22 per unit and 10 per open file |
+| **total at boot** | **~7 240**, plus 22 per unit and 10 per open file |
 
 Heap block sizes (`kernel/kvar.h`; each block is the size rounded to even,
 plus a 2-byte header):

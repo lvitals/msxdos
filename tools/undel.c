@@ -2,9 +2,11 @@
 
 __asm
 	.text
+	.globl	main	/* (the 32-bit routines of the compiler want one) */
+main:
 start:
 /* UNDEL - Recover deleted files and subdirectories on a FAT12 or FAT16 */
-/* filesystem. */
+/* filesystem.  (On a FAT32 one: lib/undel32.c.) */
 
 /* This is a port of the original MSX-DOS 2 UNDEL program by ASCII */
 /* Corporation (which lived in source/command/undel in older revisions of */
@@ -54,9 +56,9 @@ start:
 	.ascii	"UNDEL for MSXDOS v1.0 - Recover deleted files"
 	.db	13, 10
 	.db	13, 10
-	.ascii	"Recovers files and subdirectories that were deleted on a FAT12 or FAT16"
+	.ascii	"Recovers files and subdirectories that were deleted on a FAT12, FAT16"
 	.db	13, 10
-	.ascii	"disk. Requires MSXDOS."
+	.ascii	"or FAT32 disk. Requires MSXDOS."
 	.db	13, 10
 	.db	13, 10
 	.ascii	"Usage: UNDEL filespec"
@@ -115,6 +117,7 @@ CF_2ND = 2	/* Set => second byte of a 16 bit character */
 
 FIB_ATTRIBUTES = 14	/* Attributes byte */
 FIB_START_CLUSTER = 19	/* Start cluster */
+FIB_CLUSTER32 = 56	/* The same with 32 bits */
 
 /* Offsets in directory entries */
 
@@ -409,6 +412,12 @@ DIR_FROM_FIB:
 	ld	hl,0xFFFF
 dir_clu_ok:
 	ld	(SRCH_DIR_CLU),hl
+	ld	l,(ix+FIB_CLUSTER32)	/* On FAT32, all its bits. */
+	ld	h,(ix+FIB_CLUSTER32+1)
+	ld	(SRCH_DIR_32),hl
+	ld	l,(ix+FIB_CLUSTER32+2)
+	ld	h,(ix+FIB_CLUSTER32+3)
+	ld	(SRCH_DIR_32+2),hl
 	ret
 
 FFIRST_FIB:
@@ -681,6 +690,59 @@ pat_all_loop:
 	pop	bc
 	ret
 
+/* For lib/undel32.c, which has the C convention: IX and IY are its own. */
+
+u32rd:
+	push	ix
+	push	iy
+	ld	de,(u32buf)
+	call	DISK_RD
+	jr	u32ret
+u32wr:
+	push	ix
+	push	iy
+	ld	de,(u32buf)
+	call	DISK_WR
+	jr	u32ret
+u32hdr:
+	push	ix
+	push	iy
+	call	PRINT_HDR
+	jr	u32ret
+u32name:
+	push	ix
+	push	iy
+	ld	hl,u32item
+	call	WR_NAME_ITEM
+	jr	u32ret
+u32print:
+	push	ix
+	push	iy
+	ld	a,(u32msg)
+	call	WR_MSG
+	jr	u32ret
+u32crlf:
+	push	ix
+	push	iy
+	call	WR_CRLF
+	jr	u32ret
+u32flush:
+	push	ix
+	push	iy
+	ld	a,(DRIVE)
+	ld	b,a
+	ld	d,0	/* (the buffers stay valid) */
+	ld	c,_FLUSH
+	call	D2CALL
+u32ret:
+	pop	iy
+	pop	ix
+	ret
+
+	.globl	u32rd, u32wr, u32hdr, u32name, u32print, u32crlf, u32flush
+	.globl	SRCH_DIR_32
+	.globl	CUR_SEC, SEARCH_PAT, undel_name, BUFFER, TPA_TOP
+
 SKIP_SPACE:
 	ld	a,(hl)
 	inc	hl	/* Skip past any leading white */
@@ -711,7 +773,16 @@ GET_UPB:
 	jp	nz,EXIT
 
 	ld	a,(FS_TYPE)	/* Filesystem type reported by msxdos: */
-	cp	2	/* 0=FAT12, 1=FAT16, 255=other. */
+	cp	2	/* 0=FAT12, 1=FAT16, 2=FAT32, 255=other. */
+	jr	nz,not_fat32
+	call	undel32	/* Everything else is done there. */
+	ld	a,l
+	or	a
+	jp	nz,EXIT
+	call	WR_CRLF
+	xor	a
+	jp	EXIT
+not_fat32:
 	jp	nc,NOT_FAT
 	ld	(FS_FAT16),a
 
@@ -3838,7 +3909,7 @@ __NNEX_MSG = 11
 	.db	CR, LF, 0
 __NFAT_MSG = 12
 	.db	CR, LF
-	.ascii	"Disk is not a FAT12 or FAT16 disk"
+	.ascii	"Disk is not a FAT disk"
 	.db	CR, LF, 0
 __USAG_MSG = 13
 	.ascii	"Usage: UNDEL filespec"
@@ -3927,6 +3998,9 @@ SEARCH_PAT:
 SRCH_DIR_CLU:
 	.dw	0	/* Start cluster of the directory to search */
 /* (FFFFh = root directory) */
+
+SRCH_DIR_32:
+	.dw	0, 0	/* The same on FAT32 (0 = root directory) */
 
 TPA_TOP:
 	.dw	0	/* End of memory (top of the TPA) */

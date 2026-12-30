@@ -1,0 +1,25 @@
+mode 0
+  A:\>c:
+  C:\>copy a:command.com far
+  C:\>md new
+  C:\>move far\command.com new
+  C:\>ren readme.md x.txt
+  C:\>del far\notice
+  C:\>rd far
+  C:\>attrib +r x.txt
+  C:\>dir/w
+   Volume in drive C: is CARD
+   Directory of C:\
+
+  X       .TXT    new
+   6131 bytes in 2 files  20469824K fre
+  e
+  C:\>dir/w new
+   Volume in drive C: is CARD
+   Directory of C:\NEW
+
+  .               ..
+  COMMAND .COM
+   106K in 3 files        20469824K fre
+  e
+  C:\>.

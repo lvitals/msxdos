@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS.........
+
+  FBLabs SDHC driver v1.0.7
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>mapdrv e: c:\far\fat32m.dsk
+  A:\>copy a:command.com e:
+  A:\>del c:\far\fat32m.dsk
+  FAT32M.DSK -- File is mounted
+  A:\>del e:notice
+  A:\>dir e:
+   Volume in drive E: is DISK
+   Drive mapped to file FAT32M.DSK on C
+  :
+   Directory of E:\
+
+  COMMAND  COM      106K 01-01-80
+   106K in 1 file   606K free
+  A:\>.
+
+
+

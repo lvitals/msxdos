@@ -49,6 +49,9 @@
 
 #define UD_FIRST_DEVICE_SECTOR	97	/* First device sector (only for block devices on msxdos drivers) */
 
+#define UD_MOUNT_CLUSTER_HI	97	/* With a mounted file (which has no device sector): the high */
+#define UD_MOUNT_SECTOR_HI	99	/* word of UD_MOUNT_START_CLUSTER, and bit24-31 of its sector */
+
 #define UD_CHKSUM		101
 
 #define UD_RELATIVE_UNIT_NUMBER	103	/* Relative unit number for unit handler */
@@ -532,7 +535,16 @@
 #define F32_LEFT		0xB1DE	/* Counting the free clusters: entries left (4) */
 #define F32_FREE		0xB1DA	/* and free ones so far (4) */
 
-#define RAM_PTR			0xB1D8	/* Pointer to start of RAM chain */
-#define VAR_BOT			0xB1D6	/* End of RAM chain marker */
+#define AL_COUNT		0xB1DA	/* (The same place) Clusters left to allocate on FAT32 (4) */
+#define RW_END			0xB1DE	/* (The same place) End of a write in a file on FAT32 (4) */
+
+#define LNK_HI			0xB1D8	/* High word of the FAT entry value or cluster in BC */
+#define AL_PREV			0xB1D4	/* Previous cluster of the chain being allocated or next one of */
+#define AL_PREV_HI		0xB1D6	/* the chain being freed on FAT32 */
+#define CHAIN_HI		0xB1D2	/* FAT_CHAIN, high word */
+#define AL_WRAP			0xB1D1	/* Non-zero => the search can start again at cluster 2 */
+
+#define RAM_PTR			0xB1CE	/* Pointer to start of RAM chain */
+#define VAR_BOT			0xB1CC	/* End of RAM chain marker */
 
 #endif

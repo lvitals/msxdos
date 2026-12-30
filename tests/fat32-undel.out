@@ -1,0 +1,25 @@
+mode 0
+
+  SUB          (sub-directory)
+  SMALL.TXT    renamed as FILE0001.UDL
+
+
+  C:\>a:undel sub
+  Files undeleted in C:\SUB
+
+  README.MD
+
+
+  C:\>dir sub
+   Volume in drive C: has no name
+   Directory of C:\SUB
+
+  .               <dir>  01-01-80
+  ..              <dir>  01-01-80
+  README   MD       6131 01-01-80
+   6131 bytes in 3 files  302450K free
+  C:\>type file0001.udl
+  This file was deleted, and it came ba
+  ck.
+
+  C:\>.

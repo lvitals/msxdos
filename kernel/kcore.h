@@ -13,6 +13,7 @@
 /* bank2/buf.c */
 #define K_BF_FAT32           Q_BF_FAT32
 #define K_BF_SECTOR          Q_BF_SECTOR
+#define K_DIRT_CACHE         Q_DIRT_CACHE
 #define K_FL_LOG             Q_FL_LOG
 #define K_FL_PHYS            Q_FL_PHYS
 #define K_FL_UD              Q_FL_UD

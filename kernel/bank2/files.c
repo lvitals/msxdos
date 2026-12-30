@@ -852,14 +852,241 @@ read_ret:
 	ret
 
 /* START_RW for a FAT32 volume, where a file can have more than 65535 clusters */
-/* (up to 2^23), and which can only be read. */
+/* (up to 2^23). */
 
 START_RW_32:
 	bit	RF_READ,(iy+IY_RW_FLAGS)
-	jr	nz,start_read_32
-	ld	a,E_WPROT
+	jp	nz,start_read_32
+
+/* WRITE.  RW_END := end of the operation, which is the new size of the file */
+/* if it grows, or with RF_SIZE (then RW_SIZE = 0). */
+
+	push	hl
+	ld	hl,(RW_SIZE)
+	ld	e,(ix+FAB_FILE_POINTER)
+	ld	d,(ix+FAB_FILE_POINTER+1)
+	add	hl,de
+	ld	(RW_END),hl
+	ld	l,(ix+FAB_FILE_POINTER+2)
+	ld	h,(ix+FAB_FILE_POINTER+3)
+	ld	de,0
+	adc	hl,de
+	ld	(RW_END+2),hl
+	pop	hl
+	ld	a,E_FILE	/* The biggest file has 4 GB - 1 byte */
+	jp	c,start_32_err
+
+/* AL_COUNT := clusters needed up to there - clusters the file has */
+
+	call	END_CLU_32
+	ld	(AL_COUNT),de
+	ld	de,(LCLU_HI)
+	ld	(AL_COUNT+2),de
+	call	SIZE_CLU_32
+	push	hl
+	ld	hl,(AL_COUNT)
+	or	a
+	sbc	hl,de
+	ld	(AL_COUNT),hl
+	ex	de,hl
+	ld	bc,(LCLU_HI)
+	ld	hl,(AL_COUNT+2)
+	sbc	hl,bc
+	ld	(AL_COUNT+2),hl
+	ld	b,h
+	ld	c,l
+	pop	hl
+	jr	c,start_32_not_more
+	ld	a,b
+	or	c
+	or	d
+	or	e
+	jr	nz,start_32_extend
+start_32_not_more:
+	bit	RF_SIZE,(iy+IY_RW_FLAGS)	/* Only shorten the file if asked to */
+	jp	z,start_32_done
+
+/* TRUNCATE THE FILE */
+
+	call	END_CLU_32
+	jr	nz,start_32_cut
+	ld	e,(ix+FAB_FIRST_PHYS_HI)	/* All of it */
+	ld	d,(ix+FAB_FIRST_PHYS_HI+1)
+	ld	(CLU_HI),de
+	ld	a,d
+	or	e
+	ld	e,(ix+FAB_FIRST_PHYSICAL_CLUSTER)
+	ld	d,(ix+FAB_FIRST_PHYSICAL_CLUSTER+1)
+	or	d
+	or	e
+	call	nz,Q_FR_CHAIN
+	ld	de,0
+	ld	(LNK_HI),de
+	jr	start_32_first
+
+start_32_cut:
+	call	LAST_CLU_32	/* DE := new last cluster */
+	jp	nz,start_32_err
+	push	de
+	ld	bc,(CLU_HI)
+	push	bc
+	call	Q_FAT_LOOKUP	/* Free the ones after it */
+	call	Q_CLU_NEG
+	call	nz,Q_FR_CHAIN
+	pop	bc
+	ld	(CLU_HI),bc
+	pop	de
+	ld	bc,0xFFFF
+	ld	(LNK_HI),bc
+	call	Q_FAT_ASET
+	ld	e,(ix+FAB_FIRST_PHYS_HI)
+	ld	d,(ix+FAB_FIRST_PHYS_HI+1)
+	ld	(LNK_HI),de
+	ld	e,(ix+FAB_FIRST_PHYSICAL_CLUSTER)
+	ld	d,(ix+FAB_FIRST_PHYSICAL_CLUSTER+1)
+	jr	start_32_first
+
+start_32_err:
 	or	a
 	ret
+
+/* EXTEND IT */
+
+start_32_extend:
+	ld	a,(iy+IY_RW_FLAGS)
+	and	RFM_ZF
+	ld	(AL_FLAGS),a
+	call	Q_AL_MANY_32
+	ret	nz
+	push	bc
+	call	SIZE_CLU_32
+	pop	bc
+	jr	nz,start_32_chain
+	ld	d,b
+	ld	e,c
+start_32_first:
+	ld	(ix+FAB_FIRST_PHYSICAL_CLUSTER),e
+	ld	(ix+FAB_FIRST_PHYSICAL_CLUSTER+1),d
+	ld	(ix+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER),e
+	ld	(ix+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER+1),d
+	ld	de,(LNK_HI)
+	ld	(ix+FAB_FIRST_PHYS_HI),e
+	ld	(ix+FAB_FIRST_PHYS_HI+1),d
+	ld	(ix+FAB_LAST_PHYS_HI),e
+	ld	(ix+FAB_LAST_PHYS_HI+1),d
+	xor	a
+	ld	(ix+FAB_LAST_ACCESSED_LOGICAL_CLUSTER),a
+	ld	(ix+FAB_LAST_ACCESSED_LOGICAL_CLUSTER+1),a
+	ld	(ix+FAB_LAST_LOG_HI),a
+	ld	(ix+FAB_LAST_LOG_HI+1),a
+	jr	start_32_done
+start_32_chain:
+	push	bc
+	call	LAST_CLU_32	/* Chain the new clusters on the last one */
+	pop	bc
+	jp	nz,start_32_err
+	call	Q_FAT__SET
+
+/* RW_OVER := 0 if the operation ends before the end of the file, or else the */
+/* bytes it goes beyond it + 1 (at most FFFFh) */
+
+start_32_done:
+	set	AC_MOD,(ix+FAB_ACCESS_MODE)
+	push	hl
+	ld	hl,(RW_END)
+	ld	e,(ix+FAB_FILE_SIZE)
+	ld	d,(ix+FAB_FILE_SIZE+1)
+	or	a
+	sbc	hl,de
+	ex	de,hl
+	ld	hl,(RW_END+2)
+	ld	c,(ix+FAB_FILE_SIZE+2)
+	ld	b,(ix+FAB_FILE_SIZE+3)
+	sbc	hl,bc
+	ld	bc,0
+	jr	c,start_32_over
+	dec	bc
+	ld	a,h
+	or	l
+	jr	nz,start_32_over
+	ld	a,d
+	and	e
+	inc	a
+	jr	z,start_32_over
+	ld	b,d
+	ld	c,e
+	inc	bc
+start_32_over:
+	ld	(RW_OVER),bc
+	ld	a,b
+	or	c
+	jr	nz,start_32_size
+	bit	RF_SIZE,(iy+IY_RW_FLAGS)
+	jp	z,start_32_whole
+start_32_size:
+	ld	hl,(RW_END)
+	ld	(ix+FAB_FILE_SIZE),l
+	ld	(ix+FAB_FILE_SIZE+1),h
+	ld	hl,(RW_END+2)
+	ld	(ix+FAB_FILE_SIZE+2),l
+	ld	(ix+FAB_FILE_SIZE+3),h
+	jp	start_32_whole
+
+/* The number of clusters for RW_END bytes (END_CLU_32), or for the size of */
+/* the file (SIZE_CLU_32) */
+
+/* Returns:   DE, (LCLU_HI) = Number of clusters.  Z => 0 bytes */
+/* D:E:B:C - 1 was given to DECODE_PTR */
+/* Corrupts:  AF,BC,DE */
+
+SIZE_CLU_32:
+	ld	c,(ix+FAB_FILE_SIZE)
+	ld	b,(ix+FAB_FILE_SIZE+1)
+	ld	e,(ix+FAB_FILE_SIZE+2)
+	ld	d,(ix+FAB_FILE_SIZE+3)
+	jr	num_clu_32
+END_CLU_32:
+	ld	bc,(RW_END)
+	ld	de,(RW_END+2)
+num_clu_32:
+	ld	a,b
+	or	c
+	dec	bc
+	jr	nz,num_clu_dec
+	or	d
+	or	e
+	dec	de
+	jr	z,num_clu_none
+num_clu_dec:
+	call	DECODE_PTR
+	inc	de
+	ld	a,d
+	or	e
+	ret	nz
+	ld	a,(LCLU_HI)	/* (it is a byte) */
+	inc	a
+	ld	(LCLU_HI),a
+	ret
+num_clu_none:
+	ld	de,0
+	ld	(LCLU_HI),de
+	ret
+
+/* The physical cluster of the last of them */
+
+/* Entry:     DE, (LCLU_HI) = Number of clusters */
+/* Returns:   A, flags and DE, (CLU_HI) as LOG_PHYS_CLU */
+
+LAST_CLU_32:
+	ld	a,d
+	or	e
+	dec	de
+	jr	nz,last_clu_go
+	ld	a,(LCLU_HI)
+	dec	a
+	ld	(LCLU_HI),a
+last_clu_go:
+	jp	LOG_PHYS_CLU
 
 start_read_32:
 	push	hl
@@ -882,10 +1109,10 @@ start_read_32:
 start_32_in:
 	ld	a,h
 	or	l
-	jr	nz,start_32_whole	/* 64K or more */
+	jp	nz,start_32_whole	/* 64K or more */
 	ld	hl,(RW_SIZE)
 	sbc	hl,de	/* (carry is clear) */
-	jr	c,start_32_whole
+	jp	c,start_32_whole
 	ld	(RW_SIZE),de	/* Read only up to the end */
 start_32_whole:
 	pop	hl

@@ -202,6 +202,7 @@ ALLOC_FAT32:
 	push	ix
 	pop	hl
 	ld	ix,FREE32	/* In bank 4 */
+	ld	c,0
 	call	Q_CALL4_PRESERVE_ALT
 	pop	ix
 	ld	l,(ix+UD32_FREE)

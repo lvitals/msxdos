@@ -17,6 +17,10 @@
  *              the root in cluster 2, and the cluster size of a PC.  It
  *              takes no -boot (there is no FAT32 boot sector yet).
  * -clus N      before -part32: N sectors per cluster, a power of 2.
+ * -badinfo     with -part32, the FSInfo has a free cluster count and a next
+ *              cluster that can not be true.
+ * -fat1        with -part32, the mirroring of the FAT is off and the second
+ *              one is active; the first one is left empty.
  * -boot file   the boot sector (512 bytes or less); the disk parameters
  *              are written over its offsets 0Bh to 1Dh (to 3Dh in a
  *              partition). Without it the disk has no boot code.
@@ -72,6 +76,7 @@ static unsigned SecPerClus = 2, RootEntries = 112, Fat16, Fat32;
 static unsigned long ClusUsed;		/* clusters in use */
 static unsigned long Start;		/* sector of the filesystem in the image */
 static unsigned long DiskSectors;	/* of the whole image, with -part */
+static int badinfo, fat1;		/* -badinfo, -fat1 */
 static unsigned char **clus;		/* the data clusters written so far */
 #define RootSector	(ResSectors + (unsigned long)Fats * FatSectors)
 #define RootSectors	((RootEntries * 32 + SecSize - 1) / SecSize)
@@ -195,8 +200,8 @@ fsinfo(unsigned char *b)
 {
 	put32(b, 0x41615252UL);
 	put32(b + 484, 0x61417272UL);
-	put32(b + 488, Clusters - ClusUsed);
-	put32(b + 492, next);
+	put32(b + 488, badinfo ? 0x12345678UL : Clusters - ClusUsed);
+	put32(b + 492, badinfo ? 0x12345678UL : next);
 	put16(b + 510, 0xAA55);
 }
 
@@ -238,6 +243,7 @@ setbpb(unsigned char *b)
 		put32(b + 0x20, Sectors);
 		put32(b + 0x24, FatSectors);
 		put32(b + 0x2C, dirs[0].first);
+		put16(b + 0x28, fat1 ? 0x81 : 0);	/* the active FAT */
 		put16(b + 0x30, 1);		/* FSInfo */
 		put16(b + 0x32, 6);		/* copy of the boot sector */
 		b[0x40] = 0x80;
@@ -253,7 +259,7 @@ setfat(unsigned cluster, unsigned value)
 {
 	int f;
 
-	for(f = 0; f < Fats; f++) {
+	for(f = fat1; f < Fats; f++) {
 		unsigned char *fat = disk + (ResSectors + (unsigned long)f * FatSectors) * SecSize;
 		unsigned char *p;
 
@@ -565,7 +571,11 @@ main(int argc, char **argv)
 			DiskSectors = (unsigned long)mb * 2048;
 			Start = 1;
 			fat32geometry(DiskSectors - Start, spc);
-		}else
+		}else if(!strcmp(argv[i], "-badinfo"))
+			badinfo = 1;
+		else if(!strcmp(argv[i], "-fat1"))
+			fat1 = 1;
+		else
 			break;
 	}
 	if(out == NULL)

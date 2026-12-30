@@ -1534,6 +1534,18 @@ ENSURE_FAB_1:
 	ld	bc,4	/* into directory entry. */
 	ldir
 
+	pop	hl	/* On FAT32, the high word of the */
+	push	hl	/* first cluster (DE -> end of entry) */
+	call	Q_IS_F32
+	jr	nz,ensure_dirt
+	ld	hl,DR_CLUSTER_HI-32
+	add	hl,de
+	ld	a,(ix+FAB_FIRST_PHYS_HI)
+	ld	(hl),a
+	inc	hl
+	ld	a,(ix+FAB_FIRST_PHYS_HI+1)
+	ld	(hl),a
+ensure_dirt:
 	call	Q_DIRT_CACHE	/* Mark buffer as dirty. */
 
 	pop	hl	/* HL -> unit descriptor */

@@ -90,7 +90,7 @@ try_rw_val:
 
 	pop	bc	/* B := sector count, C:7 set if 24 or 32 bit sector number */
 	or	a
-	jr	nz,abs_common_end
+	jp	nz,abs_common_end
 
 /* If 24 or 32 bit sector number in a drive of an old driver, throw a fake "Sector not found" error. */
 /* It would be a lot easier to just return the error, */
@@ -140,8 +140,25 @@ abs_common_doerr:
 abs_rw_dorw:
 	push	de	/* If writing, reset number of next cluster to allocate */
 	bit	RF_READ,(iy+IY_RW_FLAGS)	/* just in case we're messing up with FAT */
+	jr	nz,abs_rw_go
 	ld	de,1
-	call	z,Q_ACLU_SET
+	call	Q_ACLU_SET
+	call	Q_IS_F32	/* And on FAT32 the free clusters */
+	jr	nz,abs_rw_go	/* are not known any more */
+	push	hl
+	ld	de,UD32_FREE
+	add	hl,de
+	ld	a,0xFF
+	ld	(FCB_UNIT),a
+	ld	(hl),a
+	inc	hl
+	ld	(hl),a
+	inc	hl
+	ld	(hl),a
+	inc	hl
+	ld	(hl),a
+	pop	hl
+abs_rw_go:
 	pop	de
 
 	call	Q_FL_UD	/* Flush and invalidate any */
@@ -161,7 +178,7 @@ abs_rw_dorw:
 	ld	de,UD_DFLAGS
 	add	hl,de
 	bit	UF_DBD,(hl)
-	jr	nz,abs_common_end
+	jp	nz,abs_common_end
 
 	dec	hl	/* UD_FLAGS */
 	ld	a,(hl)

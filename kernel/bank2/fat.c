@@ -3,7 +3,7 @@
 __asm
 	.globl	Q_FAT_LOOKUP, Q_RDFATENTRY, Q_CLU_TO_SEC, Q_FAT_ASET, Q_FAT__SET, Q_FNDFAT
 	.globl	Q_IS_F32, Q_CLU_NEG, Q_DR_CLU
-	.globl	Q_DIRTY_DISK, Q_FAT_INIT, Q_AL_CLUSTERS, Q_ZERO_CLUSTER, Q_FR_CHAIN, Q_ACLU_SET
+	.globl	Q_DIRTY_DISK, Q_FAT_INIT, Q_AL_CLUSTERS, Q_AL_MANY_32, Q_ZERO_CLUSTER, Q_FR_CHAIN, Q_ACLU_SET
 	.text
 Q_IS_F32:
 
@@ -295,27 +295,8 @@ cts32_shift:
 	ld	a,l
 	jr	clu_to_sec_ret
 
-/* Until the FAT32 entries can be written, whoever tries gets the error of a */
-/* write protected disk.  It returns if the user chooses to ignore it. */
-
-F32_WPROT:
-	push	bc
-	push	de
-f32_wprot_loop:
-	ld	(iy+IY_DSK_RW),0xFF
-	ld	a,E_WPROT
-	ld	de,0xFFFF
-	ld	b,d
-	call	Q_NC_DISK_ERR
-	jr	z,f32_wprot_loop
-	pop	de
-	pop	bc
-	ret
-
 Q_FAT_ASET:
 
-	call	Q_IS_F32
-	jr	z,F32_WPROT
 	call	CLEAN_DISK	/* Ensure that disk is clean */
 /* if entered here. */
 Q_FAT__SET:
@@ -333,12 +314,13 @@ Q_FAT__SET:
 /* Entry:      HL = Address of unit descriptor */
 /* DE = FAT entry number to update */
 /* BC = New FAT entry value (-ve => 0FFFh) */
+/* On FAT32 the high word of DE is in CLU_HI and the one of BC in LNK_HI */
 /* Returns:    None */
 /* Corrupts:   AF,BC */
 /* Preserves:  DE,HL,IX,AF',BC',DE',HL' */
 
 	call	Q_IS_F32
-	jr	z,F32_WPROT
+	jr	z,FAT_SET_32
 	push	de	/* Save FAT entry number */
 	push	hl	/* ix = unit descriptor */
 	ex	(sp),ix
@@ -420,6 +402,81 @@ pop_de_ret:
 	pop	ix
 	pop	de
 	ret
+
+/* FAT32: the top 4 bits of the entry are kept, and the number of free */
+/* clusters, if it is known, is updated. */
+
+FAT_SET_32:
+	push	de
+	push	hl
+	ex	(sp),ix
+	call	FIND_FAT_ENTRY
+	jr	nz,retry_set_err
+	push	hl
+	ex	de,hl	/* HL -> entry */
+	ld	a,(hl)
+	inc	hl
+	or	(hl)
+	inc	hl
+	or	(hl)
+	inc	hl
+	ld	d,a
+	ld	a,(hl)
+	and	0xF
+	or	d
+	ld	e,a	/* E := 0 if it was free */
+	ld	a,(LNK_HI+1)
+	xor	(hl)
+	and	0xF
+	xor	(hl)
+	ld	(hl),a
+	dec	hl
+	ld	a,(LNK_HI)
+	ld	(hl),a
+	dec	hl
+	ld	(hl),b
+	dec	hl
+	ld	(hl),c
+	call	Q_DIRT_CACHE
+
+	ld	hl,(LNK_HI)
+	ld	a,h
+	or	l
+	or	b
+	or	c
+	jr	z,set32_free	/* It becomes free */
+	ld	a,e
+	or	a
+	ld	de,-1
+	jr	set32_count
+set32_free:
+	ld	a,e
+	cp	1
+	sbc	a,a	/* Z if it was in use */
+	ld	de,1
+set32_count:
+	jr	nz,pop_hlde_ret	/* The number does not change */
+	ld	l,(ix+UD32_FREE)
+	ld	h,(ix+UD32_FREE+1)
+	ld	c,(ix+UD32_FREE+2)
+	ld	b,(ix+UD32_FREE+3)
+	ld	a,h
+	and	l
+	and	b
+	and	c
+	inc	a
+	jr	z,pop_hlde_ret	/* Not known */
+	add	hl,de
+	ld	(ix+UD32_FREE),l
+	ld	(ix+UD32_FREE+1),h
+	ld	h,b
+	ld	l,c
+	ld	a,d	/* DE sign extended */
+	ld	e,a
+	adc	hl,de
+	ld	(ix+UD32_FREE+2),l
+	ld	(ix+UD32_FREE+3),h
+	jr	pop_hlde_ret
 
 Q_FNDFAT:
 FIND_FAT_ENTRY:
@@ -795,10 +852,6 @@ init_fat_loop:
 
 	ret
 
-alclus_no32:
-	or	a
-	ret
-
 Q_AL_CLUSTERS:
 
 /* This routine is called to allocate a specified number of  clusters.   The */
@@ -813,14 +866,15 @@ Q_AL_CLUSTERS:
 /* BC = Number of clusters required (<>0) */
 /* HL = Address of unit descriptor */
 /* Returns:      A = Error code (with Z-flag set appropriately) */
-/* BC = First cluster of chain */
+/* BC = First cluster of chain, high word in LNK_HI (0 on FAT12 and FAT16) */
 /* Corrupts:    AF,BC */
 
 	ld	(AL_FLAGS),a	/* Record zero flag */
-	call	Q_IS_F32	/* Not on FAT32 yet */
-	ld	a,E_WPROT
-	jr	z,alclus_no32
+	call	Q_IS_F32
+	jr	z,AL_CLUS_32
 	push	de	/* Remember caller's DE */
+	ld	de,0
+	ld	(LNK_HI),de
 
 	call	_AL_CLUS
 
@@ -832,6 +886,186 @@ alclus_end:
 	or	a	/* Because ACLU_SET corrupts F */
 
 	pop	de
+	ret
+
+/* The same on FAT32.  The search starts after the last allocated cluster (at */
+/* first, the one of the FSInfo) and goes round to cluster 2.  A cluster is */
+/* marked as the end of the chain as soon as it is found. */
+
+AL_CLUS_32:
+	ld	(AL_COUNT),bc
+	ld	bc,0
+	ld	(AL_COUNT+2),bc
+
+/* The entry for any number of clusters, in AL_COUNT (32 bits), with the */
+/* "zero" flag in AL_FLAGS */
+
+Q_AL_MANY_32:
+	push	de
+	push	hl
+	ex	(sp),ix	/* IX -> unit descriptor */
+	ld	c,1	/* Get the FSInfo */
+	call	FSINFO_32
+	ld	de,0xFFFF	/* The chain is empty */
+	ld	(FAT_CHAIN),de
+	ld	(CHAIN_HI),de
+	ld	l,(ix+UD32_FREE)	/* Disk full if there are less free ones */
+	ld	h,(ix+UD32_FREE+1)	/* (not known is FFFFFFFFh) */
+	ld	bc,(AL_COUNT)
+	or	a
+	sbc	hl,bc
+	ld	l,(ix+UD32_FREE+2)
+	ld	h,(ix+UD32_FREE+3)
+	ld	bc,(AL_COUNT+2)
+	sbc	hl,bc
+	jp	c,al32_full
+	ld	l,(ix+UD32_ALLOC_HI)
+	ld	h,(ix+UD32_ALLOC_HI+1)
+	ld	(CLU_HI),hl
+	ld	e,(ix+UD_ALLOCATION_CLUSTER)
+	ld	d,(ix+UD_ALLOCATION_CLUSTER+1)
+	ld	a,h
+	or	l
+	or	d
+	jr	nz,al32_wrap
+	ld	a,e	/* 0 if it starts at cluster 2 already */
+	dec	a
+al32_wrap:
+	ld	(AL_WRAP),a
+
+al32_loop:
+	inc	de	/* Next cluster */
+	ld	a,d
+	or	e
+	jr	nz,al32_try
+	ld	hl,(CLU_HI)
+	inc	hl
+	ld	(CLU_HI),hl
+al32_try:
+	ld	l,(ix+UD_CLUSTER_COUNT)
+	ld	h,(ix+UD_CLUSTER_COUNT+1)
+	or	a
+	sbc	hl,de
+	ld	l,(ix+UD32_COUNT_HI)
+	ld	h,(ix+UD32_COUNT_HI+1)
+	ld	bc,(CLU_HI)
+	sbc	hl,bc
+	jp	c,al32_end
+	push	de
+	push	bc
+	push	ix
+	pop	hl
+	call	Q_FAT_LOOKUP
+	ld	hl,(CLU_HI)
+	ld	a,h
+	or	l
+	or	d
+	or	e
+	pop	bc
+	ld	(CLU_HI),bc
+	pop	de
+	jp	nz,al32_loop
+
+	push	ix	/* GOT A FREE CLUSTER */
+	pop	hl
+	push	bc
+	ld	bc,0xFFFF
+	ld	(LNK_HI),bc
+	call	Q_FAT__SET
+	pop	bc
+	ld	hl,(CHAIN_HI)
+	ld	a,h
+	and	l
+	ld	hl,(FAT_CHAIN)
+	and	h
+	and	l
+	inc	a
+	jr	nz,al32_link
+	ld	(FAT_CHAIN),de	/* The first one */
+	ld	(CHAIN_HI),bc
+	jr	al32_linked
+al32_link:
+	push	de
+	push	bc
+	ld	(LNK_HI),bc
+	ld	b,d
+	ld	c,e
+	ld	de,(AL_PREV_HI)
+	ld	(CLU_HI),de
+	ld	de,(AL_PREV)
+	push	ix
+	pop	hl
+	call	Q_FAT__SET
+	pop	bc
+	pop	de
+	ld	(CLU_HI),bc
+al32_linked:
+	ld	(AL_PREV),de
+	ld	(AL_PREV_HI),bc
+	push	ix
+	pop	hl
+	ld	a,(AL_FLAGS)
+	or	a
+	call	nz,ZERO_DATA_CLU
+
+	ld	hl,(AL_COUNT)
+	ld	a,h
+	or	l
+	dec	hl
+	ld	(AL_COUNT),hl
+	ld	bc,(AL_COUNT+2)
+	jr	nz,al32_left
+	dec	bc
+	ld	(AL_COUNT+2),bc
+al32_left:
+	ld	a,h
+	or	l
+	or	b
+	or	c
+	jp	nz,al32_loop
+
+	ld	bc,(CLU_HI)	/* All done: the search goes on from here */
+	jr	al32_done	/* (A = 0) */
+
+al32_end:
+	ld	de,1	/* End of the disk: start again, once */
+	ld	bc,0
+	ld	(CLU_HI),bc
+	ld	hl,AL_WRAP
+	ld	a,(hl)
+	ld	(hl),c
+	or	a
+	jp	nz,al32_loop
+al32_full:
+	push	ix	/* DISK FULL: free what was got */
+	pop	hl
+	ld	de,(CHAIN_HI)
+	ld	(CLU_HI),de
+	ld	de,(FAT_CHAIN)
+	call	Q_CLU_NEG
+	call	nz,FREE_CHAIN_32
+	ld	a,E_DKFUL
+	jr	al32_ret
+
+al32_done:
+	ld	(ix+UD_ALLOCATION_CLUSTER),e
+	ld	(ix+UD_ALLOCATION_CLUSTER+1),d
+	ld	(ix+UD32_ALLOC_HI),c
+	ld	(ix+UD32_ALLOC_HI+1),b
+al32_ret:
+	push	af
+	push	ix
+	pop	hl
+	ld	c,2	/* Update the FSInfo */
+	call	FSINFO_32
+	pop	af
+	ld	bc,(CHAIN_HI)
+	ld	(LNK_HI),bc
+	ld	bc,(FAT_CHAIN)
+	ex	(sp),ix
+	pop	hl
+	pop	de
+	or	a
 	ret
 
 _AL_CLUS:
@@ -923,12 +1157,12 @@ Q_ZERO_CLUSTER:
 /* Returns:     None */
 /* Corrupts:    AF,BC */
 
+	ld	a,d
+	or	e
+	jr	nz,ZERO_DATA_CLU
 	push	hl
 	ex	(sp),ix	/* IX := unit descriptor */
 	push	de
-	ld	a,d
-	or	e	/* Skip if it is an ordinary */
-	jr	nz,not_root_dir	/* cluster, not root directory. */
 
 	push	hl
 	ld	c,(ix+UD_FIRST_ROOT_DIR_SECTOR)	/* BC := first root dir sector */
@@ -945,7 +1179,12 @@ Q_ZERO_CLUSTER:
 	pop	hl
 	jr	now_zero_clu
 
-not_root_dir:
+/* The entry for a cluster which is not 0 (on FAT32 DE = 0 can be 10000h) */
+
+ZERO_DATA_CLU:
+	push	hl
+	ex	(sp),ix
+	push	de
 	ld	a,(ix+UD_CLUSTER_MASK)	/* Get number of sectors per */
 /* cluster - 1 from unit */
 /* descriptor. */
@@ -982,7 +1221,18 @@ zero_dsec_loop:
 
 	pop	hl	/* HL -> this buffer descriptor */
 	pop	bc
-	dec	de	/* Adjust sector number */
+	ld	a,d	/* Adjust sector number */
+	or	e
+	dec	de
+	jr	nz,zero_no_borrow
+	ld	a,c
+	or	a
+	dec	c
+	jr	nz,zero_no_borrow
+	ld	a,(SEC_HI)
+	dec	a
+	ld	(SEC_HI),a
+zero_no_borrow:
 	xor	a	/* Ensure Z-flag set for loop */
 	djnz	init_dclu_loop	/* Loop 'til done all sectors */
 
@@ -1002,8 +1252,8 @@ Q_FR_CHAIN:
 /* Returns:     None */
 /* Corrupts:    AF,BC,DE */
 
-	call	Q_IS_F32	/* Not on FAT32 yet */
-	jp	z,F32_WPROT
+	call	Q_IS_F32
+	jr	z,FR_CHAIN_32
 
 /* We'll use FAT_CHAIN to temporarliy store the number of the */
 /* lowest cluster number freed. */
@@ -1027,6 +1277,48 @@ Q_FR_CHAIN:
 	ld	de,(FAT_CHAIN)
 	dec	de
 	jp	Q_ACLU_SET
+
+FR_CHAIN_32:
+	ld	c,3	/* Get the FSInfo */
+	call	FSINFO_32
+	ld	a,0xFF	/* The FCB may be of this file */
+	ld	(FCB_UNIT),a
+	call	FREE_CHAIN_32
+	ld	c,2	/* Update the FSInfo */
+FSINFO_32:
+	push	de
+	push	ix
+	ld	ix,FREE32	/* In bank 4 */
+	call	Q_CALL4_PRESERVE_ALT
+	pop	ix
+	pop	de
+	ret
+
+FREE_CHAIN_32:
+	push	de
+	ld	bc,(CLU_HI)
+	push	bc
+	call	Q_FAT_LOOKUP
+	ld	(AL_PREV),de
+	ld	de,(CLU_HI)
+	ld	(AL_PREV_HI),de
+	pop	bc
+	ld	(CLU_HI),bc
+	pop	de
+	ld	bc,0
+	ld	(LNK_HI),bc
+	call	Q_FAT__SET
+	ld	de,(AL_PREV_HI)
+	ld	(CLU_HI),de
+	ld	a,d
+	or	e
+	ld	de,(AL_PREV)
+	or	d
+	or	e
+	ret	z
+	call	Q_CLU_NEG
+	jr	nz,FREE_CHAIN_32
+	ret
 
 frchlp3:
 	push	hl	/* Preserve address of unit descriptor */

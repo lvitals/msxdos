@@ -1276,6 +1276,9 @@ CUN_OKWP:
 	ld	a,0
 	adc	a,(iy+UD_MOUNT_FIRST_DRIVE_SECTOR+2)
 	ld	(DIO_EX_SECTOR),a
+	ld	a,(iy+UD_MOUNT_SECTOR_HI)
+	adc	a,0
+	ld	(DIO_SEC_HI),a
 	ex	de,hl	/* DE=Updated sector number */
 
 	pop	hl
@@ -1556,15 +1559,7 @@ rd_devcmd_routine:
 	or	a
 	jr	rdwr_devcmd
 wr_devcmd_routine:
-	ld	a,(ix+UD_FLAGS)	/* A FAT32 volume can not be written */
-	and	UFM_F32	/* yet: nothing done, disk protected */
-	cp	UFM_F32
 	scf
-	jr	nz,rdwr_devcmd
-	exx
-	ld	b,0
-	ld	a,E_WPROT
-	ret
 rdwr_devcmd:
 
 /* --- Ghost drive disk swap check --- */

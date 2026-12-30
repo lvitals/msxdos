@@ -73,7 +73,8 @@ OMSXTRTESTS = $(if $(OMSXTRROMS),$(TB)/turbor-1mb.ok)
 # the same one the other tests already need; FMSXSD= (empty) leaves these
 # tests out of make test
 FMSXSD   ?= $(FMSX)
-SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok $(TB)/chkdsk-lfn.ok $(TB)/big-file.ok $(TB)/fat32-read.ok $(TB)/fat32-big.ok $(TB)/fat32-far.ok $(TB)/fat32-lock.ok)
+FAT32WRNAMES = files fat1 dirs full huge shell mount undel
+SDMTESTS  = $(if $(FMSXSD),$(TB)/sdmapper.ok $(TB)/sdmapper-big.ok $(TB)/sdmapper-boot.ok $(TB)/sdmapper-msx1-cart.ok $(TB)/sdmapper-msx1-internal.ok $(TB)/sdmapperv2-boot.ok $(TB)/sdmapperv2-msx1-cart.ok $(TB)/sdmapperv2-msx1-internal.ok $(TB)/updater-v1.ok $(TB)/updater-v2.ok $(TB)/updater-info.ok $(TB)/floppy-sdmram.ok $(TB)/install-sdmapper.ok $(TB)/install-fdisk.ok $(TB)/install-sunrise-fmsx.ok $(TB)/chkdsk-lfn.ok $(TB)/big-file.ok $(TB)/fat32-read.ok $(TB)/fat32-big.ok $(TB)/fat32-far.ok $(FAT32WRNAMES:%=$(TB)/fat32-%.ok))
 
 # the kernel: Z80, with no startup code and no library
 KFLAGS    = --target=z80-bare -nostartfiles -Ikernel -Iinclude
@@ -275,7 +276,7 @@ LIB_lock = chklet_noterm chkonoff chk_msxdos extpar
 LIB_mapdrv = chklet chk_msxdos ext8 extpar getslot extnum
 LIB_sysver = chk_msxdos extpar
 LIB_ralloc = chklet_noterm chkonoff chk_msxdos extpar
-LIB_undel = dos2on1 dos2path
+LIB_undel = dos2on1 dos2path undel32
 LIB_z80mode = chkonoff chk_msxdos extpar getslot ext8 extnum
 TOOLNAMES = chkdsk conclus delall devinfo drivers drvinfo fastout fixdisk kmode lock mapdrv sysver ralloc undel z80mode
 uc        = $(subst a,A,$(subst b,B,$(subst c,C,$(subst d,D,$(subst e,E,$(subst f,F,$(subst g,G,$(subst h,H,$(subst i,I,$(subst j,J,$(subst k,K,$(subst l,L,$(subst m,M,$(subst n,N,$(subst o,O,$(subst p,P,$(subst q,Q,$(subst r,R,$(subst s,S,$(subst t,T,$(subst u,U,$(subst v,V,$(subst w,W,$(subst x,X,$(subst y,Y,$(subst z,Z,$(1)))))))))))))))))))))))))))
@@ -1007,26 +1008,80 @@ $(TB)/big-file.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/S
 	$(DOSTOOL) rm $(TB)/big-file.img
 	$(DOSTOOL) cp tests/big-file.out $@
 
-# FAT32 on a card, which can only be read: tests/fat32rd.c reads files,
+# Reading FAT32 on a card: tests/fat32rd.c reads files,
 # directories and FCBs with clusters above FFFFh and a root directory of more
 # than one cluster (fat32-read), and a file of more than 2 GB and of more than
-# 65536 clusters (fat32-big); fat32-far is a volume of more than 8 GB, and in
-# fat32-lock every command that writes gets "Write protected disk". At the end
-# the card must be the same, byte by byte.
+# 65536 clusters (fat32-big); fat32-far is a volume of more than 8 GB, where
+# a sector is also written back as it was. At the end the card must be the
+# same, byte by byte.
 FAT32KEYS_read = 3000:f,3014:a,3028:t,3042:3,3056:2,3070:r,3084:d,3098:RETURN
 FAT32KEYS_big = 3000:f,3014:a,3028:t,3042:3,3056:2,3070:r,3084:d,3098:SPACE,3112:b,3126:i,3140:g,3154:RETURN
-FAT32KEYS_far = 3000:f,3014:r,3028:e,3042:e,3056:SPACE,3070:c,3084:SHIFT*8,3086:;,3098:RETURN,3398:f,3412:a,3426:t,3440:3,3454:2,3468:r,3482:d,3496:SPACE,3510:f,3524:a,3538:r,3552:RETURN,4700:a,4714:RETURN
-FAT32KEYS_lock = 3000:c,3014:SHIFT*8,3016:;,3028:RETURN,3328:c,3342:o,3356:p,3370:y,3384:SPACE,3398:a,3412:SHIFT*8,3414:;,3426:,3440:c,3454:o,3468:n,3482:f,3496:i,3510:g,3524:.,3538:s,3552:y,3566:s,3580:SPACE,3594:,3608:n,3622:.,3636:t,3650:x,3664:t,3678:RETURN,3978:a,3992:RETURN,4292:d,4306:e,4320:l,4334:SPACE,4348:n,4362:e,4376:a,4390:r,4404:.,4418:m,4432:d,4446:RETURN,4746:a,4760:RETURN,5060:m,5074:d,5088:SPACE,5102:,5116:x,5130:RETURN,5700:r,5714:e,5728:n,5742:SPACE,5756:n,5770:e,5784:a,5798:r,5812:.,5826:m,5840:d,5854:SPACE,5868:x,5882:RETURN,6182:a,6196:RETURN
+FAT32KEYS_far = 3000:f,3014:r,3028:e,3042:e,3056:SPACE,3070:c,3084:SHIFT*8,3086:;,3098:RETURN,3398:f,3412:a,3426:t,3440:3,3454:2,3468:r,3482:d,3496:SPACE,3510:f,3524:a,3538:r,3552:RETURN
 FAT32FRAMES_read = 9000
 FAT32FRAMES_big = 16000
 FAT32FRAMES_far = 5400
-FAT32FRAMES_lock = 6900
 FAT32IMG_read = -clus 1 -part32 300 -label CARD -n NEAR.MD README.md \
          $(foreach n,A B C D E F G H I J K L M N O,-n $(n).TXT NOTICE) \
          -at 131064 -d HIGH README.md $(BUILD)/command/COMMAND.COM
 FAT32IMG_big = -clus 64 -part32 3000 -hole BIG.BIN 2100 README.md
 FAT32IMG_far = -part32 20000 README.md -at 1200000 -d FAR README.md NOTICE
-FAT32IMG_lock = $(FAT32IMG_read)
+
+# Writing: tests/fat32wr.c, and fatcheck finds no error in the card at the
+# end. fat32-files has chains across cluster FFFFh, fat32-fat1 is the same
+# with only the second FAT active and a wrong FSInfo, fat32-dirs has a root
+# directory that grows, fat32-full fills the disk, and fat32-huge has a file
+# of 4 GB - 1.  In fat32-shell the shell copies, moves and deletes beyond
+# 8 GB, fat32-mount has there a disk image that is the drive E:, and
+# fat32-undel recovers files, one of them with a name that is in use.
+FAT32WRKEYS_huge = 3000:f,3014:a,3028:t,3042:3,3056:2,3070:w,3084:r,3098:SPACE,3112:h,3126:u,3140:g,3154:e,3168:RETURN
+FAT32WRKEYS_shell = 3000:c,3014:SHIFT*8,3016:;,3028:RETURN,3328:c,3342:o,3356:p,3370:y,3384:SPACE,3398:a,3412:SHIFT*8,3414:;,3426:c,3440:o,3454:m,3468:m,3482:a,3496:n,3510:d,3524:.,3538:c,3552:o,3566:m,3580:SPACE,3594:f,3608:a,3622:r,3636:RETURN,4600:m,4614:d,4628:SPACE,4642:n,4656:e,4670:w,4684:RETURN,4900:m,4914:o,4928:v,4942:e,4956:SPACE,4970:f,4984:a,4998:r,5012:\,5026:c,5040:o,5054:m,5068:m,5082:a,5096:n,5110:d,5124:.,5138:c,5152:o,5166:m,5180:SPACE,5194:n,5208:e,5222:w,5236:RETURN,5500:r,5514:e,5528:n,5542:SPACE,5556:r,5570:e,5584:a,5598:d,5612:m,5626:e,5640:.,5654:m,5668:d,5682:SPACE,5696:x,5710:.,5724:t,5738:x,5752:t,5766:RETURN,6000:d,6014:e,6028:l,6042:SPACE,6056:f,6070:a,6084:r,6098:\,6112:n,6126:o,6140:t,6154:i,6168:c,6182:e,6196:RETURN,6500:r,6514:d,6528:SPACE,6542:f,6556:a,6570:r,6584:RETURN,6900:a,6914:t,6928:t,6942:r,6956:i,6970:b,6984:SPACE,6998:SHIFT*8,7000:=,7012:r,7026:SPACE,7040:x,7054:.,7068:t,7082:x,7096:t,7110:RETURN,7600:d,7614:i,7628:r,7642:/,7656:w,7670:RETURN,8000:d,8014:i,8028:r,8042:/,8056:w,8070:SPACE,8084:n,8098:e,8112:w,8126:RETURN
+FAT32WRKEYS_mount = 3000:m,3014:a,3028:p,3042:d,3056:r,3070:v,3084:SPACE,3098:e,3112:SHIFT*8,3114:;,3126:SPACE,3140:c,3154:SHIFT*8,3156:;,3168:\,3182:f,3196:a,3210:r,3224:\,3238:f,3252:a,3266:t,3280:3,3294:2,3308:m,3322:.,3336:d,3350:s,3364:k,3378:RETURN,3700:c,3714:o,3728:p,3742:y,3756:SPACE,3770:a,3784:SHIFT*8,3786:;,3798:c,3812:o,3826:m,3840:m,3854:a,3868:n,3882:d,3896:.,3910:c,3924:o,3938:m,3952:SPACE,3966:e,3980:SHIFT*8,3982:;,3994:RETURN,5000:d,5014:e,5028:l,5042:SPACE,5056:c,5070:SHIFT*8,5072:;,5084:\,5098:f,5112:a,5126:r,5140:\,5154:f,5168:a,5182:t,5196:3,5210:2,5224:m,5238:.,5252:d,5266:s,5280:k,5294:RETURN,5600:d,5614:e,5628:l,5642:SPACE,5656:e,5670:SHIFT*8,5672:;,5684:n,5698:o,5712:t,5726:i,5740:c,5754:e,5768:RETURN,6100:d,6114:i,6128:r,6142:SPACE,6156:e,6170:SHIFT*8,6172:;,6184:RETURN
+FAT32WRKEYS_undel = 3000:c,3014:SHIFT*8,3016:;,3028:RETURN,3328:d,3342:e,3356:l,3370:SPACE,3384:n,3398:o,3412:t,3426:i,3440:c,3454:e,3468:RETURN,3600:d,3614:e,3628:l,3642:SPACE,3656:s,3670:m,3684:a,3698:l,3712:l,3726:.,3740:t,3754:x,3768:t,3782:RETURN,4100:d,4114:e,4128:l,4142:SPACE,4156:s,4170:u,4184:b,4198:\,4212:r,4226:e,4240:a,4254:d,4268:m,4282:e,4296:.,4310:m,4324:d,4338:RETURN,4700:r,4714:d,4728:SPACE,4742:s,4756:u,4770:b,4784:RETURN,5100:c,5114:o,5128:p,5142:y,5156:SPACE,5170:a,5184:SHIFT*8,5186:;,5198:c,5212:o,5226:n,5240:f,5254:i,5268:g,5282:.,5296:s,5310:y,5324:s,5338:SPACE,5352:s,5366:m,5380:a,5394:l,5408:l,5422:.,5436:t,5450:x,5464:t,5478:RETURN,6000:a,6014:SHIFT*8,6016:;,6028:u,6042:n,6056:d,6070:e,6084:l,6098:SPACE,6112:c,6126:SHIFT*8,6128:;,6140:SHIFT*8,6142:8,6154:.,6168:SHIFT*8,6170:8,6182:RETURN,8000:a,8014:SHIFT*8,8016:;,8028:u,8042:n,8056:d,8070:e,8084:l,8098:SPACE,8112:s,8126:u,8140:b,8154:RETURN,10000:d,10014:i,10028:r,10042:SPACE,10056:s,10070:u,10084:b,10098:RETURN,10500:t,10514:y,10528:p,10542:e,10556:SPACE,10570:f,10584:i,10598:l,10612:e,10626:0,10640:0,10654:0,10668:1,10682:.,10696:u,10710:d,10724:l,10738:RETURN
+FAT32WRKEYS_files = 3000:f,3014:a,3028:t,3042:3,3056:2,3070:w,3084:r,3098:SPACE,3112:f,3126:i,3140:l,3154:e,3168:s,3182:RETURN
+FAT32WRKEYS_dirs = 3000:f,3014:a,3028:t,3042:3,3056:2,3070:w,3084:r,3098:SPACE,3112:d,3126:i,3140:r,3154:s,3168:RETURN
+FAT32WRKEYS_full = 3000:f,3014:a,3028:t,3042:3,3056:2,3070:w,3084:r,3098:SPACE,3112:f,3126:u,3140:l,3154:l,3168:RETURN
+FAT32WRKEYS_fat1 = $(FAT32WRKEYS_files)
+FAT32WRFRAMES_files = 14000
+FAT32WRFRAMES_fat1 = 14000
+FAT32WRFRAMES_dirs = 12000
+FAT32WRFRAMES_full = 20000
+FAT32WRFRAMES_huge = 60000
+FAT32WRFRAMES_shell = 8800
+FAT32WRFRAMES_mount = 7200
+FAT32WRFRAMES_undel = 12000
+FAT32WRIMG_files = -clus 1 -part32 300 -at 65500 README.md
+FAT32WRIMG_fat1 = -badinfo -fat1 $(FAT32WRIMG_files)
+FAT32WRIMG_dirs = -clus 1 -part32 300 README.md
+FAT32WRIMG_full = -clus 1 -part32 40 -hole BIG.BIN 39 README.md
+FAT32WRIMG_huge = -clus 64 -part32 5000 -hole BIG.DAT 4095
+FAT32WRIMG_mount = -part32 20000 -at 1200000 -d FAR $(TB)/FAT32M.DSK
+FAT32WRIMG_undel = -clus 1 -part32 300 -at 65500 NOTICE -n SMALL.TXT tests/files/fat32/SMALL.TXT -d SUB README.md
+FAT32WRIMG_shell = -part32 20000 -label CARD README.md -at 1200000 -d FAR NOTICE
+
+$(TB)/FAT32WR.COM: tests/fat32wr.c $(YB)/lib_crt0.o $(YB)/lib_asmcall.o $(YB)/lib_printf.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/fat32wr.o tests/fat32wr.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(YB)/lib_asmcall.o $(TB)/fat32wr.o $(YB)/lib_printf.o $(YB)/lib_libc.o
+
+FAT32WRTESTS = $(foreach t,$(FAT32WRNAMES),$(TB)/fat32-$(t).ok)
+$(FAT32WRTESTS): $(TB)/fat32-%.ok: tests/fat32-%.out $(TB)/fat32wr.dsk $(TB)/FAT32M.DSK $(DOSTOOL) tests/files/fat32/SMALL.TXT NOTICE README.md
+	$(DOSTOOL) rm $(TB)/fat32-$*.scr
+	$(DOSTOOL) cp $(TB)/fat32wr.dsk $(TB)/fat32-$*.dsk
+	$(BIN)/mkdsk -o $(TB)/fat32-$*.img $(FAT32WRIMG_$*)
+	$(FMSXSDRUN) -frames $(FAT32WRFRAMES_$*) -keys '$(FAT32WRKEYS_$*)' -diska $(TB)/fat32-$*.dsk \
+	    -sdcard $(TB)/fat32-$*.img -dumpscreen $(TB)/fat32-$*.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/fat32-$*.scr tests/fat32-$*.out
+	$(DOSTOOL) fatcheck $(TB)/fat32-$*.img
+	$(DOSTOOL) rm $(TB)/fat32-$*.img
+	$(DOSTOOL) cp tests/fat32-$*.out $@
+
+$(TB)/fat32wr.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(TB)/FAT32WR.COM $(XB)/UNDEL.COM tests/files/sdmapper/CONFIG.SYS
+	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) \
+	    $(DRVB)/SDMAPPER.DRV $(TB)/FAT32WR.COM $(XB)/UNDEL.COM tests/files/sdmapper/CONFIG.SYS
+
+$(TB)/FAT32M.DSK: $(BIN)/mkdsk NOTICE
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $@ -size 720 -label DISK NOTICE
 
 $(TB)/FAT32RD.COM: tests/fat32rd.c $(YB)/lib_crt0.o $(YB)/lib_asmcall.o $(YB)/lib_printf.o $(YB)/lib_libc.o
 	$(DOSTOOL) mkdir $(TB)

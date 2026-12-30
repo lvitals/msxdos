@@ -378,7 +378,7 @@ not_05h_fiddle:
 /* in case it was affected by */
 /* the move we just did. */
 
-	ld	bc,(DE_START)	/* Get start cluster of new */
+	call	Q_PARENT_CLU	/* Get start cluster of new */
 	push	bc	/* parent directory. */
 
 	call	Q_DI_INIT	/* Search the moved directory */
@@ -391,18 +391,21 @@ not_05h_fiddle:
 	and	ATM_DIR	/* found or if it is not a */
 	ret	z	/* sub-directory (???). */
 
-	ld	a,b	/* If parent directory is root */
-	and	c	/* then must store is as zero */
-	inc	a
-	jr	nz,not_root_parent
-	ld	bc,0	/* rather than -ve. */
-not_root_parent:
+	call	Q_IS_F32
 	push	hl
 	ld	hl,DR_FIRST_CLUSTER	/* Insert new parent directory */
 	add	hl,de	/* cluster into the ".." entry. */
 	ld	(hl),c
 	inc	hl
 	ld	(hl),b
+	jr	nz,parent_done	/* (Nothing above changes Z) */
+	ld	bc,(LNK_HI)
+	ld	de,DR_CLUSTER_HI-DR_FIRST_CLUSTER-1
+	add	hl,de
+	ld	(hl),c
+	inc	hl
+	ld	(hl),b
+parent_done:
 	call	Q_DIRT_CACHE	/* Mark buffer as dirty and */
 	xor	a	/* return with no error. */
 	pop	hl

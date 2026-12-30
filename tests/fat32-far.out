@@ -1,4 +1,10 @@
 mode 0
+  Starting MSX-DOS.........
+
+  FBLabs SDHC driver v1.0.7
+  Slot expander/Mapper/MegaRAM disabled
+
+  Slot 1: SDV2 - (3) SanDisk
   Slot 2: Empty
   A:\>free c:
    Volume in drive C: has no name
@@ -14,12 +20,6 @@ mode 0
   clus 00 0000 24BF 0000 024A3DF8 0FFF
   FFFF 28
   rddrv 00 .  ..
-  wrdrv
-  Write protected disk writing drive C:
+  wrdrv 00
 
-  Abort, Retry or Ignore (A/R/I)? a
-
-  *** Disk operation aborted
-
-  A:\>
   A:\>.

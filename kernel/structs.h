@@ -74,6 +74,7 @@ _Static_assert(offsetof(struct unit, first_device_sector) == UD_FIRST_DEVICE_SEC
 _Static_assert(offsetof(struct unit, chksum) == UD_CHKSUM, "UD_CHKSUM");
 _Static_assert(offsetof(struct unit, relative_unit_number) == UD_RELATIVE_UNIT_NUMBER, "UD_RELATIVE_UNIT_NUMBER");
 _Static_assert(offsetof(struct unit, allocation_cluster) == UD_ALLOCATION_CLUSTER, "UD_ALLOCATION_CLUSTER");
+_Static_assert(UD_MOUNT_CLUSTER_HI == UD_FIRST_DEVICE_SECTOR && UD_MOUNT_SECTOR_HI == UD_FIRST_DEVICE_SECTOR + 2, "UD_MOUNT_CLUSTER_HI");
 _Static_assert(offsetof(struct unit, mount_flags) == UD_MOUNT_FLAGS, "UD_MOUNT_FLAGS");
 _Static_assert(offsetof(struct unit, mount_drive) == UD_MOUNT_DRIVE, "UD_MOUNT_DRIVE");
 _Static_assert(offsetof(struct unit, mount_max_sector) == UD_MOUNT_MAX_SECTOR, "UD_MOUNT_MAX_SECTOR");
