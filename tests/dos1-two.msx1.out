@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>dos1two
+  write errors 0
+  size 7680
+  size 5760
+  read errors 0
+  free 496
+  free 706
+  FAT errors 0
+  errors 0
+  free 504
+  free 704
+  A:\>.
+
+
+
+
+
+
+
+
+
+

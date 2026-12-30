@@ -511,8 +511,8 @@ BAD_FCB:
 	ld	hl,CMDWARM
 	ld	(1),hl
 	ld	hl,JBDOS	/* The jumps at 0 and 5, and the top of the */
-	call	IO_DOS1_KERNEL	/* TPA: our DOS 1 kernel, or the JP P3BDOS */
-	ld	(CMDTOP+1),hl	/* that the transient code left there. */
+	call	IO_DOS1_KERNEL	/* TPA.  It comes back only if the kernel of */
+	ld	(CMDTOP+1),hl	/* the Disk ROM stays: ours replaces this. */
 	ld	a,0xFF	/* the first start: COMMAND.COM runs */
 	jp	CMDFIRST	/* CONFIG.SYS and AUTOEXEC.BAT */
 

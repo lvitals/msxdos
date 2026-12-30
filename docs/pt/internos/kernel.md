@@ -188,14 +188,21 @@ igual em toda máquina.
 - **No disco:** em `1C000h` do `MSXDOS.SYS`, depois dos sete bancos, com a sua
   tabela de relocação (`dostool relocs`). No `IO.SYS` não há lugar, porque o
   setor de boot carrega no máximo 15 872 bytes.
-- **Na memória:** 5 888 bytes (`D1MAX` no `Makefile`; mais que isso é erro de
-  build), logo abaixo da parte residente do `IO.SYS`. Os buffers de disco são
-  os do kernel da Disk ROM, que de outro modo ficariam parados. A pilha é na
-  página 3, porque um driver pode se mapear nas páginas 1 e 2.
-- **Custo, medido** em um MSX1 de 64 KiB no fMSX: o `(0006h)` que um programa
-  vê vai de `C3D0h` para `ACD0h`. A TPA vai de 49 872 para 43 984 bytes.
-- **Instalação:** `sys/dos1.c`. O kernel da Disk ROM continua se ela for DOS 2,
-  ou se o nosso não estiver no `MSXDOS.SYS`.
+- **Na memória:** duas partes, movidas por página (`sys/dos1.c`). O `IO.SYS`
+  não fica: o kernel toma o lugar dele e carrega o `COMMAND.COM` sozinho. A
+  primeira parte acaba abaixo das rotinas de slot que a Disk ROM guarda de
+  `(DOSHIM)`, `F34Bh`, até o `HIMEM`. A segunda, com as variáveis e a pilha,
+  fica nos buffers de FAT da Disk ROM.
+- **Um buffer de FAT só** serve a todas as unidades; por isso, com arquivos
+  abertos em duas unidades, as FATs são relidas a cada troca. Isso só é feito
+  se os buffers da Disk ROM estão onde se espera: a partir do `HIMEM`, 1537
+  bytes cada, um por unidade. Senão cada unidade fica com o seu, e a segunda
+  parte vai para baixo das rotinas de slot, com 1 280 bytes a menos de TPA.
+- **Custo, medido** em um MSX1 de 64 KiB no fMSX com duas unidades: o `(0006h)`
+  que um programa vê vai de `C3D0h`, com o kernel da Disk ROM, para `BCD0h`. A
+  TPA vai de 49 872 para 48 080 bytes.
+- **Instalação:** `sys/dos1.c`. O kernel da Disk ROM continua, com o `IO.SYS`,
+  se ela for DOS 2, ou se o nosso não estiver no `MSXDOS.SYS`.
 - **BASIC:** o `BASIC` devolve os discos ao kernel da Disk ROM, e o
   `CALL SYSTEM` instala o nosso de novo.
 

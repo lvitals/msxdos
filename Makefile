@@ -166,9 +166,9 @@ $(IODIR)/overlay.o: sys/overlay.c $(SHDRS) kernel/kvar.h kernel/version.h $(DOST
 	$(ALEFC) $(SFLAGS) -c -o $@ sys/overlay.c
 
 # The DOS 1 kernel, for the machines where the full one does not fit: linked
-# at two pages, for IO.SYS to move it below itself, and its size a limit
-# (whole pages: what 64 KiB lose of TPA)
-D1MAX     = 5888
+# at two pages, for IO.SYS to move it to its place, and its size a limit: the
+# 1300h bytes of its first part and 540h of the second (kernel/dos1/dos1.c)
+D1MAX     = 6208
 
 $(IODIR)/dos1.rel: kernel/dos1/dos1.c $(DOSTOOL)
 	$(DOSTOOL) mkdir $(IODIR)
@@ -234,7 +234,7 @@ $(CB)/c1_libc.o: tools/clib/libc.c $(wildcard include/libc/*.h) $(DOSTOOL)
 	$(DOSTOOL) mkdir $(CB)
 	$(ALEFC) $(C1FLAGS) -c -o $@ $<
 
-$(CB)/c1_%.o: command/c/%.c command/c/sh.h include/dos1work.h $(wildcard include/libc/*.h) $(DOSTOOL)
+$(CB)/c1_%.o: command/c/%.c command/c/sh.h include/dos1work.h kernel/version.h $(wildcard include/libc/*.h) $(DOSTOOL)
 	$(DOSTOOL) mkdir $(CB)
 	$(ALEFC) $(C1FLAGS) -c -o $@ $<
 
@@ -565,7 +565,7 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
       $(TB)/dos1-tools.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
       $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/device.msx2.ok \
-      $(TB)/dos1-fn.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
+      $(TB)/dos1-fn.msx1.ok $(TB)/dos1-two.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
       $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
 
 .PHONY: test-core test-openmsx test-hw
@@ -1140,6 +1140,23 @@ $(TB)/dos1-basic.msx1.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) te
 	    -dumpscreen $(TB)/dos1-basic.msx1.scr </dev/null >/dev/null 2>&1
 	$(DOSTOOL) same $(TB)/dos1-basic.msx1.scr tests/dos1-basic.msx1.out
 	$(DOSTOOL) cp tests/dos1-basic.msx1.out $@
+
+# Two files that grow in turns, one in each drive (tests/dos1two.c): the drives
+# share the buffer of the FAT
+DOS1TWOKEYS = 1800:d,1814:o,1828:s,1842:1,1856:t,1870:w,1884:o,1898:RETURN
+$(TB)/DOS1TWO.COM: tests/dos1two.c $(YB)/lib_crt0.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/dos1two.o tests/dos1two.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(TB)/dos1two.o $(YB)/lib_libc.o
+
+$(TB)/dos1-two.msx1.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/DOS1TWO.COM tests/dos1-two.msx1.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/dos1-two.msx1.scr
+	$(BIN)/mkdsk -o $(TB)/dos1-two.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) $(TB)/DOS1TWO.COM
+	$(BIN)/mkdsk -o $(TB)/dos1-two-b.dsk -size 720 -label DISKB tests/files/sunrise/HELLO.TXT
+	$(FMSXHEAD) -frames 7000 -ram 64k -msx1 -keys '$(DOS1TWOKEYS)' -diska $(TB)/dos1-two.dsk \
+	    -diskb $(TB)/dos1-two-b.dsk -dumpscreen $(TB)/dos1-two.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-two.msx1.scr tests/dos1-two.msx1.out
+	$(DOSTOOL) cp tests/dos1-two.msx1.out $@
 
 # Its disk errors (tests/dos1err.c): there is no disk in B:
 $(TB)/dos1-error.msx1.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/DOS1ERR.COM tests/dos1-error.msx1.out $(DOSTOOL)

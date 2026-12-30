@@ -47,7 +47,8 @@
  *                                  bytes that are one more in b, linked at
  *                                  the page after it.  out is the size (a
  *                                  word), a, and the distance from each of
- *                                  them to the next, a byte, 0 at the end
+ *                                  them to the next, a byte, 0 at the end;
+ *                                  255 only goes on, with no correction
  *   dostool helplib out file...    the help library of the HELP command
  *                                  (HELP.LIB): one topic a text file,
  *                                  named after it, compressed
@@ -321,10 +322,13 @@ relocs(const char *in, const char *in2, const char *out)
 	for(i = 0; i < n; i++) {
 		if(a[i] == b[i])
 			continue;
-		if((unsigned char)(a[i] + 1) != b[i])
+		if((unsigned char)(a[i] + 1) != b[i]) {
+			fclose(f);
+			remove(out);
 			fail("not the high byte of an address", in2);
-		if(i - last > 255)
-			fail("too far from one address to the next", in2);
+		}
+		for(; i - last > 254; last += 255)
+			putc(255, f);
 		putc((int)(i - last), f);
 		last = i;
 	}

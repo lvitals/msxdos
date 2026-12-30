@@ -184,14 +184,21 @@ DOS 1 mode is then the same on every machine.
 - **On disk:** at `1C000h` of `MSXDOS.SYS`, after the seven banks, with its
   relocation table (`dostool relocs`). `IO.SYS` has no room for it, because
   the boot sector loads 15 872 bytes at most.
-- **In memory:** 5 888 bytes (`D1MAX` in the `Makefile`; more is a build
-  error), right below the resident part of `IO.SYS`. Its disk buffers are the
-  ones of the Disk ROM kernel, which stay free otherwise. Its stack is in
-  page 3, because a driver may map itself in pages 1 and 2.
-- **Cost, measured** on a 64 KiB MSX1 in fMSX: `(0006h)`, as a program sees
-  it, goes from `C3D0h` to `ACD0h`. The TPA goes from 49 872 to 43 984 bytes.
-- **Installation:** `sys/dos1.c`. The kernel of the Disk ROM stays if that is
-  a DOS 2 one, or if ours is not in `MSXDOS.SYS`.
+- **In memory:** two parts, moved by page (`sys/dos1.c`). `IO.SYS` does not
+  stay: the kernel takes its place and loads `COMMAND.COM` itself. The first
+  part ends below the slot routines the Disk ROM keeps from `(DOSHIM)`,
+  `F34Bh`, to `HIMEM`. The second, with the variables and the stack, goes in
+  the FAT buffers of the Disk ROM.
+- **One FAT buffer** serves all the drives, so files open in two drives make
+  the FATs be read again at each turn. This is done only if the buffers of the
+  Disk ROM are where they are expected: from `HIMEM`, 1537 bytes each, one for
+  each drive. Otherwise each drive keeps its own, and the second part goes
+  below the slot routines, 1 280 bytes less of TPA.
+- **Cost, measured** on a 64 KiB MSX1 in fMSX with two drives: `(0006h)`, as
+  a program sees it, goes from `C3D0h` with the Disk ROM kernel to `BCD0h`.
+  The TPA goes from 49 872 to 48 080 bytes.
+- **Installation:** `sys/dos1.c`. The kernel of the Disk ROM stays, with
+  `IO.SYS`, if that is a DOS 2 one, or if ours is not in `MSXDOS.SYS`.
 - **BASIC:** `BASIC` gives the disks back to the Disk ROM kernel, and
   `CALL SYSTEM` installs ours again.
 

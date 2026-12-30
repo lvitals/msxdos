@@ -9,7 +9,7 @@ mode 0
     CPU    : Z80
 
   Operating System:
-    Kernel : Not available
+    Kernel : 3.0 (MSX-DOS 1 mode)
     DOS API: MSX-DOS 1
     Shell  : 3.0 beta 2
 
@@ -18,8 +18,8 @@ mode 0
    Volume in drive A: is MSXDOS
    Directory of A:\
 
-  MSXDOS   SYS      118K 01-01-80
-   118K in 1 file   509K free
+  MSXDOS   SYS      119K 01-01-80
+   119K in 1 file   509K free
   A:\>.
 
 

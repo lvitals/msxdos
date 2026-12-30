@@ -1,5 +1,5 @@
 /* The DOS 1 kernel: MSX-DOS 1 for a machine with 64 KiB and no mapper, where
- * the full kernel does not fit.  IO.SYS puts it in RAM, right below itself,
+ * the full kernel does not fit.  IO.SYS puts it in RAM, in its own place,
  * and leaves to the Disk ROM only the hardware: DSKIO, DSKCHG and GETDPB.
  *
  * Written from the public documentation of the functions and from what
@@ -10,6 +10,7 @@
  * pages 2 and 3: page 1 is of the Disk ROM during a disk call, and page 0 of
  * the BIOS during a BIOS call.  The stack, at its end, must be in page 3
  * (see BDOS); IO.SYS leaves the kernel of the Disk ROM if it would not be.
+ * Nothing of IO.SYS stays in memory with it: it loads COMMAND.COM too (WARM).
  *
  * IY is the FCB and IX the DPB everywhere in the disk part.  Only FAT12, and
  * only the root directory, as in every DOS 1 kernel: COMMAND.COM does the
@@ -928,14 +929,8 @@ SAMEDISK:
 	ld	a,1
 CD_GO:
 	ld	(CDOPEN),a
-	ld	hl,DSKCHG
-	ld	(DRVRTN),hl
-	ld	b,0
-	ld	c,(ix+D_MEDIA)
-	push	ix
-	pop	hl
-	or	a
-	call	DRIVER
+	call	OWNFAT
+	call	ISNEW
 	jr	c,CD_NEW
 	call	FATFLG
 	ld	a,(hl)
@@ -946,18 +941,24 @@ CD_GO:
 	jr	z,CD_MAYBE
 	inc	a
 	jr	z,CD_NEW
+CD_SAME:
+	ld	a,(hl)
+	cp	2			; the buffer was of another drive
+	jr	z,CD_READ
 	or	a
-	ret				; the same
+	ret
 CD_MAYBE:
 	ld	a,(CDOPEN)
 	or	a
-	ret	nz
+	jr	nz,CD_SAME
 	ld	a,(DIRDTY)		; the disk has something to be written:
 	ld	b,a			; it is the same
 	ld	a,(DATDTY)
 	or	b
-	or	(hl)
-	ret	nz
+	jr	nz,CD_SAME
+	ld	a,(hl)
+	dec	a
+	jr	z,CD_SAME
 CD_NEW:
 	call	DROP
 	call	FATFLG
@@ -986,7 +987,64 @@ CD_READ:
 	call	RDSECS
 	pop	hl
 	ld	(hl),0
+	call	FATKNOW
+	ld	(hl),2
 	or	a
+	ret
+
+; The drives share one buffer for the FAT, if IO.SYS could tell the ones of
+; the Disk ROM (SHARED): the rest of them is TPA.  FATOWN is the drive whose
+; FAT is there, and FATKNOWS has for each drive what its state byte will be
+; when it gets the buffer back: FFh, or 2 = to be read, the disk is the same.
+; Z: the FAT of the drive of IX is in its buffer, or it has its own one
+ISOWN:
+	ld	a,(SHARED)
+	or	a
+	ret	z
+	ld	a,(DRIVE)
+	ld	hl,FATOWN
+	cp	(hl)
+	ret
+; the buffer for the drive of IX; the FAT there is written if it must be
+OWNFAT:
+	call	ISOWN
+	ret	z
+	push	af
+	ld	a,(hl)
+	inc	a
+	jr	z,OF_MINE		; the first time
+	dec	a
+	call	SETDPB
+	call	FLFAT
+OF_MINE:
+	pop	af
+	call	SETDPB			; (it changes A)
+	ld	a,(DRIVE)
+	ld	(FATOWN),a
+	call	FATKNOW
+	ld	a,(hl)
+	call	FATFLG
+	ld	(hl),a
+	ret
+; DSKCHG of the drive of IX: B = 1 the same disk, FFh another, 0 unknown;
+; carry: error
+ISNEW:
+	ld	hl,DSKCHG
+	ld	(DRVRTN),hl
+	ld	b,0
+	ld	c,(ix+D_MEDIA)
+	push	ix
+	pop	hl
+	or	a
+	jp	DRIVER
+; HL := the one of the drive in FATKNOWS
+FATKNOW:
+	push	de
+	ld	de,(DRIVE)
+	ld	d,0
+	ld	hl,FATKNOWS
+	add	hl,de
+	pop	de
 	ret
 
 ; HL := the byte that tells the state of the FAT of IX
@@ -1005,8 +1063,13 @@ FATPOS:
 ; what is in memory of the drive of IX is not valid any more
 DROP:
 	push	hl
+	call	FATKNOW
+	ld	(hl),0xFF
+	call	ISOWN
+	jr	nz,DP_DIR
 	call	FATFLG
 	ld	(hl),0xFF
+DP_DIR:
 	ld	a,(DRIVE)
 	ld	hl,DIRDRV
 	cp	(hl)
@@ -1040,10 +1103,20 @@ DA_NEXT:
 ; may be of another one, which SAVEBUF sets and puts back)
 FLUSH:
 	call	SAVEDAT
+	call	ISOWN
+	call	z,FLFAT
+SAVEDIR:
+	ld	hl,DIRDTY
+	jr	SAVEBUF
+SAVEDAT:
+	ld	hl,DATDTY
+	jr	SAVEBUF
+; the FAT of the drive of IX, which is in its buffer
+FLFAT:
 	call	FATFLG
 	ld	a,(hl)
 	dec	a
-	jr	nz,SAVEDIR		; only 1 is to be written
+	ret	nz			; only 1 is to be written
 	ld	(hl),a
 	inc	hl
 	call	FATPOS
@@ -1058,11 +1131,7 @@ FL_FAT:
 	pop	hl
 	dec	c
 	jr	nz,FL_FAT
-SAVEDIR:
-	ld	hl,DIRDTY
-	jr	SAVEBUF
-SAVEDAT:
-	ld	hl,DATDTY
+	ret
 ; a buffer: the flag, the drive, the sector, the address of its address
 SAVEBUF:
 	ld	a,(hl)
@@ -1214,14 +1283,8 @@ AB_GO:
 	jr	c,AB_NODRV
 	push	bc
 	push	de
-	ld	hl,DSKCHG		; a new disk, with another number of
-	ld	(DRVRTN),hl		; sides or sectors: what it is
-	ld	b,0
-	ld	c,(ix+D_MEDIA)
-	push	ix
-	pop	hl
-	or	a
-	call	DRIVER
+	call	ISNEW			; a new disk, with another number of
+					; sides or sectors: what it is
 	pop	de
 	pop	bc
 	pop	af
@@ -1362,11 +1425,8 @@ NEWCLU:
 	dec	bc			; how many there are
 NC_NEXT:
 	inc	hl
-	ld	a,(ix+D_MAXC)
-	sub	l
-	ld	a,(ix+D_MAXC+1)
-	sbc	a,h
-	jr	c,NC_WRAP
+	call	IE_HIGH
+	jr	nc,NC_WRAP
 	ld	a,h
 	or	a
 	jr	nz,NC_TRY
@@ -1631,16 +1691,20 @@ SF_DEV:
 	ld	a,0xFF			; there is no other one
 	ld	(SRNEXT),a
 	call	SF_HEAD
+	call	NEWENT
+	jp	RETA3
+; an entry at DE: NAME and zeros; A := 0
+NEWENT:
 	ld	hl,NAME
 	ld	bc,11
 	ldir
 	ld	b,21
 	xor	a
-SF_ZERO:
+NE_ZERO:
 	ld	(de),a
 	inc	de
-	djnz	SF_ZERO
-	jp	RETA3
+	djnz	NE_ZERO
+	ret
 F_SNEXT:
 	ld	a,(SRDRV)
 	call	SETDPB
@@ -1922,16 +1986,8 @@ CR_FILL:
 	push	af
 	push	hl
 	ex	de,hl
-	ld	hl,NAME
-	ld	bc,11
-	ldir
-	ld	b,21
-	xor	a
+	call	NEWENT
 	ld	(iy+F_EX),a
-CR_ZERO:
-	ld	(de),a
-	inc	de
-	djnz	CR_ZERO
 	call	NOW
 	ld	b,h
 	ld	c,l
@@ -2526,15 +2582,8 @@ TR_FRESH:
 	ret	nz
 	push	hl
 	push	de
-	ld	de,(POS)
-	ld	l,(iy+F_SIZE)
-	ld	h,(iy+F_SIZE+1)
 	scf
-	sbc	hl,de
-	ld	de,(POS+2)
-	ld	l,(iy+F_SIZE+2)
-	ld	h,(iy+F_SIZE+3)
-	sbc	hl,de
+	call	SIZEPOS
 	pop	de
 	pop	hl
 	ret
@@ -2682,18 +2731,22 @@ WRITE:
 	ld	(WRFLAG),a
 	call	TRANSFR
 ; POS is now the end of what was written: the file ends there or after it
+	or	a
+	call	SIZEPOS
+	call	c,SETSIZE
+	res	6,(iy+F_DEV)
+	or	a
+	ret
+; carry: the size of the file - carry is before POS
+SIZEPOS:
 	ld	de,(POS)
 	ld	l,(iy+F_SIZE)
 	ld	h,(iy+F_SIZE+1)
-	or	a
 	sbc	hl,de
 	ld	de,(POS+2)
 	ld	l,(iy+F_SIZE+2)
 	ld	h,(iy+F_SIZE+3)
 	sbc	hl,de
-	call	c,SETSIZE
-	res	6,(iy+F_DEV)
-	or	a
 	ret
 SETSIZE:
 	ld	hl,(POS)
@@ -3149,6 +3202,16 @@ NW_SHIFT:
 	pop	de
 	ret
 
+; The second part, which goes in another place (sys/dos1.c): at 1300h here,
+; for IO.SYS to tell by its page an address of it.  With the usual Disk ROM and
+; two drives, the first goes from CA00h to its slot routines, at DD09h, and
+; the second from E000h to its last FAT buffer, at E596h.  They leave some
+; room there: the drivers of some machines take a few bytes of it.
+; No JR goes from one part to the other.
+PART1_END:
+	.ds	0x12D0-(PART1_END-D1_START)
+	.ds	0x1300-0x12D0
+PART2:
 F_GDATE:
 	call	GETCLK
 	ld	a,(YEAR)
@@ -3354,43 +3417,6 @@ DS_OUT:
 ; ---- in and out of the machine
 
 ; called by IO.SYS, with the kernel of the Disk ROM still at F37Dh
-INSTALL:
-	ld	c,0x0D
-	call	P3BDOS			; it writes what it has
-	ld	hl,VARS			; the variables
-	ld	de,VARS+1
-	ld	bc,VARS_END-VARS-1
-	ld	(hl),0
-	ldir
-	ld	a,1
-	ld	(MONTH),a		; 1-1-1980, without a clock chip
-	ld	(DAY),a
-	ld	a,0xFF
-	ld	(DIRDRV),a
-	ld	(DATDRV),a
-	ld	(SRNEXT),a
-	ld	hl,DIRBUF
-	ld	(DIRBPT),hl
-	ld	hl,DATBUF
-	ld	(DATBPT),hl
-	ld	hl,DRVTBL
-	ld	b,4
-	xor	a
-IN_COUNT:
-	add	a,(hl)
-	inc	hl
-	inc	hl
-	djnz	IN_COUNT
-	cp	8
-	jr	c,IN_DRIVES
-	ld	a,8
-IN_DRIVES:
-	ld	(NDRIVES),a
-	call	DROPALL
-	ld	hl,(P3BDOS+1)
-	ld	(ROMBDOS),hl
-	ld	hl,BDOS
-	ld	(P3BDOS+1),hl
 ; the routines of errors and of CTRL+C, again at each start of COMMAND.COM
 VECTORS:
 	ld	hl,VEC_DISK
@@ -3399,20 +3425,104 @@ VECTORS:
 	ld	(BREAKV),hl
 	ret
 
-; the kernel of the Disk ROM takes over again: BASIC
+; The kernel of the Disk ROM takes over again: BASIC.  Its buffers of the FATs
+; are where this code is: the bytes that say they are not read are written by
+; a copy of RM_STUB, in the sector buffer of the drivers.
 REMOVE:
-	ld	hl,(ROMBDOS)
-	ld	a,h
-	or	l
-	ret	z
-	push	hl
 	call	FLUSHALL
-	pop	hl
+	ld	hl,(ROMBDOS)
 	ld	(P3BDOS+1),hl
 	ld	hl,0
-	ld	(ROMBDOS),hl
+	push	hl			; the end of the list
+	ld	hl,ROMFATS
+	ld	bc,(NDRIVES-1)		; B := NDRIVES
+	ld	c,0
+RM_DRIVE:
+	ld	a,c
+	call	SETDPB
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	(ix+D_FBUF),e
+	ld	(ix+D_FBUF+1),d
+	dec	de
+	push	de
+	inc	c
+	djnz	RM_DRIVE
+	ld	hl,RM_STUB
+	ld	de,(SECBUF)
+	push	de
+	ld	c,RM_STUB_END-RM_STUB
+	ldir
+	ret
+RM_STUB:
+	pop	hl
+	ld	a,h
+	or	l
+	jr	z,RM_ROM
+	ld	(hl),0xFF
+	jr	RM_STUB
+RM_ROM:
 	ld	c,0x0D
 	jp	P3BDOS
+RM_STUB_END:
+
+; The warm start, (0001h): COMMAND.COM is read to 0100h, up to this kernel (it
+; may be longer than the TPA).  WARM1: A = FFh at the first start, for
+; CONFIG.SYS and AUTOEXEC.BAT.
+WARM:
+	xor	a
+WARM1:
+	ld	sp,KSTACK
+	ld	(0x80),a
+	ld	hl,D1_START+6
+	ld	(6),hl
+	ld	hl,CONLINE		; its FCB
+	push	hl
+	ld	d,h
+	ld	e,l
+	inc	de
+	ld	bc,36
+	ld	(hl),b
+	ldir
+	pop	de
+	push	de
+	inc	de
+	ld	hl,CMDNAME
+	ld	c,11
+	ldir
+	pop	de
+	push	de
+	ld	c,0x0F
+	call	BDOS
+	pop	de
+	inc	a
+	jr	z,WM_NONE
+	ld	hl,1			; records of a byte
+	ld	(CONLINE+F_RS),hl
+	ld	h,l
+	ld	l,0
+	ld	(DMA),hl
+	ld	hl,D1_START-0x100
+	ld	c,0x27
+	call	BDOS
+	cp	2			; 0 = read, 1 = end of file
+	jr	nc,WM_NONE
+	ld	a,(RAMAD1)		; (the Disk ROM may be in page 1)
+	ld	h,0x40
+	call	0x24
+	ei
+	jp	0x100
+WM_NONE:
+	ld	hl,CMDNAME
+	call	PRINT
+	call	GETKEY
+	jr	WARM			; another disk, maybe
+CMDNAME:
+	.ascii	"COMMAND COM"
+	.ascii	" not found"
+	.db	13, 10, 0
 
 VEC_DISK:
 	.dw	DISKERR
@@ -3467,6 +3577,10 @@ LNCOL:	.ds	1
 INSFLG:	.ds	1
 NDRIVES: .ds	1
 DRIVE:	.ds	1
+SHARED:	.ds	1
+FATOWN:	.ds	1
+FATKNOWS: .ds	8
+ROMFATS: .ds	16			; the buffers of the Disk ROM
 CALLIY:	.ds	2
 DRVRTN:	.ds	2
 CDOPEN:	.ds	1
@@ -3511,8 +3625,80 @@ DIGITS:	.ds	14
 ROMBDOS: .ds	2
 CONBUF:	.ds	2
 CONLINE: .ds	130
-	.ds	256
-KSTACK:
+; The stack, 256 bytes.  IO.SYS jumps to INSTALL, which is needed only once: it
+; is where the stack will be.  DE = the buffer of the FAT for all the drives,
+; 0: each one has its own.  The stack is not here yet.
 VARS_END:
-	.p2align 8		; whole pages: it ends where IO.SYS starts
+INSTALL:
+	push	de
+	ld	hl,VARS
+	ld	de,VARS+1
+	ld	bc,VARS_END-VARS-1
+	ld	(hl),0
+	ldir
+	ld	a,1
+	ld	(MONTH),a		; 1-1-1980, without a clock chip
+	ld	(DAY),a
+	ld	a,0xFF
+	ld	(DIRDRV),a
+	ld	(DATDRV),a
+	ld	(SRNEXT),a
+	ld	(FATOWN),a
+	ld	hl,DIRBUF
+	ld	(DIRBPT),hl
+	ld	hl,DATBUF
+	ld	(DATBPT),hl
+	ld	hl,DRVTBL
+	ld	b,4
+	xor	a
+IN_COUNT:
+	add	a,(hl)
+	inc	hl
+	inc	hl
+	djnz	IN_COUNT
+	cp	8
+	jr	c,IN_DRIVES
+	ld	a,8
+IN_DRIVES:
+	ld	(NDRIVES),a
+	ld	b,a
+	pop	de
+	ld	a,d
+	ld	(SHARED),a
+	ld	hl,ROMFATS
+	ld	c,0
+IN_FAT:
+	ld	a,c
+	call	SETDPB
+	ld	a,(ix+D_FBUF)
+	ld	(hl),a
+	inc	hl
+	ld	a,(ix+D_FBUF+1)
+	ld	(hl),a
+	inc	hl
+	ld	a,d
+	or	a
+	jr	z,IN_OWN
+	ld	(ix+D_FBUF),e
+	ld	(ix+D_FBUF+1),d
+IN_OWN:
+	push	hl
+	call	FATFLG
+	ld	(hl),0xFF
+	pop	hl
+	inc	c
+	djnz	IN_FAT
+	call	DROPALL
+	ld	hl,(P3BDOS+1)
+	ld	(ROMBDOS),hl
+	ld	hl,BDOS
+	ld	(P3BDOS+1),hl
+	call	VECTORS
+	ld	hl,WARM
+	ld	(1),hl
+	ld	a,0xFF
+	jp	WARM1
+INSTALL_END:
+	.ds	256-(INSTALL_END-INSTALL)
+KSTACK:
 __endasm;

@@ -55,6 +55,8 @@
 #define RD_PAGES	3	/* pages of the TPA top it takes */
 
 /* The DOS 1 kernel (kernel/dos1), a page start: its entries */
+#define D1K_PART1	0x12D0	/* its first part, at most */
+#define D1K_PART2	0x1300	/* where the second one is in the image */
 #define D1K_ENTRY	6	/* the DOS entry, for (0006h) */
 #define D1K_REMOVE	9	/* before BASIC: the Disk ROM takes over */
 #define D1K_INSTALL	12

@@ -3,6 +3,7 @@
  * directory or of the root. */
 #include "sh.h"
 #include "command_version.h"
+#include "../../kernel/version.h"
 #include <string.h>
 
 /* The DOS 1 part of COMMAND.COM, linked on its own at 0100h and appended
@@ -456,6 +457,9 @@ dec(u8 v)
 	putnum(v, 1);
 }
 
+extern u16 d1kernel;	/* the DOS 1 kernel of this system, a page; 0: the
+			 * one of the Disk ROM */
+
 static void
 c_ver(void)
 {
@@ -493,7 +497,12 @@ c_ver(void)
 	puts1("  Kernel : ");
 	if(asks)
 		dosver();
-	if(asks && dv_ix >> 8 == 1) {
+	if(d1kernel) {		/* the same system, its DOS 1 kernel */
+		dec(MAIN_MSXDOS_VERSION);
+		putch('.');
+		dec(SEC_MSXDOS_VERSION_HIGH);
+		puts1(" (MSX-DOS 1 mode)");
+	} else if(asks && dv_ix >> 8 == 1) {
 		dec((u8)dv_ix);
 		putch('.');
 		dec((u8)(dv_iy >> 8));
@@ -545,9 +554,6 @@ c_pause(void)
  * command interpreter and by MSXDOS.SYS on an error path. */
 void basic_go(void);
 void d1vectors(void);
-extern u16 d1kernel;	/* the DOS 1 kernel of this system, a page; 0: the
-			 * one of the Disk ROM */
-
 /* BASIC [file]: the Disk ROM enters BASIC as from DOS, running the file
  * named in the command tail at 0080h, if any */
 static void

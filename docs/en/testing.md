@@ -118,6 +118,7 @@ make -n test | grep -c '\.ok'
 | `prog.msx1`, `prog.msx2` | both | A C program (`tests/args.c`) receives its arguments, through FCB commands in DOS 1 mode and through the full kernel on MSX2. |
 | `batch.msx1` | MSX1 | A batch file with `IF`, `FOR` and `GOTO` (`tests/files/TEST.BAT`). |
 | `dos1-fn.msx1` | MSX1 64 KiB | Every function of the DOS 1 kernel, normal and error cases (`tests/dos1fn.c`), and the FAT and directory it leaves. |
+| `dos1-two.msx1` | MSX1 64 KiB | Two files that grow in turns, one in each drive, which share the FAT buffer; then both are compared, and the copies of each FAT. |
 | `dos1-error.msx1` | MSX1 64 KiB | A disk error in DOS 1 mode: the error routine of a program (retry, ignore), and the kernel's own (Retry, Abort). |
 | `dos1-break-own`, `dos1-break-rom` | MSX1 64 KiB | CTRL+C in DOS 1 mode, on our kernel and on the Disk ROM's when ours is not there. |
 | `dos1-basic.msx1` | MSX1 64 KiB | DOS and BASIC write to the same disk, with `BASIC` and `CALL SYSTEM` between them. |
