@@ -1,13 +1,11 @@
 #include "kernel.h"
 
 __asm
-	.globl	Q_PS_GET_EMU, Q_PS_SCREEN, Q_F_PSOPS, Q_CEMUKILL
+	.globl	Q_PS_SCREEN, Q_F_PSOPS
 	.globl	Q_CSETSCREEN, Q_CALL_EXTRA
 	.text
 /* Persistent storage: a small non-volatile area offered by the master */
-/* controller, where msxdos keeps the pointer to */
-/* the emulation data file for the persistent disk emulation mode, and the */
-/* screen parameters. */
+/* controller, where msxdos keeps the screen parameters. */
 
 /* The data lives in the first sector of the file _MSXDOS.PSF, in the root */
 /* directory of the first partition (or of the partitionless filesystem) of the */
@@ -26,9 +24,7 @@ __asm
 /* +7:  Size of the data, including the signature and the checksum (2 bytes) */
 /* +9:  Data format version */
 /* +10: Reserved, FFFFh (2 bytes: the boot key inverters of Nextor) */
-/* +12: Persistent emulation: device number (0 or FFh = no emulation) */
-/* +13: Persistent emulation: absolute sector number (4 bytes) */
-/* +17: Persistent emulation: emulation flags */
+/* +12: Reserved, zero (6 bytes: the disk emulation of Nextor) */
 /* +18: Items stored, bit 0 = screen parameters (see CSETSCREEN) */
 /* +19: Screen parameters (5 bytes, see PS_SCREEN) */
 /* +24: Checksum: the sum of all the "size" bytes, this one included, is zero */
@@ -74,13 +70,6 @@ __asm
 _SDK_VAR_MACRO = 1
 
 #endif
-
-/* Emulation flags that force a boot key when the emulation session starts */
-/* (the flags byte is documented in const.inc, see EF_*) */
-
-EF_FORCE_CTRL = 3	/* Disable the ghost floppy drive */
-EF_FORCE_SHIFT = 4	/* Disable the MSX-DOS kernels */
-EF_FORCE_7 = 6	/* Disable the built-in firmware */
 
 /* Offsets in a FAT boot sector */
 
@@ -229,8 +218,7 @@ DPBTBL_DOS1 = 0xF355	/* MSX-DOS 1: table of pointers to DPBs */
 DIRBUF_DOS1 = 0xF246	/* MSX-DOS 1: drive of the directory sector buffer */
 DATBUF_DOS1 = 0xF241	/* MSX-DOS 1: drive of the data sector buffer */
 
-EMU_RAM_ADDRESS = 0xA000	/* One-time emulation pointer, see partit.c */
-PSGE_CTX_OFFSET = 100	/* PS_GET_EMU: where in BUF the work area goes */
+PSS_CTX_OFFSET = 100	/* PS_SCREEN: where in BUF the work area goes */
 
 /* For the screen parameters */
 
@@ -250,53 +238,6 @@ RG9SAV = 0xFFE8	/* Saved copy of VDP register 9 */
 RG18SAV = 0xFFF1	/* Saved copy of VDP register 18 */
 CLOCK_ADDR = 0xB4	/* Ports of the clock chip */
 CLOCK_DATA = 0xB5
-
-/* PS_GET_EMU: get the pointer for the persistent disk emulation mode. */
-
-/* This is called by the master kernel once its driver is initialized. */
-/* The storage isn't read if the "0" key was pressed at boot time. */
-
-/* Returns:  A    = Device number, 0 if there's no pointer */
-/* HLDE = Absolute sector number of the emulation data file */
-/* B    = Emulation flags */
-/* Corrupts: AF, BC, DE, HL, IX, IY, AF', BC', DE', HL' */
-
-Q_PS_GET_EMU:
-
-/* The work area isn't allocated in the stack here: when booting */
-/* straight in MSX-DOS 1 mode the stack is small at this point */
-/* and sits right above memory that is in use. */
-
-	ld	hl,BUF+PSGE_CTX_OFFSET
-	call	PS_INIT_CTX
-	call	PS_SET_MASTER
-
-	ld	a,(BOOTKEYS)
-	rrca
-	jr	c,PSGE_NONE
-
-	call	PS_READ_DATA
-	jr	nz,PSGE_NONE
-
-	call	PS_IY_BUF
-	ld	a,(iy+PSD_EMU_DEVICE)
-	or	a
-	jr	z,PSGE_NONE
-	inc	a
-	jr	z,PSGE_NONE
-
-	ld	e,(iy+PSD_EMU_SECTOR)
-	ld	d,(iy+PSD_EMU_SECTOR+1)
-	ld	l,(iy+PSD_EMU_SECTOR+2)
-	ld	h,(iy+PSD_EMU_SECTOR+3)
-	ld	b,(iy+PSD_EMU_FLAGS)
-	ld	a,(iy+PSD_EMU_DEVICE)
-	jr	PSGE_END
-
-PSGE_NONE:
-	xor	a
-PSGE_END:
-	ret
 
 /* PS_SCREEN: apply the screen parameters kept in the persistent storage. */
 
@@ -326,9 +267,11 @@ PSGE_END:
 
 Q_PS_SCREEN:
 
-/* Same work area as PS_GET_EMU, and for the same reasons */
+/* The work area isn't allocated in the stack here: when booting */
+/* straight in MSX-DOS 1 mode the stack is small at this point */
+/* and sits right above memory that is in use. */
 
-	ld	hl,BUF+PSGE_CTX_OFFSET
+	ld	hl,BUF+PSS_CTX_OFFSET
 	call	PS_INIT_CTX
 	call	PS_SET_MASTER
 
@@ -2064,32 +2007,6 @@ PSTOR_NONE_S:
 	.db	13, 10, 0
 PS_CRLF_S:
 	.db	13, 10, 0
-/* CALL EMUKILL - Remove the pointer for the persistent disk emulation mode */
-
-Q_CEMUKILL:
-	ld	de,0
-	call	PSCALL_OPEN
-	jr	c,PSCALL_CLOSE
-
-	bit	PSF_VALID,(ix+PSC_FLAGS)
-	jr	z,PSCALL_CLOSE
-	call	PS_IY_BUF
-	ld	a,(iy+PSD_EMU_DEVICE)
-	or	a
-	jr	z,PSCALL_CLOSE
-	inc	a
-	jr	z,PSCALL_CLOSE
-
-	xor	a
-	ld	(iy+PSD_EMU_DEVICE),a
-	ld	(iy+PSD_EMU_SECTOR),a
-	ld	(iy+PSD_EMU_SECTOR+1),a
-	ld	(iy+PSD_EMU_SECTOR+2),a
-	ld	(iy+PSD_EMU_SECTOR+3),a
-	ld	(iy+PSD_EMU_FLAGS),a
-	call	PSCALL_SAVE
-/* Continues in PSCALL_CLOSE */
-
 /* Free the stack space allocated by PSCALL_OPEN */
 /* and return to the BASIC interpreter. */
 
@@ -2523,27 +2440,13 @@ Q_CALL_EXTRA:
 	ld	de,SETSCREEN_NAME
 	ld	b,SETSCREEN_NAME_END-SETSCREEN_NAME
 	call	PS_COMPARE
-	jr	z,CALL_EXTRA_SS
-	ld	hl,PROCNM
-	ld	de,EMUKILL_NAME
-	ld	b,EMUKILL_NAME_END-EMUKILL_NAME
-	call	PS_COMPARE
 	pop	hl
 	scf
 	ret	nz
-	call	Q_CEMUKILL
-	or	a
-	ret
-CALL_EXTRA_SS:
-	pop	hl
 	call	Q_CSETSCREEN
 	or	a
 	ret
 
-EMUKILL_NAME:
-	.ascii	"EMUKILL"
-	.db	0
-EMUKILL_NAME_END:
 SETSCREEN_NAME:
 	.ascii	"SETSCREEN"
 	.db	0
@@ -2697,7 +2600,7 @@ PS_FRESH_DATA:
 	.dw	PSD_MIN_SIZE
 	.db	PSD_FORMAT_VERSION
 	.dw	0xFFFF	/* Inverters not configured */
-	.db	0, 0, 0, 0, 0, 0	/* No emulation pointer */
+	.db	0, 0, 0, 0, 0, 0	/* Reserved */
 	.db	0	/* No items */
 	.db	0, 0, 0, 0, 0	/* Screen parameters */
 	.db	0	/* Checksum */

@@ -1,0 +1,107 @@
+# FAT32: projeto
+
+Como o FAT32 vai entrar no kernel. **Nada disto está no kernel ainda:** hoje
+ele recusa um volume FAT32. O que existe é o `mkdsk -part32`, que cria imagens
+de teste, e o `dostool fatcheck`, que as confere.
+
+Fora do escopo: nomes longos (só o nome 8.3 aparece), exFAT, o kernel DOS 1 e
+setores que não sejam de 512 bytes.
+
+## Espaço
+
+Bytes livres em cada banco do kernel:
+
+| Banco | Livre | Uso para o FAT32 |
+|---|---|---|
+| 1 | 3847 | |
+| 2 | 2913 | FAT, buffers, diretórios e arquivos: só o que roda em todo acesso |
+| 3 | 10899 | nenhum: guarda o FDISK, que é copiado para a página 2 |
+| 4 | 3261 | contagem do espaço livre, `_GETCLUS`, FSInfo, DPB do MSX |
+| 6 | 3436 | leitura do BPB (`NEW_UPB6`), `FORMAT` |
+
+Se o banco 2 encher, `CLEAN_DISK`/`DIRTY_DISK` e `Q_FAT_INIT` vão primeiro
+para o banco 4, porque rodam pouco.
+
+As estruturas abaixo ficam no segmento de dados do kernel, no mapper, e por
+isso não tiram nada da TPA.
+
+## Clusters de 32 bits
+
+- **Nos registradores,** o cluster continua em `DE` (ou `BC`), e uma variável
+  nova, `CLU_HI`, guarda a sua palavra alta, na entrada e na saída de
+  `Q_FAT_LOOKUP`, `Q_CLU_TO_SEC`, `Q_FAT__SET`, `Q_AL_CLUSTERS` e
+  `Q_FR_CHAIN`. Em FAT12 e FAT16 essas rotinas não olham para ela: esses
+  caminhos só ganham um teste do tipo do volume.
+- **Fim da cadeia:** `DE` = `FFFFh` e `CLU_HI` = `FFFFh`. Em FAT32 o `FFFFh`
+  sozinho é a metade baixa de um cluster válido (`1FFFFh`), e por isso todo
+  teste de cluster negativo precisa olhar as duas.
+- **Nas estruturas,** nenhum campo muda de lugar. As palavras altas vão para
+  lugares novos:
+
+| Estrutura | Onde |
+|---|---|
+| Descritor de unidade | Posições 106 a 127, no lugar dos campos do arquivo montado (`UD_MOUNT_*`) |
+| Arquivo aberto (`FAB_*`) | No fim; cresce de 55 para 66 bytes |
+| FIB | Bytes 56 a 63, hoje sem uso |
+| FCB | Em campos que mudam de significado, veja abaixo |
+
+Uma imagem montada tem no máximo 65535 setores, pouco para ser FAT32: um
+descritor nunca precisa dos dois usos das posições 106 a 127. Todos os
+descritores passam a ter 128 bytes, em vez de 106. Os 22 bytes são:
+
+| Tamanho | Campo |
+|---|---|
+| 4 | Setores por FAT |
+| 2 | Primeiro setor de dados, palavra alta |
+| 2 | Quantidade de clusters, palavra alta |
+| 4 | Cluster da raiz |
+| 2 | Cluster do diretório atual, palavra alta |
+| 2 | Próximo cluster a alocar, palavra alta |
+| 2 | Setor do FSInfo |
+| 4 | Quantidade de clusters livres |
+
+A FAT ativa, quando o espelhamento está desligado, fica em
+`UD_FIRST_ROOT_DIR_SECTOR`, que não tem uso em FAT32.
+
+No FIB não cabe tudo: os bytes 56 a 59 guardam o primeiro cluster da entrada,
+60 e 61 a palavra alta de `DE_START`, e 62 e 63 a de `DE_CLUSTER`. O `_FNEXT`
+recalcula o próximo cluster e o setor a partir deles.
+
+Um FCB não tem byte livre. Em FAT32 o seu primeiro cluster ocupa as posições
+26 a 29, e o cluster do diretório, 24, 25, 30 e 31. A posição já alcançada na
+cadeia, que ficava ali, vai para uma variável do kernel, que a guarda para o
+último FCB usado. Com outro FCB a cadeia é seguida desde o começo.
+
+## O diretório raiz
+
+A marca da raiz continua: um cluster negativo em
+`UD_CURRENT_DIR_FIRST_CLUSTER`, `DE_START` e `FAB_FIRST_DIR_CLUSTER`. Só o
+`Q_DI_FIRST` a troca pelo cluster da raiz, e daí em diante a raiz é lida como
+um subdiretório. Todos os testes de raiz existentes continuam valendo, e `..`
+com cluster 0 ainda quer dizer raiz. O que precisa mudar é o código que supõe
+que a raiz não cresce.
+
+## Maior volume
+
+Os setores passam de 24 para 32 bits, e o limite fica sendo o da tabela de
+partições: 2 TB. O descritor de buffer ganha um byte, antes dos dados. Isso
+não gasta RAM, porque os 523 bytes já eram arredondados para 524. A distância
+entre as cópias da FAT não cabe no byte dela, e é lida do descritor de
+unidade. Os drivers já recebem setores de 32 bits.
+
+## Compatibilidade
+
+A regra: **um programa que não conhece FAT32 recebe um erro ou um valor
+limitado, e nunca um cluster truncado.**
+
+| Função | Em FAT32 |
+|---|---|
+| `_ALLOC` | Total e livres limitados a `FFFEh`, ou aos valores reduzidos com o `RALLOC` ligado. O setor da FAT é o real. |
+| `_DSPACE` | Exato: já devolve 32 bits |
+| `_DPARM` | Entradas da raiz, setores por FAT e primeiro setor da raiz são 0. Primeiro setor de dados e maior cluster são `FFFFh` se não couberem. O total de setores (+24, 32 bits) é exato. O tipo (+28) é 2. |
+| `_GETCLUS` | Erro `.NDOS`, como hoje. Com o bit 7 do número da unidade ligado, o programa diz que conhece FAT32: +12 e +13 do buffer guardam a palavra alta do cluster na entrada, e a do valor lido na saída; +14 e +15, a palavra alta do setor da FAT. O bit 5 dos indicadores quer dizer FAT32. |
+| FIB, bytes 19 e 20 | O primeiro cluster, se couber, ou `FFFFh`. O kernel usa os bytes 56 a 59. |
+| `_RDABS`, `_WRABS` | Só os primeiros 65536 setores, como em FAT16. `_RDDRV` e `_WRDRV` alcançam todos. |
+
+Até a fase de escrita terminar, gravar em FAT32 falha com o erro de disco
+protegido.

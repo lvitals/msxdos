@@ -329,7 +329,7 @@ and starts the same `COMMAND.COM` (`tests/basic-roundtrip.*`,
 `tests/basic-dsk.*`).
 
 Some kernel `CALL` statements also work as shell commands, without `CALL`:
-`FDISK`, `MAPDRVL`, `LOCKDRV`, `IDRIVER`, `UDRIVER`, `EMUKILL`,
+`FDISK`, `MAPDRVL`, `LOCKDRV`, `IDRIVER`, `UDRIVER`,
 `SETSCREEN`, `CURDRV` and `MSXDOS` (`command/tables.c`, `KCALLTAB`). The
 shell enters BASIC with `_NAME(...)` in the buffer at `80h`. The kernel runs
 the line without a title or a screen clear, and returns to DOS as

@@ -18,7 +18,7 @@
  *                                  board wired that way
  *   dostool sparse megabytes file  create a disk image of that size, all
  *                                  zeros, without writing its blocks
- *   dostool fatcheck image [n]     validate FAT12/FAT16 and print free KB;
+ *   dostool fatcheck image [n]     validate FAT12/16/32 and print free KB;
  *                                  on a disk with an MBR, its partition
  *                                  n (default 1): the primary ones, then
  *                                  those of the extended partition
@@ -386,6 +386,7 @@ struct Fat {
 	long len;
 	unsigned reserved, nfats, spf, rootents, rootsec, rootsecs;
 	unsigned spc, datasec, clusters, fat16;
+	unsigned fat32, root;		/* root: its first cluster in FAT32 */
 };
 
 static unsigned
@@ -405,6 +406,8 @@ fatentry(Fat *f, unsigned c)
 {
 	unsigned o, v;
 
+	if(f->fat32)			/* the top 4 bits are reserved */
+		return (unsigned)le32(f->fat + c * 4UL) & 0x0FFFFFFF;
 	if(f->fat16) {
 		o = c * 2;
 		return le16(f->fat + o);
@@ -417,7 +420,7 @@ fatentry(Fat *f, unsigned c)
 static int
 iseof(Fat *f, unsigned c)
 {
-	return c >= (f->fat16 ? 0xFFF8U : 0xFF8U);
+	return c >= (f->fat32 ? 0x0FFFFFF8U : f->fat16 ? 0xFFF8U : 0xFF8U);
 }
 
 static void checkdir(Fat *, unsigned, unsigned);
@@ -427,7 +430,7 @@ chain(Fat *f, unsigned first, unsigned bytes, int directory)
 {
 	unsigned c = first, n = 0, need;
 
-	need = bytes ? (bytes + f->spc * 512 - 1) / (f->spc * 512) : 0;
+	need = (unsigned)((bytes + f->spc * 512UL - 1) / (f->spc * 512));
 	while(c >= 2 && c < f->clusters + 2) {
 		unsigned next;
 
@@ -465,6 +468,8 @@ entries(Fat *f, const unsigned char *p, unsigned count, unsigned depth)
 		if(p[0] == '.' && (p[1] == ' ' || p[1] == '.'))
 			continue;
 		first = le16(p + 26);
+		if(f->fat32)
+			first |= le16(p + 20) << 16;
 		size = (unsigned)le32(p + 28);
 		if(p[11] & 0x10)
 			checkdir(f, first, depth + 1);
@@ -480,10 +485,10 @@ checkdir(Fat *f, unsigned first, unsigned depth)
 
 	chain(f, first, 0, 1);
 	while(c >= 2 && c < f->clusters + 2) {
-		unsigned sec = f->datasec + (c - 2) * f->spc;
+		unsigned long sec = f->datasec + (unsigned long)(c - 2) * f->spc;
 		unsigned next = fatentry(f, c);
 
-		entries(f, f->disk + (long)sec * 512, f->spc * 16, depth);
+		entries(f, f->disk + sec * 512, f->spc * 16, depth);
 		if(iseof(f, next))
 			break;
 		c = next;
@@ -519,6 +524,28 @@ partstart(const unsigned char *d, long len, int n)
 	return -1;
 }
 
+/* The boot sector of a FAT32 volume, its copy and the FSInfo */
+static void
+fat32check(Fat *f)
+{
+	const unsigned char *b = f->disk, *i;
+	unsigned info = le16(b + 0x30), copy = le16(b + 0x32);
+
+	if(f->rootents != 0 || le16(b + 0x2A) != 0)
+		fail("invalid FAT32 boot sector", f->path);
+	f->root = (unsigned)le32(b + 0x2C);
+	if(f->root < 2 || f->root >= f->clusters + 2)
+		fail("invalid root cluster", f->path);
+	if(copy != 0 && copy != 0xFFFF && (copy >= f->reserved || memcmp(b, b + copy * 512, 512)))
+		fail("the copy of the boot sector differs", f->path);
+	if(info != 0 && info != 0xFFFF) {
+		i = b + info * 512;
+		if(info >= f->reserved || le32(i) != 0x41615252UL || le32(i + 484) != 0x61417272UL ||
+		   le16(i + 510) != 0xAA55)
+			fail("invalid FSInfo sector", f->path);
+	}
+}
+
 static int
 fatcheck(const char *path, int part)
 {
@@ -535,7 +562,7 @@ fatcheck(const char *path, int part)
 	if((fd = open(path, O_RDONLY)) < 0 || fstat(fd, &st) < 0)
 		fail(strerror(errno), path);
 	size = st.st_size;
-	image = size > 0 ? mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+	image = size > 0 ? mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
 	close(fd);
 	if(image == MAP_FAILED)
 		fail("cannot map the image", path);
@@ -560,6 +587,8 @@ fatcheck(const char *path, int part)
 	if(total == 0)
 		total = (unsigned)le32(f.disk + 32);
 	f.spf = le16(f.disk + 22);
+	if(f.spf == 0)
+		f.spf = (unsigned)le32(f.disk + 36);
 	if(f.nfats == 0 || f.spf == 0 || total == 0 || (long)total * 512 > f.len)
 		fail("invalid FAT geometry", path);
 	f.rootsec = f.reserved + f.nfats * f.spf;
@@ -569,9 +598,16 @@ fatcheck(const char *path, int part)
 		fail("invalid data area", path);
 	f.clusters = (total - f.datasec) / f.spc;
 	f.fat16 = f.clusters >= 4085;
+	f.fat32 = f.clusters >= 65525;
+	if(f.fat32 != (le16(f.disk + 22) == 0))
+		fail("the FAT type does not match the cluster count", path);
+	if(((unsigned long)f.clusters + 2) * (f.fat32 ? 8 : f.fat16 ? 4 : 3) > f.spf * 1024UL)
+		fail("the FAT is too small", path);
+	if(f.fat32)
+		fat32check(&f);
 	f.fat = f.disk + (long)f.reserved * 512;
 	for(i = 1; i < f.nfats; i++)
-		if(memcmp(f.fat, f.fat + (long)i * f.spf * 512, f.spf * 512))
+		if(memcmp(f.fat, f.fat + (long)i * f.spf * 512, f.spf * 512L))
 			fail("FAT copies differ", path);
 	/* entry 0 holds the media byte, entry 1 the end of a chain */
 	if((fatentry(&f, 0) & 0xFF) != f.disk[21] || fatentry(&f, 1) == 0)
@@ -579,7 +615,10 @@ fatcheck(const char *path, int part)
 	f.used = calloc(f.clusters + 2, 1);
 	if(f.used == NULL)
 		fail("out of memory", path);
-	entries(&f, f.disk + (long)f.rootsec * 512, f.rootents, 0);
+	if(f.fat32)
+		checkdir(&f, f.root, 0);
+	else
+		entries(&f, f.disk + (long)f.rootsec * 512, f.rootents, 0);
 	for(i = 2; i < f.clusters + 2; i++) {
 		unsigned v = fatentry(&f, i);
 
@@ -588,8 +627,16 @@ fatcheck(const char *path, int part)
 		else if(!f.used[i])
 			fail("lost cluster", path);
 	}
-	printf("%s: FAT%u, %u KB free, %u clusters\n", path,
-	       f.fat16 ? 16 : 12, freec * f.spc / 2, f.clusters);
+	if(f.fat32) {
+		unsigned info = le16(f.disk + 0x30), n = 0xFFFFFFFFU;
+
+		if(info != 0 && info != 0xFFFF)
+			n = (unsigned)le32(f.disk + info * 512 + 488);
+		if(n != 0xFFFFFFFFU && n != freec)
+			fail("wrong free cluster count in the FSInfo", path);
+	}
+	printf("%s: FAT%u, %lu KB free, %u clusters\n", path,
+	       f.fat32 ? 32 : f.fat16 ? 16 : 12, (unsigned long)freec * f.spc / 2, f.clusters);
 	free(f.used);
 	munmap(image, size);
 	return 0;

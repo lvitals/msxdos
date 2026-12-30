@@ -123,7 +123,7 @@ e `firmware/sdmapper.c` e `firmware/sunrise.c` têm as partes de hardware.
   apaga diretórios e arquivos, copia, junta e corta arquivos, preenche
   imagens até um tamanho, gera os cabeçalhos C com o código do MBR e do setor
   de boot, empacota o `HELP.LIB`, confere limites de tamanho e referências
-  entre bancos, valida imagens FAT12/FAT16 (`fatcheck`), compara a tela de um
+  entre bancos, valida imagens FAT12/16/32 (`fatcheck`), compara a tela de um
   teste com a esperada (`same`) e roda o emulador com limite de tempo (`run`).
 - Os limites de tamanho são erros de build: o kernel tem de caber nos
   bancos, a área de trabalho da página 3 não pode crescer, e o setor de boot

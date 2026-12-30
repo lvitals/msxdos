@@ -4,4 +4,4 @@ CONCLUS file
 
 Tells whether the file is stored in
 consecutive clusters (needed by disk
-images used for emulation).
+images mounted with MAPDRV).

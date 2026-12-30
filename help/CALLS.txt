@@ -14,13 +14,12 @@ USR(addr[,regs])  machine code
 CURDRV, DRVINFO, DRIVERS
 MSXDOS    version and the list
 IDRIVER(...), UDRIVER(...)
-EMUKILL
 SETSCREEN([items])
 
 Without parameters, a CALL that needs
 them shows its own help. In MSX-DOS,
 FDISK, MAPDRVL, LOCKDRV, IDRIVER,
-UDRIVER, EMUKILL, SETSCREEN, CURDRV
+UDRIVER, SETSCREEN, CURDRV
 and MSXDOS are commands too
 (their HELP); SYSTEM, CHDRV and USR
 only make sense in BASIC.

@@ -183,13 +183,6 @@
 #define UFM_GL		0x40
 #define UFM_RD		0x80
 
-#define EF_50HZ		1	/* Set => force 50Hz screen mode when entering emulation mode */
-#define EF_60HZ		2	/* Set => force 60Hz screen mode when entering emulation mode */
-#define EF_R800		5	/* Set => boot the emulation in R800 mode (turbo R only) */
-
-#define EFM_HZ		6
-#define EFM_KERNEL	0x26
-
 #define NUMKEYS		0xFCBB
 
 #define HLP_MAPDRV	0

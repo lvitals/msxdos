@@ -9,8 +9,6 @@ __asm
 	.globl	Q_F_DRVRO, DRVRO_UNMAP_DRIVES, Q_CTIMI_RAM, Q_COEM_RAM, Q_CBAS_DRV, Q_CBAS_ALL
 	.text
 start:
-EMU_RAM_ADDRESS = 0xA000
-
 DISKID = 0xFD99
 
 DO_CHPUT:
@@ -472,12 +470,6 @@ Q_AUTODRV:
 /* another one for DOS 2, since the processing done in both cases is */
 /* quite different. */
 
-/* In both DOS 1 and DOS 2 modes AUTO_ASSIGN (or AUTO_ASPART) is called with A=1. */
-/* This causes the root directory of primary partitions to be scanned */
-/* for a file named NEXT_DSK.DAT (only if the current controller is the */
-/* primary controller); if found and its contents are valid, the whole */
-/* assignment procedure is aborted and we enter disk emulation mode. */
-
 /* We disable the PROMPT routine temporarily while AUTODRV runs, */
 /* since we don't want it to be run when devices are read to search for partitions. */
 /* The prompt routine is disabled by placing two INC SP instructions */
@@ -515,9 +507,6 @@ AUTODRV_NO_PS:
 	ret
 
 _AUTODRV:
-	ld	hl,0
-	add	hl,sp
-	ld	(SPSAVE),hl
 	ld	a,(DOS_VER)
 	or	a
 	jp	nz,AUTODRV_DOS2
@@ -614,11 +603,8 @@ AUTODRV_DRVLOOP:
 	push	ix
 	pop	hl
 
-	ld	d,1
+	ld	d,0
 	call	AUTO_ASSIGN
-	cp	2	/* Did we enter disk emulation mode? */
-	jr	z,AUTOD_EMU	/* Yes: discard everything else and return */
-
 	ld	hl,(KERNEX_DOS1)
 	inc	(hl)	/* Increment size of table */
 	pop	ix
@@ -701,12 +687,8 @@ AUTOD_OKNEX:
 
 	push	ix
 	pop	hl
-	ld	d,1
+	ld	d,0
 	call	AUTO_ASSIGN
-
-	cp	2	/* Did we enter disk emulation mode? */
-	jr	z,AUTOD_EMU	/* Yes: discard everything else and return */
-/* (note that we'll enter DOS 1 mode after returning) */
 
 	pop	hl	/* Pointer in UNIT_TAB */
 	or	a
@@ -733,13 +715,6 @@ AUTOD_OK:
 	pop	bc
 	djnz	AUTOD_LOOP
 	jr	SETNUMDRV
-
-/* --- We entered disk emulation mode, so return immediately */
-
-AUTOD_EMU:
-	ld	hl,(SPSAVE)	/* (note that we'll enter DOS 1 mode after returning) */
-	ld	sp,hl
-	ret
 
 /* This routine sets the NUMDRV variable according to the number */
 /* of existing unit descriptors. It is called after any drive letter to */
@@ -813,15 +788,13 @@ SETNUMD_NOUD:
 /* DOS 1 mode: */
 /* Address of entry in msxdos drives table, must have UD_SLOT set */
 /* B = Device number (AUTO_ASPART only) */
-/* D  = 0: Do NOT try to enter disk emulation mode */
-/* 1: Enter disk emulation mode if possible */
+/* D  = 0, or */
 /* 4 (AAFLAG_ACTIVE_ONLY): Assign only partitions that have the active */
 /* flag set (no inactive partition, no MBR, no fallback device) */
 
 /* Output: A  = Error code */
 /* 0: Ok */
 /* 1: No suitable device/partition found */
-/* 2: Disk emulation mode was entered */
 
 /* CURR = current device/partition being examined */
 /* CAND = candidate device/partition, will be assigned if no one has the active flag set in status byte */
@@ -853,7 +826,6 @@ AAD_FALLBACK_FLAGS = 25
 
 AAD_SIZE = 26
 
-AAFLAG_ENTER_EMU_MODE = 0
 AAFLAG_ACTIVE_ONLY = 2
 AAFLAG_IS_AUTOASPART = 7
 
@@ -919,23 +891,6 @@ END_AUTO_COMMON:
 	ret
 
 AUTO_COMMON2:
-	bit	0,d
-	jr	z,AUTO_NOEMU
-	push	bc
-	push	de
-	push	hl
-	xor	a
-	call	TRY_RAM_EMU
-	or	a
-	call	z,TRY_PS_EMU
-	pop	hl
-	pop	de
-	pop	bc
-	or	a
-	ld	a,2
-	ret	nz
-AUTO_NOEMU:
-
 	bit	7,d
 	jr	z,AUTO_COMMON3
 
@@ -1456,81 +1411,6 @@ AA_CHECK_MAP_IN_USE:
 	pop	ix
 	ret
 
-/* Try to enter emulation mode from the pointer in the persistent storage */
-/* of the master controller (see pstor.c in bank 6) */
-/* Returns A=1 on success, 0 on failure */
-
-TRY_PS_EMU:
-	push	ix
-	ld	ix,PS_GET_EMU
-	ld	a,6
-	call	CALBNK
-	or	a
-	jr	z,TRY_PS_EMU_END
-
-	push	af
-	ld	a,b	/* Emulation flags, */
-	ld	(EMU_FLAGS),a	/* GO_EMU resolves the effective value */
-	ld	a,(MASTER_SLOT)
-	ld	c,a
-	ld	b,0xFF	/* The master disk ROM is never a RAM driver */
-	pop	af
-	call	GO_EMU
-
-TRY_PS_EMU_END:
-	pop	ix
-	ret
-
-/* Try to enter emulation mode from data in RAM */
-/* Returns A=1 on success, 0 on failure */
-
-TRY_RAM_EMU:
-	call	GET_P2
-	ld	b,a
-	ld	a,(P2_TPA)
-	call	PUT_P2
-
-	ld	hl,EMU_RAM_ADDRESS
-	ld	de,EMUDATASIG
-	call	STRCOMP
-	jr	nz,TRY_RAM_EMU_NO_SIG
-
-	xor	a	/* Disable emulation for next boot */
-	ld	(EMU_RAM_ADDRESS),a	/* (in case the code of the emulated disk doesn't do it itself) */
-
-	push	bc	/* Save original page 2 segment */
-
-	ld	bc,(0xF348)
-	push	ix
-	ld	ix,EMU_RAM_ADDRESS+0x10
-	ld	a,(ix+1)	/* Emulation flags (was LUN number in msxdos 2), */
-	ld	(EMU_FLAGS),a	/* GO_EMU resolves the effective value */
-	ld	a,(ix)
-	ld	e,(ix+2)
-	ld	d,(ix+3)
-	ld	l,(ix+4)
-	ld	h,(ix+5)
-
-	pop	ix
-
-	ex	(sp),hl
-	push	af
-	ld	a,h	/* Restore original page 2 segment */
-	call	PUT_P2
-	pop	af
-	ex	(sp),hl
-	inc	sp	/* Discard saved segment number without affecting any register */
-	inc	sp
-
-	ld	b,0xFF	/* The master disk ROM is never a RAM driver */
-	jp	GO_EMU
-
-TRY_RAM_EMU_NO_SIG:
-	ld	a,b	/* Previous segment */
-	call	PUT_P2
-	xor	a
-	ret
-
 /* This subroutine reads a sector from the device to SECBUF. */
 /* Input: A  = Device number */
 /* C  = Driver slot */
@@ -1697,166 +1577,6 @@ upb_found:
 upb_not_found:	/* If anything was wrong with */
 	or	1	/* the UPB then return with */
 	ret	/* Z-flag clear. */
-
-/* This routine does all the job of entering in disk emulation mode */
-/* given the pointer to the emulation data file that is passed as follows: */
-
-/* A = Device number */
-/* C = Driver slot number */
-/* B = Driver RAM segment number, FFh for ROM drivers */
-/* HLDE = Absolute device sector where the file starts */
-
-/* It first reads the contents of the file (only the first sector) */
-/* and check that it has the expected structure. If this is not true, */
-/* or if there is an error when reading the file, it does nothing */
-/* and returns with A=0. */
-
-/* Otherwise, it builds the work area in EMU_TMP (the same temporary buffer where */
-/* the device-drivers table is generated when booting normally in DOS 1 mode), */
-/* then returns with A=1. The format of the table is defined in kvar.c (DSK_*). */
-
-/* The definitve address of the work area as read from the emulation data file is temporarily */
-/* stored in EMU_WORK_AREA_ADDRESS, so that either the table it will be moved to this place */
-/* or, if it is zero, the work area will be properly allocated. */
-
-/* The caller must have stored the flags byte of the emulation data file pointer */
-/* (from RAM or from the partition table) in EMU_FLAGS. On success this variable */
-/* ends up holding just the frequency bits taken from that pointer; EMUFILE.COM */
-/* is responsible for resolving the data file header flags into the pointer. */
-/* The screen frequency is switched accordingly later, by SET_EMU_HZ in init.c. */
-
-GO_EMU:
-
-/* --- Store device number of the emulation data file */
-
-	ld	(EMU_TMP+EMU_FILE_DEVICE_NUMBER),a	/* device number of emulation data file */
-
-/* --- Read file contents */
-
-	ld	(EMU_TMP+EMU_FILE_FIRST_SECTOR),de
-	ld	(EMU_TMP+EMU_FILE_FIRST_SECTOR+2),hl
-	ld	(TMP_SEC),de
-	ld	(TMP_SEC+2),hl
-	call	AA_RSEC
-	ld	a,0
-	ret	nz
-
-/* --- Validate file contents */
-
-	ld	ix,(D_SECBUF)
-
-/* > Signature must be as expected */
-
-	push	ix
-	pop	hl
-	ld	de,EMUDATASIG
-	call	STRCOMP
-	ld	a,0
-	ret	nz
-
-/* > Number of entries must be between 1 and 32 */
-
-	ld	a,(ix+16)
-	or	a
-	ret	z
-	cp	33
-	inc	a	/* We need the incremented value in next step */
-	ld	b,a
-	ld	a,0
-	ret	nc
-
-/* > Index of image to mount at boot must be between 1 and num of entries */
-
-	ld	a,(ix+17)
-	or	a
-	ret	z
-	cp	b
-	ld	a,0
-	ret	nc
-
-/* > Work area address must be 0 or a page 3 address */
-
-	ld	a,(ix+19)
-	ld	b,a
-	or	(ix+18)
-	jr	z,GOEMU_WAOK
-
-	ld	a,b
-	and	0xC0
-	cp	0xC0
-	ld	a,0
-	ret	nz
-GOEMU_WAOK:
-
-/* --- Process file contents */
-
-	ld	iy,EMU_TMP
-
-/* > Basic data */
-
-	ld	a,(ix+18)	/* Work area address, low */
-	ld	(EMU_WORK_AREA_ADDRESS),a
-	ld	a,(ix+19)	/* Work area address, high */
-	ld	(EMU_WORK_AREA_ADDRESS+1),a
-	ld	a,(ix+16)
-	ld	(iy+DSK_EMULATED_FILES_COUNT),a	/* Number of entries in table */
-
-/* > Emulation flags: keep the frequency bits and the R800 bit, taken from the */
-/* pointer. EMUFILE.COM resolves the data file header flags into the pointer */
-/* (applying its -x option), so the kernel just honors whatever it carries: */
-/* the frequency is switched by SET_EMU_HZ and the R800 bit by OLDDOS. */
-
-	ld	a,(EMU_FLAGS)
-	and	EFM_KERNEL
-	ld	(EMU_FLAGS),a
-
-/* > Current file data */
-
-	ld	a,(ix+17)	/* Boot file index */
-	ld	(iy+DSK_CURRENT_FILE_INDEX),a
-	set	7,(iy)
-
-	ld	c,a
-	ld	a,(I_AM_RUSSIAN)
-	or	a
-	jr	z,GOEMU_NORUS
-	set	6,(iy)
-GOEMU_NORUS:
-	ld	a,c
-
-	dec	a
-	add	a,a	/* Each entry is 8 bytes */
-	add	a,a
-	add	a,a
-	ld	l,a
-	ld	h,0
-	ld	bc,24
-	add	hl,bc
-	push	ix
-	pop	bc
-	add	hl,bc	/* HL = Pointer to boot file data */
-	ld	de,EMU_TMP+DSK_CURRENT_FILE_DEVICE_NUMBER
-	ld	bc,7
-	ldi	/* Copy device number, skip unused field (was LUN number in msxdos 2), then copy rest of data */
-	inc	hl
-	ldir
-
-	ld	a,(iy+DSK_CURRENT_FILE_DEVICE_NUMBER)	/* set DSK_CURRENT_FILE_DEVICE_NUMBER as same of data file if 0 */
-	or	a
-	jr	nz,GOEMU_END
-	ld	a,(iy+EMU_FILE_DEVICE_NUMBER)
-	ld	(iy+DSK_CURRENT_FILE_DEVICE_NUMBER),a
-
-/* --- All done */
-
-GOEMU_END:
-	ld	a,1
-	ld	(IN_EMU_MODE),a
-	ret
-
-EMUDATASIG:
-	.ascii	"MSXDOS_EMU_DATA"
-	.db	0
 
 /* This routine will create an MSX DPB from the contents of the boot sector. */
 /* Input:  HL = Address of boot sector */
@@ -3019,18 +2739,6 @@ Q_F_MAPDRV:
 	ret
 
 F_MAPDRV_GO:
-	ld	a,(DOS_VER)
-	or	a
-	jr	nz,FMPDRV2
-
-	push	hl
-	ld	hl,(KERNEX_DOS1)
-	bit	7,(hl)
-	pop	hl
-	ld	a,E_FMNT
-	ret	nz	/* Drive mapping change not allowed in disk emulation mode */
-
-FMPDRV2:
 	ld	a,c
 	cp	MAX_UNITS
 	ld	a,E_IDRV
@@ -6537,20 +6245,6 @@ CMIU1_NEXT:
 	djnz	CMIU1_LOOP
 	xor	a
 	ret
-
-/* Compare zero terminated strings pointed by HL and DE */
-/* Return Z if they are equal, NZ if not */
-/* Modifies AF, HL, DE */
-
-STRCOMP:
-	ld	a,(de)
-	cp	(hl)
-	ret	nz
-	or	a
-	ret	z
-	inc	hl
-	inc	de
-	jr	STRCOMP
 
 /* Check the result of a DEVICE_QUERY.GET_PARAMS query done with */
 /* HL = ($SECBUF): "not implemented" counts as a block device with */

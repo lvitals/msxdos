@@ -72,22 +72,7 @@
 
 #define UD1_SIZE		7	/* Total size of unit descriptor */
 
-#define DSK_CURRENT_FILE_INDEX	0	/* Index of current disk image file */
-#define EMU_FILE_DEVICE_NUMBER	1	/* Device of emulation data mode */
-#define DSK_CURRENT_FILE_DEVICE_NUMBER	2	/* Device number of current disk image file */
-#define DSK_CURRENT_FILE_FIRST_SECTOR	3	/* First sector of current disk image file */
-#define DSK_CURRENT_FILE_SECTORS_COUNT	7	/* Size of current disk image file in sectors */
-#define DSK_EMULATED_FILES_COUNT	9	/* Number of emulated disk images */
-#define EMU_FILE_FIRST_SECTOR	10	/* Sector number of the emulation data file */
-
-#define EMU_DESC_SIZE		14	/* Total size of descriptor */
-
 #define BOOT_TMP		0xF980
-
-#define EMU_TMP			63872	/* Temporary location of work area used when setting up disk emulation mode */
-#define IN_EMU_MODE		63886	/* Set to 1 when disk emulation mode has been entered */
-#define EMU_WORK_AREA_ADDRESS	63887	/* Address of work area as read from the emulation data file */
-#define EMU_FLAGS		63889	/* Disk emulation flags (EF_* in const.inc). The routines that */
 
 #define BOOTKEYS		63929	/* To store the state of boot keys */
 #define I_AM_RUSSIAN		63934
@@ -100,7 +85,6 @@
 #define MAP_REC			63948
 #define MAP_REC_END_PTR		63981
 
-#define PS_EMU_PRESENT		63983
 
 #define DD_NEXT_DESC_ADDRESS	(-2)	/* Pointer to next device descriptor */
 #define DD_DEVICE_HANDLER_ADDRESS	0	/* Pointer to device handler */

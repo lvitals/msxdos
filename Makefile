@@ -310,9 +310,9 @@ $(foreach t,$(TOOLNAMES),$(eval $(call TOOLRULE,$(t))))
 YB        = $(BUILD)/tools/c
 YFLAGS    = --target=z80-bare -nostartfiles -Iinclude/libc -Iinclude
 YHDRS     = $(wildcard include/*.h include/libc/*.h)
-CTOOLNAMES = help fsize mkdsk eptcft vsft emufile drvrop drvtest install edlin
+CTOOLNAMES = help fsize mkdsk eptcft vsft drvrop drvtest install edlin
 CLIB      = asmcall printf libc strcmpi
-CLIB_emufile = persistent_storage
+
 # on DOS 1, HELP and XDIR read the disk with the DOS 1 mode code of COMMAND.COM
 YFLAGS_help = -Icommand/c
 COBJS_help = $(D1FSOBJS)
@@ -588,7 +588,7 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/full.msx1.ok $(TB)/disk-only-boot.msx2.ok $(TB)/kernel-driver.msx2.ok \
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
       $(TB)/dos1-tools.msx1.ok $(TB)/dos1-cmds.msx1.ok $(TB)/format-s.msx1.ok $(TB)/format-s.msx2.ok $(TB)/dos1-format.msx1.ok $(TB)/dos1-undel.msx1.ok $(TB)/dos1-copy.msx1.ok $(TB)/dos1-filetools.msx1.ok $(TB)/dos1-edlin.msx1.ok $(TB)/dos1-redir.msx1.ok $(TB)/dos1-alias.msx1.ok $(TB)/dos1-drives.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
-      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/mapdrv-file.msx2.ok $(TB)/device.msx2.ok \
+      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/mapdrv-file.msx2.ok $(TB)/fat32-image.ok $(TB)/device.msx2.ok \
       $(TB)/dos1-fn.msx1.ok $(TB)/dos1-two.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
       $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
 
@@ -598,6 +598,23 @@ test-openmsx: $(OMSXTESTS) $(OMSXTRTESTS)
 test-hw: $(SDMTESTS)
 
 test: test-core test-openmsx test-hw
+
+# FAT32 images, made by mkdsk and checked by dostool on the PC: a root
+# directory of more than one cluster, files and a directory in clusters
+# above FFFFh, a file of more than 2 GB and a volume of more than 8 GB
+$(TB)/fat32-image.ok: $(BIN)/mkdsk $(DOSTOOL) README.md NOTICE
+	$(DOSTOOL) mkdir $(TB)
+	$(BIN)/mkdsk -o $(TB)/fat32-a.img -clus 1 -part32 300 -label CARD README.md NOTICE \
+	    -n A.TXT NOTICE -n B.TXT NOTICE -n C.TXT NOTICE -n D.TXT NOTICE -n E.TXT NOTICE -n F.TXT NOTICE \
+	    -n G.TXT NOTICE -n H.TXT NOTICE -n I.TXT NOTICE -n J.TXT NOTICE -n K.TXT NOTICE -n L.TXT NOTICE \
+	    -n M.TXT NOTICE -n N.TXT NOTICE -n O.TXT NOTICE -at 131070 -n HIGH.TXT README.md -d HIGH README.md
+	$(BIN)/mkdsk -o $(TB)/fat32-b.img -part32 3000 -hole BIG.BIN 2100 README.md
+	$(BIN)/mkdsk -o $(TB)/fat32-c.img -part32 20000 README.md -at 1200000 -d FAR README.md
+	$(DOSTOOL) fatcheck $(TB)/fat32-a.img
+	$(DOSTOOL) fatcheck $(TB)/fat32-b.img
+	$(DOSTOOL) fatcheck $(TB)/fat32-c.img
+	$(DOSTOOL) rm $(TB)/fat32-b.img $(TB)/fat32-c.img
+	$(DOSTOOL) cp NOTICE $@
 
 # The distributable disk must boot with the disk ROM supplied by fMSX alone.
 # VER shows that the complete COMMAND.COM runs on the published kernel, not

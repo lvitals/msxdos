@@ -123,7 +123,7 @@ boot record and runs it. `firmware/core.c` is shared, and
   removes directories and files, copies, joins and cuts files, pads images to
   a size, turns the MBR and boot sector code into C headers, packs
   `HELP.LIB`, and checks size limits and cross-bank references. It also
-  validates FAT12/FAT16 images (`fatcheck`), compares a test screen with the
+  validates FAT12/16/32 images (`fatcheck`), compares a test screen with the
   expected one (`same`) and runs the emulator with a time limit (`run`).
 - Size limits are build errors: the kernel must fit its banks, the page-3
   work area must not grow, and the boot sector and MBR must fit their

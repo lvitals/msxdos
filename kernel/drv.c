@@ -3,7 +3,7 @@
 
 __asm
 #if BANK == B_MAIN
-	.globl	DEFDPB, CHGF4, DIO_ENTRY, CHG_ENTRY, DPB_ENTRY, CHO_ENTRY
+	.globl	DEFDPB, DIO_ENTRY, CHG_ENTRY, DPB_ENTRY, CHO_ENTRY
 	.globl	FMT_ENTRY, MOF_ENTRY, PRINT_ERR_TO_BASIC
 #endif
 	.text
@@ -11,8 +11,6 @@ START:
 start:
 /* In MSX-DOS 2.3x, this was a dummy disk driver module that simply returned errors when called. */
 /* Now this contains code that redirects calls to the driver bank. */
-
-SCANKEYS = 0x41EF-3	/* As defined in init.c */
 
 ORIGIN = 0x7700
 
@@ -32,195 +30,6 @@ ORIGIN = 0x7700
 /* extrn	$SECBUF,RAMAD0,RAMAD1,RAMAD2,RAMAD3,RAWFLG */
 
 /* Public Values. */
-
-/* This routine is invoked in disk emulation mode prior to any disk access. */
-/* If checks if a valid file change key is being pressed, and if so, */
-/* reloads the emulation data file and updates the information in KERNEX_DOS1. */
-/* If no suitable key is being pressed, or if change is performed ok, returns Z. */
-/* If there is an error reading the emulation data file, returns NZ and A=Error code. */
-
-CHGFILE:
-	push	hl
-	push	de
-	push	bc
-	push	ix
-	push	iy
-	call	CHGF2
-	pop	iy
-	pop	ix
-	pop	bc
-	pop	de
-	pop	hl
-	ret
-
-CHGF2:
-	ld	ix,(KERNEX_DOS1)
-
-	call	GETCURKEY
-	or	a
-	ret	z
-	cp	0xFF
-	jr	nz,CHGF3
-
-	call	CAPSON
-	call	WAIT_KEY_RELEASE	/* GRAPH pressed: wait for other keys to release... */
-
-CHGWA2:
-	call	GETCURKEY	/* ...then to be pressed again. */
-	or	a
-	jr	z,CHGWA2
-
-	cp	0xFF	/* User changed his mind and pressed GRAPH */
-	jr	nz,CHGF3
-
-	call	WAIT_KEY_RELEASE
-	ret
-
-CHGF3:
-	ld	c,a
-	call	CAPSON
-
-/* --- The key with index C is pressed */
-
-/* > Do nothing if chosen file is the same currently in use */
-
-	ld	a,(ix+DSK_CURRENT_FILE_INDEX)
-	and	0x3F
-	cp	c
-	call	z,CAPSOFF
-	ret	z
-
-/* > Read emulation data file */
-
-	push	bc
-
-	ld	a,(ix+EMU_FILE_DEVICE_NUMBER)	/* data file dev index */
-	and	127	/* without the file changed flag */
-
-	ld	l,(ix+EMU_FILE_FIRST_SECTOR)
-	ld	h,(ix+EMU_FILE_FIRST_SECTOR+1)
-	ld	(TMP_SEC),hl
-	ld	l,(ix+EMU_FILE_FIRST_SECTOR+2)
-	ld	h,(ix+EMU_FILE_FIRST_SECTOR+3)
-	ld	(TMP_SEC+2),hl
-
-	ld	iy,(0xF348-1)	/* Master controller slot */
-	ld	hl,DRIVER_READ_WRITE_ENTRY
-	ld	(BK4_ADD),hl
-	ld	bc,0x100	/* B = 1 sector, C = 0 (media descriptor: not a floppy) */
-	ld	hl,(D_SECBUF)
-	ld	de,TMP_SEC
-	or	a
-
-	push	ix
-	ld	ix,CALDRV
-	call	CALSLT	/* Call DEV_RW */
-	pop	ix
-	pop	bc
-	call	CAPSOFF
-	or	a
-	ret	nz
-
-/* > Set the new file data in work area */
-
-	ld	a,(ix+DSK_CURRENT_FILE_INDEX)
-	and	192	/* In emulation mode flag + Russian keyboard flag */
-	ld	b,a
-	ld	a,c
-	or	b
-	ld	(ix+DSK_CURRENT_FILE_INDEX),a
-	set	7,(ix+EMU_FILE_DEVICE_NUMBER)	/* File changed flag */
-
-	dec	a
-	add	a,a	/* Each entry is 8 bytes */
-	add	a,a
-	add	a,a
-	ld	l,a
-	ld	h,0
-	ld	bc,24
-	add	hl,bc
-	ld	de,(D_SECBUF)
-	add	hl,de	/* HL = Pointer to boot file data */
-	push	ix
-	pop	de
-	inc	de
-	inc	de	/* DE must point to DSK_CURRENT_FILE_DEVICE_NUMBER in work area */
-	ld	bc,7
-	ldi	/* Copy device number, skip unused field (was LUN number in msxdos 2), then copy rest of data */
-	inc	hl
-	ldir
-
-	ld	a,(ix+DSK_CURRENT_FILE_DEVICE_NUMBER)	/* set DSK_CURRENT_FILE_DEVICE_NUMBER same of data file if 0 */
-	or	a
-	jr	nz,CHGF4
-	ld	a,(ix+EMU_FILE_DEVICE_NUMBER)
-	and	127
-	ld	(ix+DSK_CURRENT_FILE_DEVICE_NUMBER),a
-
-CHGF4:
-	xor	a
-	ret
-
-WAIT_KEY_RELEASE:
-	call	GETCURKEY
-	or	a
-	jr	nz,WAIT_KEY_RELEASE
-	ret
-
-/* Return in A the index of currently pressed key, 0 if none, FFh is GRAPH */
-/* Input: IX = Pointer to emulation data area */
-GETCURKEY:
-	ex	af,af
-	ld	a,(ix+DSK_CURRENT_FILE_INDEX)
-	rlca
-	rlca
-	rlca
-	and	1	/* Russian keyboard? */
-	ex	af,af
-	push	ix
-	ld	ix,SCANKEYS
-	xor	a
-	call	CALBNK
-	pop	ix
-	bit	6,h
-	ld	a,0xFF
-	ret	nz
-	ld	c,b
-	ld	b,(ix+DSK_EMULATED_FILES_COUNT)
-	ld	a,1
-
-/* HLDEC = key statuses */
-/* B = Keys left to check */
-/* A = Current key index */
-/* We do an initial rotation because we want to start at key 1. */
-CHGLOOP:
-	srl	h
-	rr	l
-	rr	d
-	rr	e
-	rr	c
-	bit	0,c
-	ret	nz
-
-	inc	a
-	djnz	CHGLOOP
-
-	xor	a
-	ret
-
-CAPSON:
-	in	a,(0xAA)
-	and	191
-	out	(0xAA),a
-	ret
-
-CAPSOFF:
-	push	af
-	in	a,(0xAA)
-	or	64
-	out	(0xAA),a
-	pop	af
-	ret
 
 	.ds	(0x781F-ORIGIN)-(.-START)
 
@@ -285,96 +94,10 @@ DIO_ENTRY:
 _no_ghost_1:
 /* --- End ghost drive check --- */
 
-	call	IS_EMU
-	jp	c,DIOEN_ISEMU
-
-/* >>> NOT in disk emulation mode */
-
-DIOEN_NOEMU:
 	call	HAS_PARTITION
 	call	nz,ASSIGN_PARTITION
 	jp	nz,POP_CONV_ERR
-	jr	DIOEN3
-
-/* >>> In disk emulation mode */
-
-DIOEN_ISEMU:
-	pop	af
-	push	af
-	or	a
-
-	jp	nz,DRV_ERROR_12	/* Drive number must be 0 */
-
-	call	CHGFILE
-	jr	z,DIOCHGFOK
-	pop	bc
-	ld	b,0
-	jp	CONV_ERR	/* A DSKIO error, with Cy set */
-DIOCHGFOK:
-
-/* Moan if sector number + sector count > dsk file size */
-
-	push	hl
-	push	de
-	ld	ix,(KERNEX_DOS1)
-	ld	e,(ix+DSK_CURRENT_FILE_SECTORS_COUNT)
-	ld	d,(ix+DSK_CURRENT_FILE_SECTORS_COUNT+1)	/* DE = dsk size in sectors */
-
-	pop	hl
-	push	hl
-	push	bc
-	ld	c,b
-	ld	b,0
-	add	hl,bc	/* HL = Sector num + count */
-	pop	bc
-
-	dec	hl
-	call	COMP16
-	pop	de
-	pop	hl
-	jp	nc,DIO_RNF
-
-/* Wait for VDP interrupt. */
-/* This introduces a small delay that is required by some games. */
-
-	di
-	ld	a,2
-	out	(0x99),a
-	ld	a,0x8F
-	out	(0x99),a
-WVDP:
-	in	a,(0x99)
-	and	0x81
-	dec	a
-	jr	z,WVDP
-	xor	a
-	out	(0x99),a
-	ld	a,0x8F
-	out	(0x99),a
-
-	call	CAPSON
-	pop	af
-	call	DIOEN2
-	call	CAPSOFF
-	ret
-
-DIOEN2:
-	push	af
-	ld	iy,(KERNEX_DOS1)
-DIOEN3:
-
-/* In this point one of these is true: */
-
-/* - We are in disk emulation mode, and IY points to the beginning */
-/* of the work area for emulation mode. */
-
-/* - We are in normal DOS 1 mode, and IY points to the entry */
-/* for the drive in KERNEX_DOS1. */
-
-/* The following code is common to both cases, that's why */
-/* device number, and first sector number must be stored */
-/* at the same offset in both the KERNEX_DOS1 entries (UD1_*) */
-/* and the disk emulation work area (DSK_*). */
+/* IY points to the entry for the drive in KERNEX_DOS1. */
 
 	push	hl
 	ld	hl,0	/* Default: base sector 0 (for FDD) */
@@ -570,35 +293,9 @@ CHG_ENTRY:
 	call	GET_KERNEX_DOS1_PNT
 	jp	nc,DISKERR	/* nothing is on the stack */
 
-	ld	d,a
 	ld	a,(iy+UD1_DEVICE_NUMBER)
 	or	a
 	jp	z,DISKERR
-
-	call	IS_EMU
-	jp	nc,CHGEN_NOEMU
-
-/* >>> In disk emulation mode */
-
-	ld	a,d
-	or	a
-	jp	nz,DISKERR	/* Drive number must be 0 */
-
-	call	CHGFILE
-	jp	nz,CONV_ERR
-
-	xor	a
-	ld	ix,(KERNEX_DOS1)
-	bit	7,(ix+EMU_FILE_DEVICE_NUMBER)
-	res	7,(ix+EMU_FILE_DEVICE_NUMBER)
-	ld	b,1
-	ret	z
-	ld	a,d
-	jp	DPBEN2
-
-/* >>> NOT in disk emulation mode */
-
-CHGEN_NOEMU:
 
 /* Return "changed" if partition has changed, "unchanged" otherwise */
 
@@ -619,27 +316,11 @@ DPB_ENTRY:
 	call	GET_KERNEX_DOS1_PNT
 	jp	nc,DISKERR
 
-	call	IS_EMU
-	jr	nc,DO_MKDPB
-
-/* >>> In disk emulation mode */
-
-/* or	a */
-/* jp	nz,DISKERR	;Drive number must be 0 */
-
-	call	CHGFILE
-	jp	nz,CONV_ERR
-
-	jr	DPBEN2
-
-/* >>> NOT in disk emulation mode */
-
 DO_MKDPB:
 	call	HAS_PARTITION
 	call	nz,ASSIGN_PARTITION
 	jp	nz,CONV_ERR
 
-DPBEN2:
 	push	hl
 	xor	a	/* Default: sector 0 (for FDD) */
 	bit	6,(iy+UD1_RELATIVE_DRIVE)
@@ -723,13 +404,6 @@ DISKERR:
 	scf
 	ret
 
-DIO_RNF:
-	pop	af
-	ld	a,8
-	ld	b,0
-	scf
-	ret
-
 /* Check if the relative drive pointed by A refers to a msxdos driver */
 /* and we are in DOS 1 mode. If so, returns Cy=1 and IY=pointer to the */
 /* table entry in KERNEX_DOS1. Otherwise (DOS 2 mode, or no msxdos driver) returns Cy=0. */
@@ -746,19 +420,6 @@ GET_KERNEX_DOS1_PNT:
 	or	iyl
 	jr	z,IS_NOT_DVB
 
-	ld	a,(iy)
-	and	0x80
-	jr	z,IS_DVB_NOEMU
-
-	pop	af	/* In emulation mode: return Cy=1 only if drive is 0 */
-	or	a
-	scf
-	ret	z
-
-	ccf
-	ret
-
-IS_DVB_NOEMU:
 	pop	af
 	push	af
 	push	bc
@@ -798,32 +459,6 @@ IS_NOT_DVB:
 	pop	af
 	scf
 	ccf
-	ret
-
-/* Check if we are in disk emulation mode */
-/* Assumes GET_KERNEX_DOS1_PNT has returned Cy=1 (that is, in DOS 1 mode and KERNEX_DOS1 exists) */
-/* Returns Cy=1 if in emulation mode, Cy=0 if not */
-/* Corruputs: F */
-
-IS_EMU:
-	push	af
-	ld	a,(DOS_VER)
-	or	a
-	jr	nz,IS_NO_EMU
-	pop	af
-
-	push	iy
-	ld	iy,(KERNEX_DOS1)
-	bit	7,(iy)
-	pop	iy
-	scf
-	ret	nz
-	ccf
-	ret
-
-IS_NO_EMU:
-	pop	af
-	or	a
 	ret
 
 /* Check if the entry of KERNEX_DOS1 pointed by IY has a partition assigned. */
@@ -1087,14 +722,6 @@ CONV_ERR_END:
 	ld	a,b
 	pop	bc
 	scf
-	ret
-
-COMP16:
-	ld	a,h
-	sub	d
-	ret	nz
-	ld	a,l
-	sub	e
 	ret
 
 /* The 256 bytes from COMMON_INIT_AREA up to CHGBNK (7FD0h) hold */

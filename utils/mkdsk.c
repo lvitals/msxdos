@@ -1,16 +1,22 @@
 /* mkdsk: an MSX floppy disk image (FAT12, 9 sectors per track; 720 KB
  * double sided or 360 KB single sided) holding the given files, a FAT16
- * disk of 32 MB without partitions, or a disk with a partition table.
+ * disk of 32 MB without partitions, or a disk with a partition table and a
+ * FAT16 or FAT32 partition.
  *
- *   mkdsk -o out.dsk [-size 360|720|32768 | -part MB] [-boot file]
- *         [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME]
- *         [-hole NAME MB] file...
+ *   mkdsk -o out.dsk [-size 360|720|32768 | -part MB |
+ *         [-clus N] -part32 MB] [-boot file] [-mbr file] [-label NAME]
+ *         [-d DIR] [-lfn NAME] [-n NAME] [-hole NAME MB] [-at N] file...
  *
  * -part MB     a disk of MB megabytes with an MBR and one active FAT16
  *              partition from sector 1 to its end (at most 4 GB), as
  *              FDISK makes it: 512 root entries and the smallest cluster
  *              that keeps 65524 clusters at most.  The blocks after the
  *              files are not written (a sparse file).
+ * -part32 MB   the same with a FAT32 partition: 32 reserved sectors, the
+ *              FSInfo in sector 1 and the copy of the boot sector in 6,
+ *              the root in cluster 2, and the cluster size of a PC.  It
+ *              takes no -boot (there is no FAT32 boot sector yet).
+ * -clus N      before -part32: N sectors per cluster, a power of 2.
  * -boot file   the boot sector (512 bytes or less); the disk parameters
  *              are written over its offsets 0Bh to 1Dh (to 3Dh in a
  *              partition). Without it the disk has no boot code.
@@ -24,7 +30,9 @@
  *              writes it (for the tests).
  * -n NAME      the next file is stored as NAME.
  * -hole NAME MB  a file of MB megabytes, whose blocks are not written; the
- *              last one, as the files after it would write them.
+ *              what is in them is zero.
+ * -at N        with -part32, the next file or directory takes its
+ *              clusters from N on, to test the high ones.
  *
  * Each file is stored under its name in 8.3 form, in upper case. The
  * image depends only on the arguments: every entry has the same date. */
@@ -35,7 +43,6 @@
 
 enum {
 	SecSize = 512,
-	ResSectors = 1,
 	Fats = 2,
 	EntSize = 32,
 	MaxDirs = 32,
@@ -58,26 +65,28 @@ struct Dir {
 
 /* the geometry: 720 KB (default) or 360 KB */
 static unsigned long Sectors = 1440;
+static unsigned ResSectors = 1;
 static unsigned FatSectors = 3, Sides = 2, Media = 0xF9;
-static unsigned SecPerClus = 2, RootEntries = 112, Fat16;
+static unsigned SecPerClus = 2, RootEntries = 112, Fat16, Fat32;
+static unsigned long ClusUsed;		/* clusters in use */
 static unsigned long Start;		/* sector of the filesystem in the image */
 static unsigned long DiskSectors;	/* of the whole image, with -part */
-static unsigned long Used;		/* sectors of the filesystem in memory */
-#define RootSector	(ResSectors + Fats * FatSectors)
+static unsigned char **clus;		/* the data clusters written so far */
+#define RootSector	(ResSectors + (unsigned long)Fats * FatSectors)
 #define RootSectors	((RootEntries * 32 + SecSize - 1) / SecSize)
 #define DataSector	(RootSector + RootSectors)
 #define Clusters	((Sectors - DataSector) / SecPerClus)
 #define ClusSize	(SecSize * SecPerClus)
 #define EntPerClus	(ClusSize / EntSize)
-#define EndOfChain	(Fat16 ? 0xFFFFU : 0xFFFU)
+#define EndOfChain	(Fat32 ? 0x0FFFFFFFU : Fat16 ? 0xFFFFU : 0xFFFU)
 
-static unsigned char *disk;
+static unsigned char *disk;		/* up to the first data sector */
 static unsigned next = 2;		/* first free cluster */
 static Dir dirs[MaxDirs];		/* dirs[0] is the root */
 static int ndirs = 1;
 
 static const char usage[] =
-	"usage: mkdsk -o out.dsk [-size 360|720|32768 | -part MB] [-boot file] [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] [-hole NAME MB] file...";
+	"usage: mkdsk -o out.dsk [-size 360|720|32768 | -part MB | [-clus N] -part32 MB] [-boot file] [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] [-hole NAME MB] [-at N] file...";
 
 static void
 die(const char *fmt, const char *arg)
@@ -117,7 +126,6 @@ put16(unsigned char *p, unsigned v)
 	p[1] = (v >> 8) & 0xFF;
 }
 
-/* The disk parameters of this geometry, in the boot sector */
 static void
 put32(unsigned char *p, unsigned long v)
 {
@@ -148,25 +156,50 @@ fat16geometry(unsigned long n)
 	die("-part: %s", "more than 4 GB");
 }
 
-/* The sectors of the filesystem up to sector n, in memory */
+/* The FAT32 geometry of a partition of n sectors, with the cluster size
+ * that a PC gives it, or with clusters of `spc` sectors */
 static void
-need(unsigned long n)
+fat32geometry(unsigned long n, unsigned spc)
 {
-	unsigned long m = Used ? Used : 1;
+	unsigned long c;
 
-	if(n <= Used)
-		return;
-	while(m < n)
-		m *= 2;
-	if(m > Sectors)
-		m = Sectors;
-	disk = realloc(disk, m * SecSize);
-	if(disk == NULL)
-		die("out of memory (%s)", "image");
-	memset(disk + Used * SecSize, 0, (m - Used) * SecSize);
-	Used = m;
+	if(spc == 0)
+		spc = n <= 532480UL ? 1 : n <= 16777216UL ? 8 : n <= 33554432UL ? 16 : n <= 67108864UL ? 32 : 64;
+	Sectors = n;
+	ResSectors = 32;
+	RootEntries = 0;
+	Media = 0xF8;
+	Sides = 0;
+	Fat16 = 0;
+	Fat32 = 1;
+	SecPerClus = spc;
+	/* the FATs hold an entry for each cluster that is left */
+	c = (n - ResSectors) / SecPerClus + 2;
+	FatSectors = (unsigned)((c * 4 + SecSize - 1) / SecSize);
+	while(FatSectors > 1) {
+		c = (n - ResSectors - Fats * (FatSectors - 1UL)) / SecPerClus;
+		if((c + 2) * 4 > (FatSectors - 1UL) * SecSize)
+			break;
+		FatSectors--;
+	}
+	if(Clusters < 65525)
+		die("-part32: %s", "less than 65525 clusters is not FAT32");
+	if(Clusters > 0x0FFFFFF5UL)
+		die("-part32: %s", "too many clusters");
 }
 
+/* The FSInfo sector: how many clusters are free, and the next one */
+static void
+fsinfo(unsigned char *b)
+{
+	put32(b, 0x41615252UL);
+	put32(b + 484, 0x61417272UL);
+	put32(b + 488, Clusters - ClusUsed);
+	put32(b + 492, next);
+	put16(b + 510, 0xAA55);
+}
+
+/* The disk parameters of this geometry, in the boot sector */
 static void
 setbpb(unsigned char *b)
 {
@@ -177,7 +210,7 @@ setbpb(unsigned char *b)
 	put16(b + 0x11, RootEntries);
 	put16(b + 0x13, Sectors < 65536 ? Sectors : 0);
 	b[0x15] = Media;
-	put16(b + 0x16, FatSectors);
+	put16(b + 0x16, Fat32 ? 0 : FatSectors);
 	put16(b + 0x18, 9);		/* sectors per track */
 	put16(b + 0x1A, Sides);
 	put16(b + 0x1C, 0);		/* hidden sectors */
@@ -199,6 +232,19 @@ setbpb(unsigned char *b)
 		memcpy(b + 0x2B, "NO NAME    ", 11);
 		memcpy(b + 0x36, "FAT16   ", 8);
 	}
+	if(Fat32) {
+		memset(b + 0x1E, 0, 0x5A - 0x1E);
+		put32(b + 0x20, Sectors);
+		put32(b + 0x24, FatSectors);
+		put32(b + 0x2C, dirs[0].first);
+		put16(b + 0x30, 1);		/* FSInfo */
+		put16(b + 0x32, 6);		/* copy of the boot sector */
+		b[0x40] = 0x80;
+		b[0x42] = 0x29;
+		put32(b + 0x43, 0x4D534446UL);	/* serial number */
+		memcpy(b + 0x47, "NO NAME    ", 11);
+		memcpy(b + 0x52, "FAT32   ", 8);
+	}
 }
 
 static void
@@ -207,9 +253,13 @@ setfat(unsigned cluster, unsigned value)
 	int f;
 
 	for(f = 0; f < Fats; f++) {
-		unsigned char *fat = disk + (ResSectors + f * FatSectors) * SecSize;
+		unsigned char *fat = disk + (ResSectors + (unsigned long)f * FatSectors) * SecSize;
 		unsigned char *p;
 
+		if(Fat32) {
+			put32(fat + cluster * 4UL, value);
+			continue;
+		}
 		if(Fat16) {
 			p = fat + cluster * 2;
 			put16(p, value);
@@ -233,6 +283,10 @@ getfat(unsigned c)
 	unsigned char *fat = disk + ResSectors * SecSize;
 	unsigned char *p;
 
+	if(Fat32) {
+		p = fat + c * 4UL;
+		return p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)(p[3] & 0x0F) << 24;
+	}
 	if(Fat16)
 		return fat[c * 2] | (unsigned)fat[c * 2 + 1] << 8;
 	p = fat + c * 3 / 2;
@@ -242,10 +296,12 @@ getfat(unsigned c)
 static unsigned char *
 cluster(unsigned c)
 {
-	unsigned long s = DataSector + (unsigned long)(c - 2) * SecPerClus;
-
-	need(s + SecPerClus);
-	return disk + s * SecSize;
+	if(clus[c] == NULL) {
+		clus[c] = calloc(1, ClusSize);
+		if(clus[c] == NULL)
+			die("out of memory (%s)", "image");
+	}
+	return clus[c];
 }
 
 /* A free cluster, marked as the end of its chain */
@@ -256,7 +312,10 @@ alloc(const char *what)
 
 	if(c >= (unsigned long)Clusters + 2)
 		die("disk full ('%s')", what);
+	if(getfat(c) != 0)
+		die("-at: clusters already in use ('%s')", what);
 	setfat(c, EndOfChain);
+	ClusUsed++;
 	return c;
 }
 
@@ -285,7 +344,9 @@ setentry(unsigned char *ent, const char name[11], int attr, unsigned first, long
 	ent[11] = (unsigned char)attr;
 	put16(ent + 22, 0);		/* time */
 	put16(ent + 24, Date);
-	put16(ent + 26, first);
+	put16(ent + 26, first & 0xFFFF);
+	if(Fat32)
+		put16(ent + 20, first >> 16);
 	put16(ent + 28, (unsigned)(size & 0xFFFF));
 	put16(ent + 30, (unsigned)((size >> 16) & 0xFFFF));
 }
@@ -448,6 +509,8 @@ main(int argc, char **argv)
 	const char *out = NULL, *boot = NULL, *mbrcode = NULL, *label = NULL, *name = NULL, *lfn = NULL;
 	Dir *cur = &dirs[0];
 	FILE *f;
+	unsigned spc = 0;
+	unsigned long k;
 	int i;
 
 	/* the options of the image come before the first file */
@@ -487,12 +550,29 @@ main(int argc, char **argv)
 			Start = 1;
 			/* at most 65524 clusters of 64 KB: 8387617 sectors */
 			fat16geometry(DiskSectors - Start > 8387617UL ? 8387617UL : DiskSectors - Start);
+		}else if(!strcmp(argv[i], "-clus") && i + 1 < argc) {
+			spc = (unsigned)atoi(argv[++i]);
+			if(spc < 1 || spc > 128 || (spc & (spc - 1)))
+				die("-clus '%s': a power of 2 up to 128", argv[i]);
+		}else if(!strcmp(argv[i], "-part32") && i + 1 < argc) {
+			long mb = atol(argv[++i]);
+
+			if(mb < 1 || mb > 2097151)
+				die("-part32 '%s': the size in megabytes", argv[i]);
+			DiskSectors = (unsigned long)mb * 2048;
+			Start = 1;
+			fat32geometry(DiskSectors - Start, spc);
 		}else
 			break;
 	}
 	if(out == NULL)
 		die("no output (%s)", usage);
-	need(DataSector);
+	if(Fat32 && boot != NULL)
+		die("-boot: %s", "not with -part32");
+	disk = calloc(DataSector, SecSize);
+	clus = calloc(Clusters + 2, sizeof *clus);
+	if(disk == NULL || clus == NULL)
+		die("out of memory (%s)", "image");
 
 	if(boot != NULL) {
 		long n;
@@ -509,15 +589,17 @@ main(int argc, char **argv)
 		disk[1] = 0xFE;
 		disk[2] = 0x90;
 		memcpy(disk + 3, "MSXDOS  ", 8);
-		disk[0x1E] = 0xC9;		/* boot code: ret */
+		disk[Fat32 ? 0x5A : 0x1E] = 0xC9;	/* boot code: ret */
 	}
 	if(Start) {			/* a partition: a boot sector of a PC */
 		disk[510] = 0x55;
 		disk[511] = 0xAA;
 	}
-	setbpb(disk);
-	setfat(0, 0xF00 | Media);
+	setfat(0, (Fat32 ? 0x0FFFFF00U : 0xF00) | Media);
 	setfat(1, EndOfChain);
+	if(Fat32)
+		dirs[0].first = dirs[0].last = alloc("root directory");
+	setbpb(disk);
 
 	if(label != NULL) {
 		char ln[11];
@@ -527,6 +609,8 @@ main(int argc, char **argv)
 		for(k = 0; k < 11 && label[k]; k++)
 			ln[k] = (char)toupper((unsigned char)label[k]);
 		setentry(newentry(&dirs[0], label), ln, AttrLabel, 0, 0);
+		if(Fat32)		/* a PC keeps the two the same */
+			memcpy(disk + 0x47, ln, 11);
 	}
 
 	for(; i < argc; i++) {
@@ -540,6 +624,10 @@ main(int argc, char **argv)
 		else if(!strcmp(argv[i], "-hole") && i + 2 < argc) {
 			addhole(cur, argv[i + 1], atol(argv[i + 2]));
 			i += 2;
+		}else if(!strcmp(argv[i], "-at") && i + 1 < argc) {
+			next = (unsigned)strtoul(argv[++i], NULL, 0);
+			if(!Fat32 || next < 2 || next >= Clusters + 2)
+				die("-at '%s': not a cluster of a FAT32 partition", argv[i]);
 		}
 		else if(argv[i][0] == '-')
 			die("unknown option '%s'", argv[i]);
@@ -549,11 +637,17 @@ main(int argc, char **argv)
 		}
 	}
 
+	if(Fat32) {
+		fsinfo(disk + SecSize);
+		put16(disk + 2 * SecSize + 510, 0xAA55);
+		memcpy(disk + 6 * SecSize, disk, 3 * SecSize);
+	}
+
 	f = fopen(out, "wb");
 	if(f == NULL)
 		die("cannot write '%s'", out);
 	if(Start) {
-		/* the MBR: one active partition, FAT16 with LBA (0Eh) */
+		/* the MBR: one active partition with LBA, FAT16 (0Eh) or FAT32 */
 		unsigned char mbr[SecSize], *e = mbr + 446;
 
 		memset(mbr, 0, sizeof mbr);
@@ -567,7 +661,7 @@ main(int argc, char **argv)
 			free(b);
 		}
 		e[0] = 0x80;
-		e[4] = 0x0E;
+		e[4] = Fat32 ? 0x0C : 0x0E;
 		put32(e + 8, Start);
 		put32(e + 12, Sectors);
 		mbr[510] = 0x55;
@@ -575,12 +669,19 @@ main(int argc, char **argv)
 		if(fwrite(mbr, 1, SecSize, f) != SecSize)
 			die("cannot write '%s'", out);
 	}
-	/* what is in memory, then the image is extended to its size */
-	if(fwrite(disk, 1, (size_t)Used * SecSize, f) != (size_t)Used * SecSize)
+	/* the system area and the clusters written, in an image extended to
+	 * its size first (its last byte is in no cluster in memory, or is
+	 * written again with it) */
+	if(fwrite(disk, SecSize, DataSector, f) != DataSector)
 		die("cannot write '%s'", out);
-	if(Start + Used < (DiskSectors ? DiskSectors : Sectors)) {
-		if(fseek(f, (long)((DiskSectors ? DiskSectors : Sectors) * SecSize - 1), SEEK_SET) != 0 ||
-		   fputc(0, f) == EOF)
+	if(fseek(f, (long)((DiskSectors ? DiskSectors : Sectors) * SecSize - 1), SEEK_SET) != 0 ||
+	   fputc(0, f) == EOF)
+		die("cannot write '%s'", out);
+	for(k = 2; k < Clusters + 2; k++) {
+		if(clus[k] == NULL)
+			continue;
+		if(fseek(f, (long)((Start + DataSector + (k - 2) * SecPerClus) * SecSize), SEEK_SET) != 0 ||
+		   fwrite(clus[k], 1, ClusSize, f) != ClusSize)
 			die("cannot write '%s'", out);
 	}
 	if(fclose(f) != 0)

@@ -212,7 +212,6 @@ static const char HELP_TEXTS[] =
 	"_CURDRV\r\n"
 	"_DRIVERS\r\n"
 	"_DRVINFO\r\n"
-	"_EMUKILL\r\n"
 	"_FDISK[(\"<command>\")]\r\n"
 	"_IDRIVER()\r\n"
 	"_LOCKDRV() *\r\n"

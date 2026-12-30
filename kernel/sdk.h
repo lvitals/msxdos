@@ -401,9 +401,6 @@
 #define PSD_SIZE	7	/* Size of the data, this field and the */
 #define PSD_VERSION	9	/* Version of the data format */
 #define PSD_KEYS	0x0A	/* Boot key inverters, FFFFh if not set */
-#define PSD_EMU_DEVICE	0x0C	/* Persistent disk emulation: device */
-#define PSD_EMU_SECTOR	0x0D	/* Persistent disk emulation: absolute */
-#define PSD_EMU_FLAGS	0x11	/* Persistent disk emulation: flags */
 #define PSD_ITEMS	0x12	/* Items stored, see PSD_ITEM_* below */
 #define PSD_SCREEN	0x13	/* Screen parameters (5 bytes): registers */
 #define PSD_MIN_SIZE	0x19	/* Size of the data in format version 1 */

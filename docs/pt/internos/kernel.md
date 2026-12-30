@@ -334,7 +334,7 @@ kernel publicado e inicia o mesmo `COMMAND.COM` (`tests/basic-roundtrip.*`,
 
 Algumas instruções `CALL` do kernel também funcionam como comandos do shell,
 sem o `CALL`: `FDISK`, `MAPDRVL`, `LOCKDRV`, `IDRIVER`, `UDRIVER`,
-`EMUKILL`, `SETSCREEN`, `CURDRV` e `MSXDOS` (`command/tables.c`,
+`SETSCREEN`, `CURDRV` e `MSXDOS` (`command/tables.c`,
 `KCALLTAB`). O shell entra no BASIC com `_NOME(...)` no buffer em `80h`. O
 kernel executa a linha sem título e sem limpar a tela, e volta ao DOS como o
 `CALL SYSTEM`, também depois de um erro (`tests/shell-call.msx2`).

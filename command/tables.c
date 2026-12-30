@@ -112,9 +112,6 @@ KCALLTAB:
 	.ascii	"MSXDOS"
 	.dw	0
 	.db	7
-	.ascii	"EMUKILL"
-	.dw	0
-	.db	7
 	.ascii	"IDRIVER"
 	.dw	0
 	.db	7

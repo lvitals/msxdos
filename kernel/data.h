@@ -382,19 +382,17 @@
 #define DSK_CHOICE_BUF	0x4155
 #define CIDRIVER	0x4158
 #define CUDRIVER	0x415B
-#define PS_GET_EMU	0x415E
-#define F_PSOPS		0x4161
-#define CEMUKILL	0x4164
-#define CALL_EXTRA	0x4167
-#define CSETSCREEN	0x416A
-#define PS_SCREEN	0x416D
-#define F_FMT		0x4170
-#define NEW_UPB6	0x4173
-#define F_BFIN		0x4176
-#define CN_LINE6	0x4179
-#define P3_BUILD	0x417C
-#define P3_SIZE		0x417F
-#define P3_ROM_SIZE	0x4182
+#define F_PSOPS		0x415E
+#define CALL_EXTRA	0x4161
+#define CSETSCREEN	0x4164
+#define PS_SCREEN	0x4167
+#define F_FMT		0x416A
+#define NEW_UPB6	0x416D
+#define F_BFIN		0x4170
+#define CN_LINE6	0x4173
+#define P3_BUILD	0x4176
+#define P3_SIZE		0x4179
+#define P3_ROM_SIZE	0x417C
 
 #define DV_BANK		7	/* Bank number of disk driver */
 

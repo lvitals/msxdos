@@ -117,7 +117,7 @@ ERPRT1:
 	ret
 
 /* Error codes 60 (3Ch) and up, in order. DOS 1 mode only has codes up to */
-/* 71 and 76 to 80, and 80 there is "Illegal in emulation" (the last one). */
+/* 71 and 76 to 83. */
 
 DERMSG:
 	.db	0
@@ -171,9 +171,6 @@ DERMSG:
 	.ascii	"Cluster sequence error"
 	.db	0
 	.ascii	"Initialization error"
-	.db	0
-
-	.ascii	"Illegal in emulation"	/* DOS 1 mode code 80 */
 	.db	0
 
 /* '----+----1----+----2----' */
@@ -283,9 +280,6 @@ COMMAND:
 	.ascii	"UDRIVER"
 	.db	0
 	.dw	CUDRIVER | 0x8000
-	.ascii	"EMUKILL"
-	.db	0
-	.dw	CEMUKILL | 0x8000
 	.ascii	"SETSCREEN"
 	.db	0
 	.dw	CSETSCREEN | 0x8000
