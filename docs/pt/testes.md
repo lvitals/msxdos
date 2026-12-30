@@ -130,6 +130,7 @@ make -n test | grep -c '\.ok'
 | `shell-vars.msx2` | MSX2 256 KiB | `CD -` volta ao diretório certo depois de `SET`, e `*.TXT` chega como digitado ao alias da extensão. |
 | `shell-reboot.msx2` | MSX2 256 KiB | Programas que reiniciam o DOS (`tests/reboot.c`) não deixam memória ocupada no shell. |
 | `copy-many.msx2` | MSX2 256 KiB | `COPY` e `TYPE` percorrem vários arquivos de 6000 bytes: o buffer deles não toca na busca nem nas variáveis do shell. |
+| `open-file.msx2` | MSX2 256 KiB | Um arquivo aberto não pode ser criado de novo, apagado nem renomeado (`tests/openfile.c`); `COPY` de um arquivo maior que o buffer sobre ele mesmo é recusado, e cópias que estão entre os arquivos a copiar ficam inteiras. |
 
 ### Básico: BASIC e FDISK
 

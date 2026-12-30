@@ -545,7 +545,7 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/dos1-tools.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
       $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/device.msx2.ok \
       $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
-      $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok
+      $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
 
 .PHONY: test-core test-openmsx test-hw
 test-core: $(CORETESTS)
@@ -722,6 +722,28 @@ $(TB)/copy-many.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) tes
 	    -dumpscreen $(TB)/copy-many.msx2.scr </dev/null >/dev/null 2>&1
 	$(DOSTOOL) same $(TB)/copy-many.msx2.scr tests/copy-many.msx2.out
 	$(DOSTOOL) cp tests/copy-many.msx2.out $@
+
+# A file that is open cannot be created again, deleted or renamed
+# (tests/openfile.c), and so COPY does not destroy the file it reads: 100000
+# bytes, more than its buffer; copies that are among the files to copy stay
+OPENFILEKEYS = 4000:o,4014:p,4028:e,4042:n,4056:f,4070:i,4084:l,4098:e,4112:RETURN,5000:c,5014:o,5028:p,5042:y,5056:SPACE,5070:b,5084:i,5098:g,5112:.,5126:d,5140:a,5154:t,5168:SPACE,5182:b,5196:i,5210:g,5224:.,5238:d,5252:a,5266:t,5280:RETURN,6000:c,6014:o,6028:p,6042:y,6056:SPACE,6070:SHIFT*8,6072:/,6084:SHIFT*8,6086:/,6098:.,6112:d,6126:a,6140:t,6154:SPACE,6168:x,6182:SHIFT*8,6184:8,6196:.,6210:SHIFT*8,6212:8,6224:RETURN,7300:d,7314:i,7328:r,7342:/,7356:w,7370:SPACE,7384:SHIFT*8,7386:8,7398:.,7412:d,7426:a,7440:t,7454:RETURN
+
+$(TB)/OPENFILE.COM: tests/openfile.c $(YB)/lib_crt0.o $(YB)/lib_printf.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/openfile.o tests/openfile.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(TB)/openfile.o $(YB)/lib_printf.o $(YB)/lib_libc.o
+
+$(TB)/open-file.msx2.ok: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(TB)/OPENFILE.COM tests/open-file.msx2.out $(DOSTOOL)
+	$(DOSTOOL) rm $(TB)/open-file.msx2.scr
+	$(DOSTOOL) fill 6000 $(TB)/open-file.bin 0x41
+	$(DOSTOOL) fill 100000 $(TB)/open-file-big.bin 0x42
+	$(BIN)/mkdsk -o $(TB)/open-file.dsk -size 720 -boot $(BUILD)/boot/bootsect.bin -label MSXDOS $(SYSFILES) $(TB)/OPENFILE.COM \
+	    -n OPEN.DAT $(TB)/open-file.bin -n BIG.DAT $(TB)/open-file-big.bin \
+	    -n AA.DAT $(TB)/open-file.bin -n BB.DAT $(TB)/open-file.bin -n CC.DAT $(TB)/open-file.bin
+	$(FMSXHEAD) -frames 7900 -ram 256k -msx2 -keys '$(OPENFILEKEYS)' -diska $(TB)/open-file.dsk \
+	    -dumpscreen $(TB)/open-file.msx2.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/open-file.msx2.scr tests/open-file.msx2.out
+	$(DOSTOOL) cp tests/open-file.msx2.out $@
 
 # A program that starts the DOS again by itself (tests/reboot.c), twice: the
 # shell keeps no memory for the ones that never came back

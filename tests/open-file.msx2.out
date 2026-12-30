@@ -1,0 +1,25 @@
+mode 0
+  open 00, create CA, delete CA, rename
+   CA, find first 00, delete the FIB CA
+  , find new CA, close 00, rename 00, d
+  elete 00,
+
+  A:\>copy big.dat big.dat
+  BIG.DAT -- File cannot be copied onto
+   itself
+  A:\>copy ??.dat x*.*
+  AA.DAT
+  BB.DAT
+  CC.DAT
+
+  *** File is already in use
+  A:\>dir/w *.dat
+   Volume in drive A: is MSXDOS
+   Directory of A:\
+
+  XA      .DAT    BIG     .DAT
+  AA      .DAT    BB      .DAT
+  CC      .DAT    XB      .DAT
+  XC      .DAT
+   133K in 7 files        378K free
+  A:\>.

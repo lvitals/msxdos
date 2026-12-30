@@ -11,6 +11,8 @@ pede uma decisão explícita.
 - **Um kernel só.** Há uma implementação do BDOS, do sistema de arquivos e
   dos serviços do kernel. `build/kernel/msxdos.base` é a imagem canônica dos
   sete bancos, e `build/sys/MSXDOS.SYS` é cópia byte a byte dela.
+  Uma exceção está decidida e não implementada: um kernel DOS 1 pequeno para
+  64 KiB sem mapper ([trabalho-futuro.md](../trabalho-futuro.md#um-kernel-dos-1-próprio)).
 - **O meio nunca escolhe o kernel.** O disquete (`.dsk`) e a imagem de disco
   (`.img`) têm os mesmos `IO.SYS`, `MSXDOS.SYS` e `COMMAND.COM`. O meio só
   escolhe o bootstrap e o driver de bloco.

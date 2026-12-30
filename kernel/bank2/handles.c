@@ -1637,7 +1637,7 @@ Q_FAB_SCAN:
 	push	ix
 	pop	bc	/* BC = address of this FAB */
 
-	ld	ix,FAB_CHAIN-FAB_NEXT_ADDRESS
+	ld	ix,FAB_CHAIN-(FAB_NEXT_ADDRESS)
 fab_scan_loop:
 	ld	l,(ix+FAB_NEXT_ADDRESS)	/* Get next entry in FAB */
 	ld	h,(ix+FAB_NEXT_ADDRESS+1)	/* chain and jump to */
@@ -1646,7 +1646,7 @@ fab_scan_loop:
 	jr	z,no_fab_match
 
 	push	de
-	ld	de,-FAB_NEXT_ADDRESS	/* Set IX to point to the FAB */
+	ld	de,0-(FAB_NEXT_ADDRESS)	/* Set IX to point to the FAB */
 	add	hl,de	/* for this entry in the */
 	pop	de	/* chain (offset is for link */
 	push	hl	/* and reference count). */

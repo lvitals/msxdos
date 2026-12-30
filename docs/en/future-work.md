@@ -89,6 +89,29 @@ The `rom-prototype` branch keeps an earlier, frozen prototype of a kernel
 without a mapper (layout D, measured with `make bench`). It is reference
 material only.
 
+### A DOS 1 kernel of our own
+
+Decided on 2026-12-30, not implemented: in 64 KiB, `IO.SYS` installs a small
+DOS 1 kernel in RAM, and the Disk ROM is left with the hardware only (`DSKIO`,
+`DSKCHG`, `GETDPB`). DOS 1 mode is then the same on every machine. It is the
+one exception to the rule "One kernel" ([kernel.md](internals/kernel.md)), and
+the ROM kernel stays as the fallback when the installation fails.
+
+- **Scope:** FAT12, FCBs, functions `00h`-`1Bh`, `21h`-`24h`, `26h`-`28h` and
+  `2Ah`-`30h`. No subdirectories, handles or environment. It is written from
+  the public documentation of the functions and from tests of their behavior.
+- **Memory, measured** on a 64 KiB MSX1 in fMSX with one drive: the TPA is
+  `0100h`-`C3CFh`, 49 872 bytes. The DOS 1 part of `COMMAND.COM` takes
+  `0100h`-`91D2h`, 37 075 bytes, without its stack and buffers. `IO.SYS`
+  has `C3D0h`-`DF94h`, and the Disk ROM kernel `DF95h`-`F197h`, more or less.
+- **Limit:** `(0006h)` no lower than `A100h`, a TPA of 40 KiB. This leaves
+  8 912 bytes for the code; more only with what is taken from the resident part
+  of `IO.SYS`, which this kernel makes partly useless.
+- **Map:** the code goes right below `C3D0h`, in pages 2 and 3. Its buffers
+  take the place of the ones of the Disk ROM kernel. Nothing goes in page 1,
+  which is the Disk ROM's during `DSKIO`; a transfer to page 1 of the program
+  goes through a sector buffer in page 3.
+
 ### Other memory items
 
 - Support 128 KiB with reuse, without needing nine free segments.

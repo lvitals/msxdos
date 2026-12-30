@@ -11,7 +11,8 @@ needs an explicit decision.
 - **One kernel.** There is one implementation of the BDOS, the file system
   and the kernel services. `build/kernel/msxdos.base` is the canonical image
   of the seven banks, and `build/sys/MSXDOS.SYS` is a byte-for-byte copy of
-  it.
+  it. One exception is decided and not implemented: a small DOS 1 kernel for
+  64 KiB without a mapper ([future-work.md](../future-work.md#a-dos-1-kernel-of-our-own)).
 - **The medium never chooses the kernel.** The floppy (`.dsk`) and the disk
   image (`.img`) contain the same `IO.SYS`, `MSXDOS.SYS` and `COMMAND.COM`.
   The medium only selects the bootstrap and the block driver.

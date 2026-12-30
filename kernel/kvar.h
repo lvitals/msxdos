@@ -144,6 +144,7 @@
 
 #define FAB_NEXT_ADDRESS	0-3	/* Link into chain.  Not (-3): "ld bc,(-3)" */
 				/* would load from FFFDh, not the constant. */
+				/* In an expression: (FAB_NEXT_ADDRESS). */
 #define FAB_REFERENCE_COUNT	(-1)	/* Reference count */
 
 #define FAB_ID_BYTE		0	/* Always 0FFh - differentiates ASCIIZ string */
