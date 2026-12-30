@@ -141,7 +141,7 @@ make -n test | grep -c '\.ok'
 | `help-dos1.msx1` | MSX1 64 KiB | O `HELP` no kernel DOS 1: um tópico de `A:\HELP` e um que não existe. |
 | `mkdsk.msx2` | MSX2 256 KiB | O `MKDSK` cria uma imagem e não grava por cima dela; o `MAPDRV` a monta, um arquivo é copiado e o `CHKDSK` não acha erros. |
 | `mapdrv-file.msx2` | MSX2 256 KiB | `MAPDRV /F`: os mapeamentos de um arquivo de texto, e um que para na linha com erro. |
-| `fat32-image` | só o PC | `mkdsk -part32` e `dostool fatcheck`: raiz com mais de um cluster, clusters acima de `FFFFh`, um arquivo de mais de 2 GB e um volume de mais de 8 GB. O kernel ainda não os lê. |
+| `fat32-image` | só o PC | `mkdsk -part32` e `dostool fatcheck`: raiz com mais de um cluster, clusters acima de `FFFFh`, um arquivo de mais de 2 GB e um volume de mais de 8 GB. |
 | `shell-call.msx2` | MSX2 | As instruções `CALL` do kernel rodam como comandos do shell (`CURDRV`, `LOCKDRV`) e voltam ao DOS. |
 | `device.msx2` | MSX2 256 KiB | `DEVICE=RAMDISK.DRV` no `CONFIG.SYS` dá a unidade C:, usada por `COPY` e `DIR`. Um arquivo ausente, um que não é driver e uma linha desconhecida dão mensagens no estilo do MS-DOS. |
 | `media-change.msx2` | MSX2 256 KiB | Um driver de teste (`tests/mediachg.c`, dispositivo 64) troca seu disco removível com C: e D:, suas duas partições, em uso: C: e D: recebem as partições ativas do disco novo, seja qual for a unidade que o encontra. D: deixa de ser mapeada quando o disco novo só tem uma partição ativa ou não pode ser lido. |
@@ -187,6 +187,10 @@ make -n test | grep -c '\.ok'
 | `install-fdisk` | Menus do `INSTALL.COM`: o FDISK faz uma partição FAT12 de 32 MB e uma FAT16, e o sistema vai na primeira. |
 | `chkdsk-lfn` | `CHKDSK /F` em um cartão com nomes longos VFAT, na raiz e em um diretório, não acusa erro e deixa o cartão igual byte a byte. |
 | `big-file` | Um arquivo de 2600 MB em um cartão de 4095 MB (`tests/bigfile.c`): leituras e gravações através dos 2 GB, acréscimo, posicionamento e `_GETCLUS` acima do cluster 8002h; o `fatcheck` não acha erro no cartão. |
+| `fat32-read` | `tests/fat32rd.c` em um cartão de 300 MB: `_DPARM`, `_ALLOC`, `_GETCLUS`, busca, e leitura por handle e por FCB de arquivos cujos clusters passam de `FFFFh`. |
+| `fat32-big` | Um arquivo de 2100 MB com 33600 clusters: leituras em sequência e posicionadas através dos 2 GB, e no fim do arquivo. |
+| `fat32-far` | Um volume de 20 GB: `FREE`, um diretório depois dos 8 GB, e `_RDDRV` e `_WRDRV` com um setor de mais de 24 bits. |
+| `fat32-lock` | `COPY`, `DEL`, `MD` e `REN` em FAT32 dão o erro de disco protegido. Nos quatro testes o cartão fica igual byte a byte. |
 | `install-sunrise-fmsx` | O `INSTALL.COM` no slave do Sunrise; a partida seguinte é pelo slave, que vira C:. |
 
 ## Integração contínua

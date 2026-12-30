@@ -359,6 +359,8 @@ FRE30:
 	call	GETDSP	/* HL:DE = total bytes. */
 	pop	bc	/* C = drive number. */
 	ret	nz
+	sbc	a,a	/* FF: everything in K, since it does */
+	ld	(DIRKTMP),a	/* not fit in bytes (volumes of 4 GB). */
 	push	bc
 	push	hl
 	push	de	/* Stack: drive, total. */
@@ -372,7 +374,14 @@ FRE30:
 	push	de	/* Stack: total. */
 	ld	e,c
 	xor	a
+	ld	hl,DIRKTMP
+	bit	0,(hl)
+	jr	nz,FRE40
 	call	GETDSP	/* HL:DE = free bytes. */
+	jr	FRE50
+FRE40:
+	call	GETKB	/* HL:DE = free K. */
+FRE50:
 	pop	bc	/* BC = total low word. */
 	ld	a,c	/* Used = total - free: first the */
 	sub	e	/* low word into BC, keeping the */
@@ -397,21 +406,38 @@ FRE30:
 
 COMPUTE:
 	ld	(VALUEL),de	/* VALUE = the 32-bit byte count in */
-	ld	(VALUEH),hl	/* HL:DE. */
+	ld	(VALUEH),hl	/* HL:DE, or the K count. */
+	ld	hl,DIRKTMP
+	bit	0,(hl)
 	ld	a,32
+	jp	nz,PRKB
 	jp	PRLEN2
 
 /* Get the free (A = 0) or total (A = 1) space on drive E (1 = A:) */
 /* with _DSPACE, which reports a 32-bit kilobyte count in HL:DE plus up to */
 /* 512 extra bytes in BC when the allocation unit is not a whole number of */
 /* kilobytes. */
-/* On exit,  Z  => HL:DE = the space as a 32-bit byte count. */
+/* On exit,  Z  => NC: HL:DE = the space as a 32-bit byte count. */
+/* Cy: it does not fit (4 GB or more), HL:DE = the K count. */
 /* NZ => A = error code from _DSPACE. */
-GETDSP:
+/* GETKB always gives the K count. */
+GETKB:
 	ld	c,_DSPACE
 	call	BDOS
 	or	a
+	ret
+
+GETDSP:
+	call	GETKB
 	ret	nz
+	ld	a,l	/* 400000h K are 4 GB. */
+	and	0xC0
+	or	h
+	jr	z,GDS05
+	xor	a
+	scf
+	ret
+GDS05:
 	ld	a,0xA	/* HL:DE = KB * 1024 + the extra */
 GDS10:
 	sla	e	/* bytes in BC = the byte count. */
@@ -422,8 +448,9 @@ GDS10:
 	ex	de,hl
 	add	hl,bc
 	ex	de,hl
-	ret	nc
+	jr	nc,GDS20
 	inc	hl
+GDS20:
 	xor	a
 	ret
 
@@ -706,7 +733,14 @@ FILE:
 	jp	nz,LPRINT
 	ld	(VALUEL),de	/* Save in 32 bit number buffer. */
 	ld	(VALUEH),hl
+	jr	c,FILE10
 	call	PRLENK	/* Print no. bytes or Ks. */
+	jr	FILE20
+FILE10:
+	ld	de,VALUEL	/* It is in K already. */
+	ld	a,0x85
+	call	PLK10
+FILE20:
 	ld	a,0x6	/* Print 'free'. */
 	call	DMESS
 	jp	LPRINT

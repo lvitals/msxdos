@@ -354,6 +354,8 @@
 #define PT_FAT16_S	4	/* FAT16 (small, < 32 MB) */
 #define PT_EXT		5	/* Extended partition (CHS) */
 #define PT_FAT16	6
+#define PT_FAT32	0x0B
+#define PT_FAT32_L	0x0C	/* FAT32 (LBA) */
 #define PT_FAT16_L	0x0E	/* FAT16 (LBA) */
 #define PT_EXT_LBA	0x0F	/* Extended partition (LBA) */
 

@@ -3,7 +3,7 @@
 __asm
 	.globl	Q_BF_FAT_SECTOR, Q_BF_SECTOR, Q_DIRT_CACHE, Q_FL_LOG, Q_FL_UD, Q_FL_PHYS
 	.globl	Q_INV_UD, Q_INV_PHYS, Q_FLG_UD, Q_FLG_NEXT, Q_BF_SFL, Q_BF_START
-	.globl	Q_BF_FLUSH
+	.globl	Q_BF_FLUSH, Q_BF_FAT32
 	.text
 /* This routine gets a given sector from a given unit number into  a  buffer. */
 /* It  has  two  entry  points, one for normal sectors and one for FAT sectors. */
@@ -26,7 +26,8 @@ __asm
 
 /* Entry:       IX = Address of unit descriptor */
 /* DE = Required sector number */
-/* A = Required sector number bit16-22 (BF_SECTOR only) :FAT16 */
+/* A = Required sector number bit16-23 (BF_SECTOR only) */
+/* (SEC_HI) = Required sector number bit24-31 (BF_SECTOR, FAT32 only) */
 /* B =      b0 - set if read required (BF_SECTOR only) */
 /* b1 - Set if IGNORE is allowed (BF_SECTOR only) */
 /* b2...b7 - Must be zero (BF_SECTOR only) */
@@ -36,7 +37,7 @@ __asm
 /* Corrupts:    AF,BC,HL */
 
 /* Assumes:     BD_NEXT_DESC_ADDRESS=0    BD_PHYSICAL_UNIT_NUMBER=2    BD_FLAGS=3    BD_SECTOR_NUMBER=4 */
-/* BD_NUMBER_OF_COPIES=6    BD_SECTORS_BETWEEN_COPIES=7     BD_UNIT_DESCRIPTOR_ADDRESS=9       BD_DATA=11 */
+/* BD_NUMBER_OF_COPIES=6    BD_SECTOR_HIGH=7     BD_UNIT_DESCRIPTOR_ADDRESS=9       BD_DATA=11 */
 /* BD_EX_SECTOR_NUMBER=8 */
 
 /* The 512 bytes at HL to zero; HL is kept, the flags too but P/V */
@@ -55,8 +56,23 @@ BF_CLEAR:
 	pop	hl
 	ret
 
+/* The same for the sector C:DE of the FAT of a FAT32 volume.  When only one */
+/* FAT is active there is one copy, and DE is already in that FAT. */
+
+Q_BF_FAT32:
+	xor	a
+	ld	(SEC_HI),a
+	ld	b,1	/* Read required, no ignore */
+	ld	a,b
+	bit	7,(ix+UD_FIRST_ROOT_DIR_SECTOR)
+	jr	nz,bf_a_copies
+	ld	a,(ix+UD_NUMBER_OF_FATS)
+	jr	bf_a_copies
+
 Q_BF_FAT_SECTOR:
 
+	xor	a
+	ld	(SEC_HI),a
 	ld	bc,0x100	/* B = Flag read required & no ignore / C = 0 (sector number (bit16-22)) */
 /* ld	b,1 */
 	ld	a,(ix+UD_NUMBER_OF_FATS)	/* If disk is clean then set */
@@ -69,7 +85,14 @@ Q_BF_FAT_SECTOR:
 
 Q_BF_SECTOR:
 
-	ld	c,a	/* C := sector number (bit16-22) */
+	ld	c,a	/* C := sector number (bit16-23) */
+	ld	a,(ix+UD_FLAGS)
+	and	UFM_F32	/* Only FAT32 has bits 24-31 */
+	cp	UFM_F32
+	jr	z,bf_has_hi
+	xor	a
+	ld	(SEC_HI),a
+bf_has_hi:
 	ld	a,1	/* Normal sector - one copy */
 bf_a_copies:
 	ld	(READ_COPIES),a	/* Remember number of copies */
@@ -122,17 +145,14 @@ bf_sector_loop:
 	ld	(hl),d
 	inc	hl
 
-	ld	a,(iy+IY_READ_COPIES)	/* Record number of copies in */
+	ld	a,(READ_COPIES)	/* Record number of copies in */
 	ld	(hl),a	/* the buffer descriptor */
 	inc	hl
 
-	ld	a,(ix+UD_SECTORS_PER_FAT)	/* Record copy separation in */
-	ld	(hl),a	/* buffer descriptor.  This is */
-	inc	hl	/* just the number of sectors */
-/* per FAT. */
-	ld	(hl),c	/* Record sector number (bit16-22) */
-	ld	(iy+IY_DIO_EX_SECTOR),c	/* DIO_EX_SECTOR := Sector number (bit16-22) */
-	ld	c,a
+	ld	a,(SEC_HI)	/* Record sector number (bit24-31) */
+	ld	(hl),a
+	inc	hl
+	ld	(hl),c	/* Record sector number (bit16-23) */
 
 	push	de	/* Save sector number */
 	inc	hl	/* Point HL at data area of */
@@ -157,17 +177,17 @@ bf_sector_loop:
 
 try_read_loop:
 	push	bc	/* Save initial sector number */
-	push	de	/* Save copy separation */
-	ld	b,(iy+IY_READ_COPIES)	/* Get number of copies to try */
+	push	de
+	ld	a,(ix+BD_EX_SECTOR_NUMBER-BD_DATA)	/* Bits 16-31 of it for the driver */
+	ld	(DIO_EX_SECTOR),a
+	ld	a,(ix+BD_SECTOR_HIGH-BD_DATA)
+	ld	(DIO_SEC_HI),a
+	ld	a,(READ_COPIES)	/* Get number of copies to try */
+	ld	b,a
 	jr	bf_multi_read	/* Jump into read loop */
 
 multi_read_lp:
-	ld	a,e	/* DE+:=C, i.e. adjust sector */
-	add	a,c	/* number to try to read the */
-	ld	e,a	/* next copy of sector. */
-	jr	nc,bf_multi_read
-	inc	d
-/* always DE < 0FFFFh */
+	call	BF_COPY	/* The next copy of the sector */
 
 bf_multi_read:
 	push	de	/* Save registers which are */
@@ -178,7 +198,7 @@ bf_multi_read:
 
 	call	Q_RW_UNIT	/* Try to read the sector */
 
-	pop	bc	/* Get copy count & separation */
+	pop	bc	/* Get copy count */
 	pop	de	/* Get sector number back */
 	jr	z,pre_read_ok	/* Jump if read sector OK */
 	cp	E_NOUPB	/* If "disk changed" then jump to */
@@ -254,15 +274,62 @@ BF_CMP:
 	ld	a,(hl)
 	sub	d
 	jr	nz,bf_cmp_ret
-	inc	hl	/* compare sector number (bit16-22) */
+	inc	hl	/* compare sector number (bit24-31) */
 	inc	hl
-	inc	hl
+	ld	a,(SEC_HI)
+	sub	(hl)
+	jr	nz,bf_cmp_ret
+	inc	hl	/* compare sector number (bit16-23) */
 	ld	a,(hl)
 	sub	b
 bf_cmp_ret:
 	ld	a,b	/* restore A */
 	pop	bc
 	pop	hl
+	ret
+
+BF_COPY:
+
+/* This routine moves a FAT sector number to the next copy of the FAT. */
+
+/* Entry:      HL = Address of unit descriptor */
+/* DE and (DIO_EX_SECTOR), (DIO_SEC_HI) = Sector */
+/* Returns:    The same, plus the sectors per FAT */
+/* Preserves:  AF,BC,HL,IX,AF',BC',DE',HL' */
+
+	push	af
+	push	hl
+	ex	(sp),ix
+	ld	a,(ix+UD_FLAGS)
+	and	UFM_F32
+	cp	UFM_F32
+	jr	z,bf_copy_32
+	ld	a,(ix+UD_SECTORS_PER_FAT)
+	or	a	/* 0 is 256 */
+	jr	z,bf_copy_256
+	add	a,e
+	ld	e,a
+	jr	nc,bf_copy_ret
+bf_copy_256:
+	inc	d
+	jr	bf_copy_ret
+bf_copy_32:
+	ld	a,(ix+UD32_SECTORS_PER_FAT)
+	add	a,e
+	ld	e,a
+	ld	a,(ix+UD32_SECTORS_PER_FAT+1)
+	adc	a,d
+	ld	d,a
+	ld	a,(DIO_EX_SECTOR)
+	adc	a,(ix+UD32_SECTORS_PER_FAT+2)
+	ld	(DIO_EX_SECTOR),a
+	ld	a,(DIO_SEC_HI)
+	adc	a,(ix+UD32_SECTORS_PER_FAT+3)
+	ld	(DIO_SEC_HI),a
+bf_copy_ret:
+	ex	(sp),ix
+	pop	hl
+	pop	af
 	ret
 
 Q_DIRT_CACHE:
@@ -648,7 +715,7 @@ Q_BF_FLUSH:
 
 flush_retry:
 	push	hl
-	bit	6,(hl)	/* Test "last FAT only" flag */
+	ld	a,(hl)	/* A := flags */
 	inc	hl
 	ld	e,(hl)	/* DE := sector number from buffer */
 	inc	hl	/* descriptor */
@@ -656,40 +723,33 @@ flush_retry:
 	inc	hl
 	ld	b,(hl)	/* B := BD_NUMBER_OF_COPIES from buffer descriptor */
 	inc	hl
-
-	jr	z,not_last_fat	/* If the "last FAT only" flag is set */
-	ld	a,e	/* then adjust the sector number by */
-last_fat_loop:
-	inc	(hl)	/* adding BD_NUMBER_OF_COPIES*BD_SECTORS_BETWEEN_COPIES on to it. */
-	dec	(hl)
-	jr	z,no_lfat_8bit	/* force incriment D if BD_SECTORS_BETWEEN_COPIES = 0(UPB_SECTORS_PER_FAT = 256) */
-	add	a,(hl)
-	jr	nc,no_lfat_carry	/* This is used by clean disk and */
-no_lfat_8bit:
-	inc	d	/* BD_NUMBER_OF_COPIES must be UD_NUMBER_OF_FATS-1 so that */
-no_lfat_carry:
-	djnz	last_fat_loop	/* this points to the last copy of */
-	ld	e,a	/* the FAT sector. */
-	ld	b,1	/* Only write out one copy. */
-not_last_fat:
-
-	push	de	/* Save sector number */
+	ld	c,(hl)	/* DIO_EX_SECTOR, DIO_SEC_HI := bits 16-31 of it */
+	ld	(iy+IY_DIO_SEC_HI),c
 	inc	hl
-	ld	a,(hl)	/* DIO_EX_SECTOR := sector number from buffer descriptor (bit16-22) */
-	ld	(DIO_EX_SECTOR),a
+	ld	c,(hl)
+	ld	(iy+IY_DIO_EX_SECTOR),c
 	inc	hl
+	push	de
 	ld	e,(hl)	/* DE := address of unit descriptor */
 	inc	hl	/* from BD_UNIT_DESCRIPTOR_ADDRESS field of buffer */
 	ld	d,(hl)	/* descriptor. */
 	inc	hl
-	ex	de,hl	/* HL := unit descriptor address */
-
-	push	de
+	push	hl
 	pop	ix	/* IX := data address */
+	ex	de,hl	/* HL := unit descriptor address */
+	pop	de
+
+	bit	6,a	/* Test "last FAT only" flag: if it */
+	jr	z,not_last_fat	/* is set go to the last copy.  This */
+last_fat_loop:	/* is used by clean disk, and */
+	call	BF_COPY	/* BD_NUMBER_OF_COPIES must be */
+	djnz	last_fat_loop	/* UD_NUMBER_OF_FATS-1 so that it is */
+	ld	b,1	/* the last.  Only write one copy. */
+not_last_fat:
+
+	push	de	/* Save sector number */
 	ld	c,1	/* Initialise successful write count */
 
-	pop	de	/* Get sector number & keep on */
-	push	de	/* stack in case of error. */
 bf_flush_loop:
 	push	de	/* Save registers which are */
 	push	bc	/* corrupted by CALL_UNIT. */
@@ -709,17 +769,7 @@ flush_err:	/* done OK. */
 	ld	bc,0x101	/* and will be automatically retried */
 not_noupb_err:	/* by DISK_ERR. */
 
-	push	af
-	ld	a,(ix+BD_SECTORS_BETWEEN_COPIES-BD_DATA)	/* DE+:=BD_SECTORS_BETWEEN_COPIES, i.e. adjust */
-	or	a	/* sector number for next */
-	jr	z,flush_no_8bit	/* copy of data to write.	;force incriment D if BD_SECTORS_BETWEEN_COPIES = 0 (UPB_SECTORS_PER_FAT = 256) */
-	add	a,e
-	ld	e,a
-	jr	nc,flush_no_cy
-flush_no_8bit:
-	inc	d
-flush_no_cy:
-	pop	af
+	call	BF_COPY	/* The next copy of data to write */
 
 	djnz	bf_flush_loop	/* Loop 'til done enough copies */
 	pop	de	/* Get sector number back. */

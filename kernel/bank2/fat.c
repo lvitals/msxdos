@@ -2,8 +2,76 @@
 
 __asm
 	.globl	Q_FAT_LOOKUP, Q_RDFATENTRY, Q_CLU_TO_SEC, Q_FAT_ASET, Q_FAT__SET, Q_FNDFAT
+	.globl	Q_IS_F32, Q_CLU_NEG, Q_DR_CLU
 	.globl	Q_DIRTY_DISK, Q_FAT_INIT, Q_AL_CLUSTERS, Q_ZERO_CLUSTER, Q_FR_CHAIN, Q_ACLU_SET
 	.text
+Q_IS_F32:
+
+/* Is the unit whose descriptor is at HL a FAT32 volume? */
+/* Returns:     Z => yes.  Preserves all but AF */
+
+	push	hl
+	inc	hl	/* UD_FLAGS = 4 */
+	inc	hl
+	inc	hl
+	inc	hl
+	ld	a,(hl)
+	pop	hl
+	and	UFM_F32
+	cp	UFM_F32
+	ret
+
+Q_CLU_NEG:
+
+/* Is the cluster in DE and CLU_HI negative: the end of a chain, or the root */
+/* directory?  On FAT32 0FFFFh alone is the low word of a good cluster. */
+/* Returns:     Z => yes.  Preserves all but AF */
+
+	ld	a,d
+	and	e
+	inc	a
+	ret	nz
+	push	hl
+	ld	hl,(CLU_HI)
+	ld	a,h
+	and	l
+	inc	a
+	pop	hl
+	ret
+
+Q_DR_CLU:
+
+/* The first cluster of a directory entry.  Its high word is only looked at */
+/* on FAT32: on FAT12 and FAT16 those bytes are reserved, and CLU_HI is 0. */
+
+/* Entry:       HL = Address of unit descriptor */
+/* DE = Address of directory entry */
+/* Returns:     DE and CLU_HI = Cluster */
+/* Corrupts:    AF,DE */
+
+	push	hl
+	call	Q_IS_F32
+	ld	hl,DR_FIRST_CLUSTER
+	add	hl,de	/* (keeps the Z flag) */
+	ld	de,0
+	jr	nz,dr_clu_lo
+	push	hl
+	ld	de,DR_CLUSTER_HI-DR_FIRST_CLUSTER
+	add	hl,de
+	ld	e,(hl)
+	inc	hl
+	ld	a,(hl)
+	and	0xF	/* A cluster has 28 bits */
+	ld	d,a
+	pop	hl
+dr_clu_lo:
+	ld	(CLU_HI),de
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	pop	hl
+	ret
+
 Q_FAT_LOOKUP:
 
 /* This routine is given a cluster number and looks up the FAT entry for this */
@@ -20,6 +88,8 @@ Q_FAT_LOOKUP:
 /* In FAT16 units, DE = FAT entry required (0...FFF8h) :FAT16 */
 /* Returns:     DE = Value of this FAT entry, 0FFFFh if 0FF8h or above */
 /* In FAT16 units, DE = Value of this FAT entry, 0FFFFh if 0FFF8h or above :FAT16 */
+/* In FAT32 units the high words of both are in CLU_HI */
+/* (CLU_HI) = 0FFFFh when DE is 0FFFFh for the end of the chain, in all units */
 /* Corrupts:    AF,DE */
 /* Preserves:   BC,HL,IX,AF',BC',DE',HL' */
 
@@ -47,16 +117,17 @@ retry_fat_err:
 Q_RDFATENTRY:
 no_fat_error:
 	push	hl
+	inc	hl	/* UD_FLAGS = 4 */
+	inc	hl
+	inc	hl
+	inc	hl
+	bit	UF_F16,(hl)	/* (keeps the carry) */
+	jr	nz,rdfat_f16
 	ld	a,(de)
 	ld	l,a	/* A:L := 2 bytes from the FAT */
 	inc	de
 	ld	a,(de)
-	ld	de,0xFFF7
-	ex	(sp),ix
-	bit	UF_F16,(ix+UD_FLAGS)
-	ex	(sp),ix
-	jr	nz,lookup_fat16
-	ld	d,0xF
+	ld	de,0xFF7
 	jr	nc,even_fat_entry
 	ld	h,a
 	call	HL_MUL_16	/* If its an odd numbered entry */
@@ -75,6 +146,61 @@ lookup_fat16:
 	ld	(TMP_FAT+4),de	/* Save real cluster number for F_GETCLUS */
 return_0ffffh:
 	ld	de,0xFFFF
+	ld	(CLU_HI),de
+	ret
+
+rdfat_f16:
+	bit	UF_F12,(hl)
+	ld	a,(de)
+	ld	l,a
+	inc	de
+	ld	a,(de)
+	jr	nz,rdfat_f32
+	cp	0xFF
+	jr	z,rdfat_f16_ff
+	ld	d,a	/* Below 0FF00h: no need to compare */
+	ld	e,l
+	pop	hl
+	or	a
+	ret
+rdfat_f16_ff:
+	ld	de,0xFFF7
+	jr	lookup_fat16
+
+/* FAT32: the entry has 4 bytes, of which the top 4 bits are not a part of */
+/* the cluster number, and never crosses a sector. */
+
+rdfat_f32:
+	ld	h,a	/* HL := low word */
+	inc	de
+	ld	a,(de)
+	push	af
+	inc	de
+	ld	a,(de)
+	and	0xF
+	ld	d,a
+	pop	af
+	ld	e,a	/* DE := high word */
+	ld	(CLU_HI),de
+	ld	(FAT_VAL_HI),de
+	ld	(TMP_FAT+4),hl
+	ex	de,hl
+	ld	a,h
+	cp	0xF
+	jr	nz,rdfat_f32_ok
+	ld	a,l
+	and	d
+	inc	a
+	jr	nz,rdfat_f32_ok
+	ld	a,e	/* 0FFFFFF8h or above: the end */
+	cp	0xF8
+	jr	c,rdfat_f32_ok
+	pop	hl
+	scf
+	jr	return_0ffffh
+rdfat_f32_ok:
+	pop	hl
+	or	a
 	ret
 
 Q_CLU_TO_SEC:
@@ -84,16 +210,26 @@ Q_CLU_TO_SEC:
 /* using the parameters in a unit descriptor. */
 
 /* Entry:      HL = Address of unit descriptor */
-/* DE = Physical cluster number */
+/* DE = Physical cluster number (high word in CLU_HI on FAT32) */
 /* A = Relative sector number */
 /* Returns:    DE = Sector number */
-/* A = Sector number (bit16-22) : FAT16 */
+/* A = Sector number (bit16-23) */
+/* (SEC_HI) = Sector number (bit24-31), 0 but on FAT32 */
 /* Corrupts:   AF,DE */
 /* Preserves:  BC,HL,IX,AF',BC',DE',HL' */
 
 	push	hl	/* ix = unit descriptor */
 	ex	(sp),ix
 	push	bc	/* save user BC */
+
+	ld	c,a
+	ld	a,(ix+UD_FLAGS)
+	and	UFM_F32
+	cp	UFM_F32
+	jr	z,clu_to_sec_32
+	xor	a
+	ld	(SEC_HI),a
+	ld	a,c
 
 	ld	b,(ix+UD_CLUSTER_SHIFT)	/* Get cluster shift from */
 /* unit descriptor and add */
@@ -120,13 +256,66 @@ sft_cshft_loop:
 	adc	a,b
 	ex	de,hl
 
+clu_to_sec_ret:
 	pop	bc	/* Restore registers and return */
 	ex	(sp),ix
 	pop	hl
 	ret
 
+clu_to_sec_32:
+	ld	a,c
+	ld	hl,(CLU_HI)
+	ex	de,hl	/* DE:HL = cluster number - 2 */
+	ld	bc,2
+	or	a
+	sbc	hl,bc
+	jr	nc,cts32_start
+	dec	de
+cts32_start:
+	ld	b,(ix+UD_CLUSTER_SHIFT)
+	jr	cts32_shift
+cts32_loop:
+	add	hl,hl
+	rl	e
+	rl	d
+cts32_shift:
+	djnz	cts32_loop
+
+	add	a,l	/* Add on the relative sector: the */
+	ld	l,a	/* bits of it are all 0 there. */
+	ld	c,(ix+UD_FIRST_DATA_SECTOR)
+	ld	b,(ix+UD_FIRST_DATA_SECTOR+1)
+	add	hl,bc
+	ex	de,hl
+	ld	c,(ix+UD32_DATA_HI)
+	ld	b,(ix+UD32_DATA_HI+1)
+	adc	hl,bc
+	ld	a,h
+	ld	(SEC_HI),a
+	ld	a,l
+	jr	clu_to_sec_ret
+
+/* Until the FAT32 entries can be written, whoever tries gets the error of a */
+/* write protected disk.  It returns if the user chooses to ignore it. */
+
+F32_WPROT:
+	push	bc
+	push	de
+f32_wprot_loop:
+	ld	(iy+IY_DSK_RW),0xFF
+	ld	a,E_WPROT
+	ld	de,0xFFFF
+	ld	b,d
+	call	Q_NC_DISK_ERR
+	jr	z,f32_wprot_loop
+	pop	de
+	pop	bc
+	ret
+
 Q_FAT_ASET:
 
+	call	Q_IS_F32
+	jr	z,F32_WPROT
 	call	CLEAN_DISK	/* Ensure that disk is clean */
 /* if entered here. */
 Q_FAT__SET:
@@ -148,6 +337,8 @@ Q_FAT__SET:
 /* Corrupts:   AF,BC */
 /* Preserves:  DE,HL,IX,AF',BC',DE',HL' */
 
+	call	Q_IS_F32
+	jr	z,F32_WPROT
 	push	de	/* Save FAT entry number */
 	push	hl	/* ix = unit descriptor */
 	ex	(sp),ix
@@ -263,26 +454,27 @@ FIND_FAT_ENTRY:
 	push	hl	/* IX -> unit descriptor for */
 	pop	ix	/* passing to BF_SECTOR */
 	res	FF_OVR,(iy+IY_FAT_FLAGS)	/* Clear sector boundary flag */
+	ld	a,(ix+UD_FLAGS)
+	ld	c,a
+	and	UFM_F32
+	cp	UFM_F32
+	jp	z,find_fat32
 
 	ld	l,(ix+UD_CLUSTER_COUNT)	/* Get cluster number from */
 	ld	h,(ix+UD_CLUSTER_COUNT+1)	/* unit descriptor and check */
 	xor	a	/* range. (A=0 for below) */
 	sbc	hl,de	/* If out of range then jump */
-	jr	c,fat_error	/* to return an error (NZ) */
+	jp	c,fat_error	/* to return an error (NZ) */
 
 	ld	h,d
 	ld	l,e
 	add	hl,hl	/* FAT entry * 2 */
-/* assume A=0 (set "xor a") */
-	adc	a,a
-	bit	UF_F16,(ix+UD_FLAGS)
-/* assume Cy=0 (set "adc a,a") */
+	bit	UF_F16,c	/* (C = UD_FLAGS) */
 	jr	nz,find_fat16
 	xor	a
 	add	hl,de	/* (FAT entry * 2 + FAT entry) / 2 */
 	srl	h
 	rr	l
-find_fat16:
 	push	af	/* Save odd/even flag (carry) */
 	push	hl	/* Save byte number */
 	ld	(TMP_FAT+2),hl	/* Save also for F_GETCLUS */
@@ -337,6 +529,99 @@ fat_error:
 	pop	bc	/* Restore caller's BC */
 	pop	ix	/* Restore caller's IX */
 	ret
+
+/* The entry DE of the FAT of a FAT16 volume: HL = DE * 2.  It never crosses */
+/* a sector, and the sector is just the high byte of the entry number. */
+
+find_fat16:
+	ld	(TMP_FAT+2),hl	/* Save for F_GETCLUS */
+	ld	h,0
+	ld	l,e
+	add	hl,hl	/* Offset in the sector */
+	push	hl
+	ld	e,d
+	ld	d,0
+	ld	l,(ix+UD_RESERVED_SECTORS)
+	ld	h,(ix+UD_RESERVED_SECTORS+1)
+	add	hl,de
+	ld	(TMP_FAT),hl
+	ex	de,hl
+	call	Q_BF_FAT_SECTOR
+	pop	bc
+	add	hl,bc
+	ld	bc,BD_DATA
+	add	hl,bc
+	ex	de,hl	/* DE -> FAT entry */
+	xor	a	/* No error: Z */
+	jp	fat_error
+
+/* The entry DE and CLU_HI of the FAT of a FAT32 volume */
+
+find_fat32:
+	ld	l,(ix+UD_CLUSTER_COUNT)
+	ld	h,(ix+UD_CLUSTER_COUNT+1)
+	or	a
+	sbc	hl,de
+	ld	l,(ix+UD32_COUNT_HI)
+	ld	h,(ix+UD32_COUNT_HI+1)
+	ld	bc,(CLU_HI)
+	sbc	hl,bc
+	ld	a,1	/* Out of range: NZ */
+	jr	nc,find_f32_ok
+	or	a
+	jp	fat_error
+find_f32_ok:
+
+	ld	a,e	/* 128 entries in a sector */
+	and	127
+	push	af
+	sla	e	/* C:DE := entry / 128 */
+	rl	d
+	rl	c
+	rl	b
+	ld	e,d
+	ld	d,c
+	ld	c,b
+	ld	l,(ix+UD_RESERVED_SECTORS)
+	ld	h,(ix+UD_RESERVED_SECTORS+1)
+	add	hl,de
+	ex	de,hl
+	jr	nc,find_f32_active
+	inc	c
+find_f32_active:
+	ld	a,(ix+UD_FIRST_ROOT_DIR_SECTOR)
+	and	0xF	/* The active FAT, 0 if all are */
+	jr	z,find_f32_sector
+	ld	b,a
+find_f32_loop:
+	ld	a,(ix+UD32_SECTORS_PER_FAT)
+	add	a,e
+	ld	e,a
+	ld	a,(ix+UD32_SECTORS_PER_FAT+1)
+	adc	a,d
+	ld	d,a
+	ld	a,(ix+UD32_SECTORS_PER_FAT+2)
+	adc	a,c
+	ld	c,a
+	djnz	find_f32_loop
+find_f32_sector:
+	ld	(TMP_FAT),de	/* Save FAT sector number for F_GETCLUS */
+	ld	a,c
+	ld	(FAT_SEC_HI),a
+	call	Q_BF_FAT32
+	ld	bc,BD_DATA
+	add	hl,bc
+	pop	af
+	add	a,a
+	ld	c,a
+	ld	b,0
+	sla	c
+	rl	b
+	ld	(TMP_FAT+2),bc	/* And the offset in it */
+	add	hl,bc
+	ex	de,hl	/* DE -> FAT entry */
+	xor	a	/* No error, even entry */
+	jp	fat_error	/* (the return) */
 
 HL_MUL_16:
 
@@ -510,6 +795,10 @@ init_fat_loop:
 
 	ret
 
+alclus_no32:
+	or	a
+	ret
+
 Q_AL_CLUSTERS:
 
 /* This routine is called to allocate a specified number of  clusters.   The */
@@ -527,6 +816,10 @@ Q_AL_CLUSTERS:
 /* BC = First cluster of chain */
 /* Corrupts:    AF,BC */
 
+	ld	(AL_FLAGS),a	/* Record zero flag */
+	call	Q_IS_F32	/* Not on FAT32 yet */
+	ld	a,E_WPROT
+	jr	z,alclus_no32
 	push	de	/* Remember caller's DE */
 
 	call	_AL_CLUS
@@ -542,8 +835,6 @@ alclus_end:
 	ret
 
 _AL_CLUS:
-	ld	(AL_FLAGS),a	/* Record zero flag */
-
 	push	bc	/* Initialise cluster chain to */
 	ld	de,0xFFFF	/* empty. */
 	ld	(FAT_CHAIN),de
@@ -710,6 +1001,9 @@ Q_FR_CHAIN:
 /* HL = Address of unit descriptor */
 /* Returns:     None */
 /* Corrupts:    AF,BC,DE */
+
+	call	Q_IS_F32	/* Not on FAT32 yet */
+	jp	z,F32_WPROT
 
 /* We'll use FAT_CHAIN to temporarliy store the number of the */
 /* lowest cluster number freed. */

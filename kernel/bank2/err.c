@@ -63,6 +63,9 @@ read_error:
 	and	e	/* If sector number is not */
 	inc	a	/* 0FFh:0FFFFh then set the sector */
 	jr	z,sector_invalid	/* valid flag. */
+	ld	a,(DIO_SEC_HI)	/* (There is no room for bits 24-31: */
+	or	a	/* then it is not reported) */
+	jr	nz,sector_invalid
 	set	4,c	/* Set extended sector valid flag. */
 	inc	b	/* If sector number is less than */
 	dec	b	/* 10000h then set sector */

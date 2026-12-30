@@ -83,21 +83,23 @@ dir_end:
 delete_file:
 	call	Q_DI_SAME	/* Ensure entry is still buffered */
 	ld	a,c	/* A := "DIRTY_DISK" flag */
-	push	hl
-	ld	hl,DR_FIRST_CLUSTER
-	add	hl,de
-	ld	c,(hl)	/* BC := cluster number from */
-	inc	hl	/* directory entry. */
-	ld	b,(hl)
-	pop	hl
+	push	af
+	call	Q_DR_CLU	/* Cluster number from directory */
+	pop	af	/* entry. */
+	ld	bc,(CLU_HI)
+	push	bc
+	push	de
 
 	or	a	/* Mark disk as dirty if entry */
 	call	nz,Q_DIRTY_DISK	/* flag was set to force this. */
 
-	ld	d,b
-	ld	e,c
+	pop	de
+	pop	bc
+	ld	(CLU_HI),bc
 	ld	a,d	/* If the cluster number is */
 	or	e	/* non-zero then free all */
+	or	b
+	or	c
 	call	nz,Q_FR_CHAIN	/* clusters in the chain. */
 	call	Q_DI_SAME	/* Get directory entry back */
 /* into a buffer. */
@@ -262,15 +264,16 @@ Q_MOVE_FIB:
 	call	Q_TST_DOT	/* Refuse to move the "." */
 	ret	c	/* or ".." entries. */
 
-	push	hl
-	ld	hl,DR_FIRST_CLUSTER	/* Store start cluster of the */
-	add	hl,de	/* directory or file in */
-	ld	a,(hl)	/* "CHK_CLU" so that "SE_ERR" */
-	inc	hl	/* flag will get set if this */
-	ld	h,(hl)	/* directory is found in the */
-	ld	l,a	/* new path string.  The is to */
-	ld	(CHK_CLU),hl	/* avoid creating loops.) */
+	push	de
+	call	Q_DR_CLU	/* Store start cluster of the */
+	ld	(CHK_CLU),de	/* directory or file in */
+	ld	de,(CLU_HI)	/* "CHK_CLU" so that "SE_ERR" */
+	ld	(CHK_CLU_HI),de	/* flag will get set if this */
+	pop	de	/* directory is found in the */
+/* new path string.  The is to */
+/* avoid creating loops.) */
 
+	push	hl
 	ld	hl,DR_ATTRIBUTES	/* Look at attributes byte in */
 	add	hl,de	/* the directory entry and if */
 	ld	a,(hl)	/* it is a sub-directory then */
@@ -297,6 +300,10 @@ not_05h_fiddle:
 	ld	de,DE_2SV	/* directory entry in a */
 	ld	bc,DE_LSTV-DE_FSTV	/* special area so that we */
 	ldir	/* can find it again easily. */
+	ld	hl,DE_HI_VARS
+	ld	de,DE_2SV_HI
+	ld	c,DE_HI_SIZE
+	ldir
 	pop	hl
 	pop	de	/* DE -> new path string */
 
@@ -332,6 +339,10 @@ not_05h_fiddle:
 	ld	hl,DE_2SV	/* the original entry back into */
 	ld	de,DE_FSTV	/* the main search variables. */
 	ld	bc,DE_LSTV-DE_FSTV
+	ldir
+	ld	hl,DE_2SV_HI
+	ld	de,DE_HI_VARS
+	ld	c,DE_HI_SIZE
 	ldir
 	pop	hl	/* Relocate the original */
 	call	Q_DI_SAME	/* directory entry. */

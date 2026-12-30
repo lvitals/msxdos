@@ -1,15 +1,19 @@
-# FAT32: projeto
+# FAT32
 
-Como o FAT32 vai entrar no kernel. **Nada disto está no kernel ainda:** hoje
-ele recusa um volume FAT32. O que existe é o `mkdsk -part32`, que cria imagens
-de teste, e o `dostool fatcheck`, que as confere.
+Como o FAT32 funciona no kernel. **Por enquanto ele só lê:** gravar dá o erro
+de disco protegido. O `mkdsk -part32` cria imagens de teste, e o `dostool
+fatcheck` as confere.
+
+Um volume FAT32 é recusado no modo DOS 1, nas unidades dos drivers antigos,
+que recebem setores de 23 bits, e em um arquivo montado.
 
 Fora do escopo: nomes longos (só o nome 8.3 aparece), exFAT, o kernel DOS 1 e
 setores que não sejam de 512 bytes.
 
 ## Espaço
 
-Bytes livres em cada banco do kernel:
+Bytes livres em cada banco do kernel antes do FAT32. Depois da leitura restam
+1166 no banco 2, 2460 no 4 e 3046 no 6:
 
 | Banco | Livre | Uso para o FAT32 |
 |---|---|---|
@@ -47,7 +51,8 @@ isso não tiram nada da TPA.
 
 Uma imagem montada tem no máximo 65535 setores, pouco para ser FAT32: um
 descritor nunca precisa dos dois usos das posições 106 a 127. Todos os
-descritores passam a ter 128 bytes, em vez de 106. Os 22 bytes são:
+descritores têm 128 bytes, em vez de 106. Por isso o `BUFFERS 99` chega a 19
+buffers em um MSX2 de 128 KiB, um a menos que antes. Os 22 bytes são:
 
 | Tamanho | Campo |
 |---|---|
@@ -84,10 +89,21 @@ que a raiz não cresce.
 ## Maior volume
 
 Os setores passam de 24 para 32 bits, e o limite fica sendo o da tabela de
-partições: 2 TB. O descritor de buffer ganha um byte, antes dos dados. Isso
-não gasta RAM, porque os 523 bytes já eram arredondados para 524. A distância
-entre as cópias da FAT não cabe no byte dela, e é lida do descritor de
-unidade. Os drivers já recebem setores de 32 bits.
+partições: 2 TB. O byte alto fica no descritor de buffer, no lugar da distância
+entre as cópias da FAT, que passou a ser lida do descritor de unidade. Os drivers já recebem setores de 32 bits.
+
+## Velocidade
+
+O custo nos volumes FAT12 e FAT16, medido no fMSX com um cartão SD, antes e
+depois do FAT32:
+
+| Operação | Diferença |
+|---|---|
+| Seguir a cadeia de um arquivo grande (FAT16) | +1,5 % |
+| Ler 4 MB em blocos de 16 KB | FAT12 +2 %, FAT16 -0,5 % |
+| Ler em blocos de 512 bytes | +1,3 % |
+| Ler em blocos de 50 bytes | +3 % |
+| Abrir um arquivo que não existe | +1,5 % |
 
 ## Compatibilidade
 

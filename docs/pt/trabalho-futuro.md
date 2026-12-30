@@ -73,7 +73,7 @@ lidos do disco quando usados. O plano:
    slot primário; chamada aninhada; interrupções em cada janela.
 3. **Limite da TPA.** Sem mapper, os dados do kernel ficam nos mesmos
    endereços da página 2. O `ALL_P2` tem de recusar (`E_NORAM`) toda alocação
-   abaixo de `HEAP_FLOOR = B212h - H`, onde `H` é o orçamento do heap. Hoje
+   abaixo de `HEAP_FLOOR = B1D6h - H`, onde `H` é o orçamento do heap. Hoje
    ele só recusa abaixo de `8000h` (`kernel/bank2/kinit.c`). Exemplo de
    orçamento: 3 604 (partida) + 464 (8 arquivos abertos a mais) + 512
    (ambiente) + 66 (um processo aninhado) + 128 (fragmentação) = 4 774 bytes,

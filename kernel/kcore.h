@@ -11,6 +11,8 @@
 
 
 /* bank2/buf.c */
+#define K_BF_FAT32           Q_BF_FAT32
+#define K_BF_SECTOR          Q_BF_SECTOR
 #define K_FL_LOG             Q_FL_LOG
 #define K_FL_PHYS            Q_FL_PHYS
 #define K_FL_UD              Q_FL_UD
@@ -44,6 +46,7 @@
 #define K_FAT_INIT           Q_FAT_INIT
 #define K_FAT_LOOKUP         Q_FAT_LOOKUP
 #define K_FNDFAT             Q_FNDFAT
+#define K_IS_F32             Q_IS_F32
 #define K_RDFATENTRY         Q_RDFATENTRY
 #define K_ZERO_CLUSTER       Q_ZERO_CLUSTER
 
@@ -58,7 +61,7 @@
 #define K_FND_FIRST          Q_FND_FIRST
 #define K_FND_NEXT           Q_FND_NEXT
 #define K_F_FFIRST           Q_F_FFIRST
-#define K_GT_DVARS           Q_GT_DVARS
+#define K_PUT_DVARS          Q_PUT_DVARS
 #define K_O_FIB              Q_O_FIB
 
 /* bank2/handles.c */

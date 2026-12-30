@@ -1771,6 +1771,9 @@ FN_DEFER:
 /* RET */
 
 FN_GETCLUS:
+	push	hl	/* The buffer has the high word of the */
+	call	TO_BUFF3	/* cluster number, on FAT32. */
+	pop	hl
 	ld	b,16
 	jr	_RUN_AND_COPY
 
@@ -1796,15 +1799,22 @@ _RUN_AND_COPY:
 	pop	hl
 	ret
 
-FN_CDRVR:
+/* Copy the 64 bytes at HL to BUFF3, and return HL = BUFF3.  Preserves the */
+/* other registers but the flags. */
+
+TO_BUFF3:
 	push	de
 	push	bc
 	ld	de,BUFF3
-	ld	bc,8
+	ld	bc,64
 	ldir
 	pop	bc
 	pop	de
 	ld	hl,BUFF3
+	ret
+
+FN_CDRVR:
+	call	TO_BUFF3
 
 	exx
 	pop	hl	/* Get return address, and pop off the saved */
@@ -1824,14 +1834,7 @@ FN_CDRVR:
 	ret
 
 FN_MAPDRV:
-	push	de
-	push	bc
-	ld	de,BUFF3
-	ld	bc,64
-	ldir
-	pop	bc
-	pop	de
-	ld	hl,BUFF3
+	call	TO_BUFF3
 	jp	L_KBDOS
 
 /* These miscellaneous routines do various copying operations needed  by */

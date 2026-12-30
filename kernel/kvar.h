@@ -61,9 +61,19 @@
 #define UD_MOUNT_FIRST_DRIVE_SECTOR	112	/* Start sector relative to the drive where the mounted file is */
 #define UD_MOUNT_FILENAME	115	/* File name */
 
-#define UD_SIZE_WITH_MOUNT	128	/* Total size of unit descriptor including extra fields */
+/* The same bytes on a FAT32 volume (UF_F12 and UF_F16 both set): a mounted
+ * file is never FAT32.  There UD_FIRST_ROOT_DIR_SECTOR holds the active FAT
+ * (bit 7 set: only that one is used, bits 0-3 its number). */
+#define UD32_SECTORS_PER_FAT	106	/* Sectors per FAT (4) */
+#define UD32_DATA_HI		110	/* UD_FIRST_DATA_SECTOR, high word */
+#define UD32_COUNT_HI		112	/* UD_CLUSTER_COUNT, high word */
+#define UD32_ROOT		114	/* First cluster of the root directory (4) */
+#define UD32_CDIR_HI		118	/* UD_CURRENT_DIR_FIRST_CLUSTER, high word (FFFFh: root) */
+#define UD32_ALLOC_HI		120	/* UD_ALLOCATION_CLUSTER, high word */
+#define UD32_FSINFO		122	/* Sector of the FSInfo */
+#define UD32_FREE		124	/* Number of free clusters, FFFFFFFFh: not known (4) */
 
-#define UD_SIZE			106	/* Total size of unit descriptor without extra fields */
+#define UD_SIZE			128	/* Total size of unit descriptor */
 
 #define UD1_SLOT		0	/* Slot address of appropriate disk driver */
 #define UD1_RELATIVE_DRIVE	1	/* Relative unit number (bits 0-4) */
@@ -101,7 +111,7 @@
 
 #define BD_SECTOR_NUMBER	4	/* Absolute sector number of contents (bit0-15) */
 #define BD_NUMBER_OF_COPIES	6	/* Number of disk copies */
-#define BD_SECTORS_BETWEEN_COPIES	7	/* Number of sectors between copies */
+#define BD_SECTOR_HIGH		7	/* Absolute sector number of contents (bit24-31), 0 but on FAT32 */
 #define BD_EX_SECTOR_NUMBER	8	/* Absolute sector number of contents (bit16-22) : compatible "DSKEX" in FAT16PATCH */
 #define BD_UNIT_DESCRIPTOR_ADDRESS	9	/* Address of owning unit descriptor */
 
@@ -123,6 +133,10 @@
 #define FIB_SEARCH_ATTRIBUTES	31	/* Search attributes */
 #define FIB_EXPANDED_SEARCH_PATTERN	32	/* Expanded pattern matching filename */
 #define FIB_DIRECTORY_VARIABLES	43	/* Storage for directory variables (size = DE_FSTV-DE_LSTV = 13) : compatible "SDIR_1", "SDIR_2", "SDIR_3" in FAT16PATCH */
+
+#define FIB_CLUSTER32		56	/* Start cluster number, 32 bits (FIB_START_CLUSTER is FFFFh if it does not fit) */
+#define FIB_DE_START_HI		60	/* DE_START_HI of the directory variables */
+#define FIB_DE_CLUSTER_HI	62	/* DE_CLUSTER_HI of the directory variables */
 
 #define FIB_DESC_SIZE		64	/* Size of fileinfo block (should be 64 bytes) */
 
@@ -159,7 +173,15 @@
 #define FAB_ACCESS_MODE		50	/* Access mode flags: */
 #define FAB_TEMP_PAGING_MODE	51	/* Temporary paging mode */
 
-#define FAB_DESC_SIZE		55	/* Size of file access block */
+/* The high words of the clusters: only FAT32 looks at them, but for
+ * FAB_FIRST_DIR_HI, which is always FFFFh for the root directory. */
+#define FAB_FIRST_DIR_HI	52	/* FAB_FIRST_DIR_CLUSTER */
+#define FAB_LAST_PHYS_HI	54	/* FAB_LAST_ACCESSED_PHYSICAL_CLUSTER */
+#define FAB_FIRST_PHYS_HI	58	/* FAB_FIRST_PHYSICAL_CLUSTER (with 56 and 57, the FIB_CLUSTER32) */
+#define FAB_LAST_LOG_HI		60	/* FAB_LAST_ACCESSED_LOGICAL_CLUSTER */
+#define FAB_DIR_SECTOR_HI	62	/* FAB_DIRECTORY_SECTOR (bit24-31) */
+
+#define FAB_DESC_SIZE		66	/* Size of file access block */
 
 #define FCB_DRIVE_NUMBER	0	/* Drive number 0=>default */
 #define FCB_FILENAME		1	/* Filename */
@@ -212,10 +234,20 @@
 #define UPB_VOLUME_NAME		43	/* Volume name */
 #define UPB_FILESYSTEM		54	/* FAT Filesystem string :"FAT12" or "FAT16" */
 
+/* On a FAT32 volume the fields from 36 on are others */
+#define UPB32_SECTORS_PER_FAT	36	/* Sectors per FAT (4) */
+#define UPB32_FLAGS		40	/* Bit 7 set: only the FAT in bits 0-3 is used */
+#define UPB32_VERSION		42	/* Version, 0.0 (2) */
+#define UPB32_ROOT		44	/* First cluster of the root directory (4) */
+#define UPB32_FSINFO		48	/* Sector of the FSInfo (2) */
+#define UPB32_SIGNATURE		66	/* Extended signature block (28h or 29h) */
+#define UPB32_VOLUME_ID		67	/* Volume id (4) */
+
 #define DR_FILENAME		0	/* ASCII filename */
 #define DR_EXTENSION		8	/* ASCII filename extension */
 #define DR_ATTRIBUTES		11	/* File attributes */
 #define DR_DELETED_FIRST_CHAR	12	/* First character of deleted entry. */
+#define DR_CLUSTER_HI		20	/* First cluster, high word (FAT32 only) */
 #define DR_UPDATED_TIME		22	/* Time of last update */
 #define DR_UPDATED_DATE		24	/* Date of last update */
 #define DR_FIRST_CLUSTER	26	/* First directory cluster */
@@ -345,9 +377,8 @@
 #define FAT_CHAIN		0xBD6B	/* Head of cluster chain used in AL_CLUSTERS */
 #define IY_FAT_CHAIN		31
 
-#define READ_COPIES		0xBD6A	/* Temporary variable used in BF_SECTOR */
-#define IY_READ_COPIES		30
-
+#define DIO_SEC_HI		0xBD6A	/* DIO_EX_SECTOR, bit24-31: must follow it */
+#define IY_DIO_SEC_HI		30
 #define DIO_EX_SECTOR		0xBD69	/* Extended Physical sector number (bit16-22) : compatible "RW_16" in FAT16PATCH */
 #define IY_DIO_EX_SECTOR	29
 #define ERR_EX_SECTOR		0xBD68	/* Extended Physical sector number (bit16-22) for DISK_ERR rutine */
@@ -470,7 +501,38 @@
 
 #define RDRV_PTR		0xB216	/* Pointer to first cluster of RAM driver */
 
-#define RAM_PTR			0xB214	/* Pointer to start of RAM chain */
-#define VAR_BOT			0xB212	/* End of RAM chain marker */
+/* For FAT32.  A cluster in DE or BC has its high word in CLU_HI, and a
+ * sector in A:DE its bits 24-31 in SEC_HI; the end of a chain and the root
+ * directory are FFFFh in both words.  On FAT12 and FAT16 CLU_HI is only
+ * meaningful with those (FFFFh). */
+#define CLU_HI			0xB214	/* High word of the cluster passed to or returned by a routine */
+#define SEC_HI			0xB213	/* Bits 24-31 of the sector passed to BF_SECTOR or returned by CLU_TO_SEC */
+#define DE_START_HI		0xB211	/* DE_START, high word */
+#define DE_CLUSTER_HI		0xB20F	/* DE_CLUSTER, high word */
+#define DE_NEXT_HI		0xB20D	/* DE_NEXT_CLU, high word */
+#define DE_SEC_HI		0xB20C	/* DE_SECTOR, bit24-31 */
+#define DE_HI_VARS		0xB20C	/* Those four, */
+#define DE_HI_SIZE		7	/* and their size */
+#define DE_SV_HI		0xB205	/* Save area for them (with DE_SV) */
+#define DE_2SV_HI		0xB1FE	/* Second save area (with DE_2SV) */
+#define CHK_CLU_HI		0xB1FC	/* CHK_CLU, high word */
+#define RW_PCLU_HI		0xB1FA	/* RW_PCLU, high word */
+#define RW_LCLU_HI		0xB1F8	/* RW_LCLU, high word */
+#define LCLU_HI			0xB1F6	/* High word of the logical cluster from DECODE_PTR */
+#define RW_SEC_HI		0xB1F5	/* RW_PSEC, bit24-31 */
+#define FAT_SEC_HI		0xB1F4	/* The FAT sector at TMP_FAT, bit16-23 */
+#define FAT_VAL_HI		0xB1F2	/* The value at TMP_FAT+4, high word */
+#define BUF_FPC_HI		0xB1F0	/* BUF_FPC, high word */
+#define FCB_UNIT		0xB1EF	/* Physical unit of the last FCB used on FAT32, FFh: none; */
+#define FCB_FIRST		0xB1EB	/* its first cluster (4), */
+#define FCB_PHYS		0xB1E7	/* the last physical cluster reached (4) */
+#define FCB_LOG			0xB1E3	/* and its logical number (4) */
+#define READ_COPIES		0xB1E2	/* Temporary variable used in BF_SECTOR */
+
+#define F32_LEFT		0xB1DE	/* Counting the free clusters: entries left (4) */
+#define F32_FREE		0xB1DA	/* and free ones so far (4) */
+
+#define RAM_PTR			0xB1D8	/* Pointer to start of RAM chain */
+#define VAR_BOT			0xB1D6	/* End of RAM chain marker */
 
 #endif

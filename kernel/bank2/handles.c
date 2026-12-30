@@ -1448,6 +1448,9 @@ old_fab_not_dev:
 	ld	e,(ix+FAB_FIRST_DIR_CLUSTER)	/* Get first directory cluster */
 	ld	d,(ix+FAB_FIRST_DIR_CLUSTER+1)	/* and store it ready to start */
 	ld	(DE_START),de	/* a directory search */
+	ld	e,(ix+FAB_FIRST_DIR_HI)
+	ld	d,(ix+FAB_FIRST_DIR_HI+1)
+	ld	(DE_START_HI),de
 
 	push	ix
 	ex	(sp),hl	/* Point DE at the filename */
@@ -1582,9 +1585,18 @@ Q_OPEN_FAB:
 	ld	bc,(DE_START)	/* Set the "first directory */
 	ld	(ix+FAB_FIRST_DIR_CLUSTER),c	/* cluster" to the start of */
 	ld	(ix+FAB_FIRST_DIR_CLUSTER+1),b	/* the appropriate directory. */
+	ld	bc,(DE_START_HI)
+	ld	(ix+FAB_FIRST_DIR_HI),c
+	ld	(ix+FAB_FIRST_DIR_HI+1),b
+	ld	a,(DE_SEC_HI)
+	ld	(ix+FAB_DIR_SECTOR_HI),a
 
-	ld	c,(ix+FAB_START_CLUSTER)	/* Get the start cluster of */
-	ld	b,(ix+FAB_START_CLUSTER+1)	/* the file and store it */
+	ld	c,(ix+FAB_FIRST_PHYS_HI)	/* The same as below for the high */
+	ld	b,(ix+FAB_FIRST_PHYS_HI+1)	/* words */
+	ld	(ix+FAB_LAST_PHYS_HI),c
+	ld	(ix+FAB_LAST_PHYS_HI+1),b
+	ld	c,(ix+FIB_CLUSTER32)	/* Get the start cluster of */
+	ld	b,(ix+FIB_CLUSTER32+1)	/* the file and store it */
 	ld	(ix+FAB_FIRST_PHYSICAL_CLUSTER),c	/* in the "first physical */
 	ld	(ix+FAB_FIRST_PHYSICAL_CLUSTER+1),b	/* cluster" field of the FAB. */
 	ld	(ix+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER),c	/* Also store it as "last */
@@ -1592,6 +1604,8 @@ Q_OPEN_FAB:
 	xor	a	/* and set the "last accessed */
 	ld	(ix+FAB_LAST_ACCESSED_LOGICAL_CLUSTER),a	/* logical cluster" field */
 	ld	(ix+FAB_LAST_ACCESSED_LOGICAL_CLUSTER+1),a	/* to zero. */
+	ld	(ix+FAB_LAST_LOG_HI),a
+	ld	(ix+FAB_LAST_LOG_HI+1),a
 
 	pop	bc	/* Restore BC and return */
 	ret	/* with A=0. */
@@ -1703,6 +1717,9 @@ Q_CMP_FAB:
 	pop	hl
 	ret	nz
 	sub	(ix+FAB_EX_DIRECTORY_SECTOR)
+	ret	nz
+	ld	a,(DE_SEC_HI)
+	sub	(ix+FAB_DIR_SECTOR_HI)
 	ret	nz
 
 	ld	e,(ix+FAB_UNIT_DESCRIPTOR_ADDRESS)	/* Return with no match if it is */

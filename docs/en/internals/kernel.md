@@ -155,9 +155,9 @@ Measured on a 128 KiB MSX2, stopped in `Q_F_DOSVER`:
 
 | Item | Bytes |
 |---|---|
-| fixed variables (`B212h-BFFFh`) | 3 566 |
-| heap allocated at boot (5 sector buffers of 524 bytes, FABs, UPBs…) | 3 604 |
-| **total at boot** | **~7 170** |
+| fixed variables (`B1D6h-BFFFh`) | 3 626 |
+| heap allocated at boot (5 sector buffers of 524 bytes, FABs, UPBs…), measured before FAT32 | 3 604 |
+| **total at boot** | **~7 230**, plus 22 per unit and 10 per open file |
 
 Heap block sizes (`kernel/kvar.h`; each block is the size rounded to even,
 plus a 2-byte header):
@@ -165,9 +165,9 @@ plus a 2-byte header):
 | Structure | Size | Block |
 |---|---|---|
 | sector buffer | `BD_DESC_SIZE` 523 | 526 |
-| unit | `UD_SIZE` 106 / `UD_SIZE_WITH_MOUNT` 128 | 108 / 130 |
+| unit | `UD_SIZE` 128 | 130 |
 | device | `DD_DESC_SIZE` 43 | 46 |
-| open file (FAB) | `FAB_DESC_SIZE` 55 | 58 |
+| open file (FAB) | `FAB_DESC_SIZE` 66 | 68 |
 | handle vector | `MAX_FILE_HANDLES`+1 = 64 | 66 |
 | environment item | name + value + 4 | even + 2 |
 

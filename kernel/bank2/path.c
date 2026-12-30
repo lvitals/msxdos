@@ -2,7 +2,7 @@
 
 __asm
 	.globl	Q_PAR_PATH, Q_PAR_FNM, Q_PAR_ITEM, Q_CHK_DEVICE, Q_CMP_NAME, Q_MRG_NAME
-	.globl	Q_TST_NAME, Q_SQ_NAME, Q_CHK_CHAR, Q_CHK_16_CHAR
+	.globl	Q_SET_CD_HI, Q_TST_NAME, Q_SQ_NAME, Q_CHK_CHAR, Q_CHK_16_CHAR
 	.text
 start:
 Q_PAR_PATH:
@@ -574,18 +574,18 @@ FIRST_DIR:
 	push	bc
 	push	hl
 	bit	PC_ROOT,(iy+IY_PC_FLAGS)	/* Skip if root directory */
-	jr	nz,start_root_nz	/* is required. */
+	jp	nz,start_root_nz	/* is required. */
 
 	ld	de,UD_CURRENT_DIR_FIRST_CLUSTER	/* Get current directory cluster */
 	add	hl,de	/* number from unit descriptor. */
 	ld	e,(hl)
 	inc	hl
 	ld	d,(hl)
+	call	GET_CD_HI	/* Its high word, in CLU_HI */
 
-	ld	a,d	/* If cluster number is -ve then */
-	and	e	/* no current directory path so */
-	inc	a	/* jump to use root directory. */
-	jr	z,start_root_nz
+	call	Q_CLU_NEG	/* If cluster number is -ve then */
+/* no current directory path so */
+	jp	z,start_root_nz	/* jump to use root directory. */
 
 /* CURRENT DIRECTORY IS DEFINED */
 
@@ -593,9 +593,13 @@ FIRST_DIR:
 	push	bc
 	push	hl	/* Save UD_CURRENT_DIR_FIRST_CLUSTER pointer */
 
-	ld	a,d	/* If cluster is known (<>0) then */
-	or	e	/* clear flag to suppress disk */
-	jr	z,relocate_dir	/* access while we are in */
+	ld	bc,(CLU_HI)	/* If cluster is known (<>0) then */
+	ld	a,d	/* clear flag to suppress disk */
+	or	e	/* access while we are in */
+	or	b
+	or	c
+	push	bc	/* (start_root alters CLU_HI) */
+	jr	z,relocate_dir
 	res	PC_DISK,(iy+IY_PC_FLAGS)	/* this routine. */
 relocate_dir:
 	inc	hl	/* Set string pointer to point */
@@ -605,6 +609,9 @@ relocate_dir:
 	push	de
 	call	start_root	/* Start at root directory */
 	pop	de
+	pop	bc
+	ld	(CLU_HI),bc	/* DE and CLU_HI: the cluster, known or */
+/* the last one found by NEXT_DIR */
 
 	ld	b,0	/* Zero temporary parse flags */
 cur_path_loop:
@@ -628,23 +635,23 @@ cur_no_access:
 	pop	de
 	call	GET_CHAR	/* Get separator and loop if */
 	jr	nz,cur_path_loop	/* it is not end of string. */
-	jr	got_cdir_clu	/* Jump with DE=cluster */
+	jr	got_cdir_clu	/* Jump with DE,CLU_HI=cluster */
 
 cur_dir_err:
 	pop	de	/* Error so set cluster back */
 	ld	de,0xFFFF	/* to the root. */
+	ld	(CLU_HI),de
 got_cdir_clu:
 	pop	hl
 	ld	(hl),d	/* Store the new cluster */
 	dec	hl	/* number in unit descr. */
 	ld	(hl),e
+	call	Q_SET_CD_HI
 	pop	bc
 	ld	(STR_PTR),bc	/* Restore string pointer */
 	set	PC_DISK,(iy+IY_PC_FLAGS)	/* Restore disk access flag */
 
-	ld	a,d
-	and	e
-	inc	a	/* If cluster is -ve then we */
+	call	Q_CLU_NEG	/* If cluster is -ve then we */
 	jr	nz,dont_zap_path	/* have switched back to the */
 	inc	hl	/* root directory so make */
 	inc	hl	/* the string null. */
@@ -661,6 +668,59 @@ dont_zap_path:
 	pop	bc
 	call	Q_DI_SUB	/* Initialise start cluster for */
 	ret	/* root or sub-directory as */
+
+/* The high word of the current directory cluster, which only a FAT32 volume */
+/* has.  GET_CD_HI puts it in CLU_HI (for the others, 0FFFFh if the cluster */
+/* is negative and 0 if not); SET_CD_HI stores CLU_HI. */
+
+/* Entry:       HL = Address of UD_CURRENT_DIR_FIRST_CLUSTER (SET_CD_HI) */
+/* or of its high byte (GET_CD_HI) */
+/* DE = Cluster (low word) */
+/* Corrupts:    AF */
+
+GET_CD_HI:
+	push	hl
+	push	bc
+	ld	bc,-(UD_CURRENT_DIR_FIRST_CLUSTER+1)
+	add	hl,bc
+	call	Q_IS_F32
+	jr	nz,get_cd_16
+	ld	bc,UD32_CDIR_HI
+	add	hl,bc
+	ld	c,(hl)
+	inc	hl
+	ld	b,(hl)
+	jr	get_cd_end
+get_cd_16:
+	ld	bc,0
+	ld	a,d
+	and	e
+	inc	a
+	jr	nz,get_cd_end
+	dec	bc
+get_cd_end:
+	ld	(CLU_HI),bc
+	pop	bc
+	pop	hl
+	ret
+
+Q_SET_CD_HI:
+	push	hl
+	push	bc
+	ld	bc,-UD_CURRENT_DIR_FIRST_CLUSTER
+	add	hl,bc
+	call	Q_IS_F32
+	jr	nz,set_cd_end
+	ld	bc,UD32_CDIR_HI
+	add	hl,bc
+	ld	bc,(CLU_HI)
+	ld	(hl),c
+	inc	hl
+	ld	(hl),b
+set_cd_end:
+	pop	bc
+	pop	hl
+	ret
 
 NEXT_DIR:
 

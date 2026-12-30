@@ -5,7 +5,7 @@ __asm
 	.globl	Q_F_FFIRST, Q_F_FNEW, Q_F_FNXT, Q_FILL_FIB, Q_MOC_FIB, Q_CHKMNT
 	.globl	Q_LOC_FIB, Q_NEW_FIB, Q_O_FIB, Q_O_DEV, Q_GT_DVARS, Q_FND_FIRST
 	.globl	Q_FND_NEXT, Q_DOT_DOT_NAME, Q_DOT_NAME, Q_DATE_TIME, Q_NM_SEARCH, Q_SV_ENTRY
-	.globl	Q_GT_ENTRY
+	.globl	Q_GT_ENTRY, Q_PUT_DVARS
 	.text
 Q_F_GCD:
 
@@ -57,6 +57,9 @@ Q_F_CHDIR:
 
 	ld	bc,UD_CURRENT_DIR_FIRST_CLUSTER
 	add	hl,bc
+	ld	de,(DE_START_HI)
+	ld	(CLU_HI),de
+	call	Q_SET_CD_HI
 	ld	de,(DE_START)	/* Get the validated cluster */
 	ld	(hl),e	/* number for the new directory */
 	inc	hl	/* and store it in the unit */
@@ -338,9 +341,24 @@ find_fn_done:
 	call	z,Q_FILL_FIB	/* into the FIB from directory */
 	pop	af	/* entry if there is one. */
 
+/* Drop through to save the directory variables for next time. */
+
+Q_PUT_DVARS:
+
+/* Copy the directory variables to a fileinfo block, for Q_O_FIB. */
+
+/* Entry:       IX -> Fileinfo block */
+/* Corrupts:    BC,DE,HL */
+
 	call	Q_GT_DVARS	/* Load directory variables back */
-	ex	de,hl	/* into the FIB ready for */
-	ldir	/* next time. */
+	ex	de,hl	/* into the FIB. */
+	ldir
+	ld	hl,(DE_START_HI)	/* And the high words of the ones */
+	ld	(ix+FIB_DE_START_HI),l	/* that O_FIB can not work out */
+	ld	(ix+FIB_DE_START_HI+1),h
+	ld	hl,(DE_CLUSTER_HI)
+	ld	(ix+FIB_DE_CLUSTER_HI),l
+	ld	(ix+FIB_DE_CLUSTER_HI+1),h
 	ret
 
 Q_FILL_FIB:
@@ -349,10 +367,28 @@ Q_FILL_FIB:
 /* in  a directory entry.  It is used by the "find first" and "find next" code, */
 /* and also by the "OPEN_FAB" routine. */
 
-/* Entry:       IX -> FIB to be filled in */
+/* Entry:       IX -> FIB to be filled in (or FAB) */
+/* HL -> unit descriptor or device descriptor */
 /* DE -> directory entry */
 /* Returns:     None */
 /* Corrupts:    AF,BC,DE */
+
+	push	de	/* The whole start cluster, 0 for */
+	bit	MD_DEV,(ix+FIB_MODE)	/* a device */
+	ld	bc,0
+	jr	z,fill_fib_file
+	ld	d,b
+	ld	e,c
+	jr	fill_fib_clu
+fill_fib_file:
+	call	Q_DR_CLU
+	ld	bc,(CLU_HI)
+fill_fib_clu:
+	ld	(ix+FIB_CLUSTER32),e
+	ld	(ix+FIB_CLUSTER32+1),d
+	ld	(ix+FIB_CLUSTER32+2),c
+	ld	(ix+FIB_CLUSTER32+3),b
+	pop	de
 
 	push	ix
 	ex	(sp),hl	/* HL -> fileinfo block */
@@ -380,6 +416,11 @@ not_05h_fiddle:
 	ldir	/* fileinfo block. */
 
 	pop	hl
+	ld	a,(ix+FIB_CLUSTER32+2)	/* If the cluster does not fit in 16 */
+	or	(ix+FIB_CLUSTER32+3)	/* bits then its old field, which */
+	ret	z	/* programs may look at, is 0FFFFh. */
+	ld	(ix+FIB_START_CLUSTER),0xFF
+	ld	(ix+FIB_START_CLUSTER+1),0xFF
 	ret
 
 /* This routine does the same as LOC_FIB but returns an error */
@@ -566,10 +607,57 @@ not_device_fib:
 	or	a	/* Return with error if VAL_FIB */
 	ret	nz	/* was not happy. */
 
+	call	O_FIB_HI	/* The high words of the variables */
 	call	Q_DI_SAME	/* Reload the directory entry */
 	xor	a	/* and return with no error */
 	ret	/* and with carry clear to */
 /* indicate not device. */
+
+/* The high words of the directory variables: two are in the fileinfo block, */
+/* the others are worked out again. */
+
+/* Entry:       IX -> Fileinfo block */
+/* HL -> Unit descriptor */
+/* Corrupts:    AF,DE */
+
+O_FIB_HI:
+	ld	e,(ix+FIB_DE_START_HI)
+	ld	d,(ix+FIB_DE_START_HI+1)
+	ld	(DE_START_HI),de
+	ld	e,(ix+FIB_DE_CLUSTER_HI)
+	ld	d,(ix+FIB_DE_CLUSTER_HI+1)
+	ld	(DE_CLUSTER_HI),de
+	ld	(CLU_HI),de
+	call	Q_IS_F32
+	jr	nz,o_fib_16
+	ld	de,(DE_CLUSTER)	/* The sector: the one of the cluster, */
+	xor	a	/* or some after */
+	call	Q_CLU_TO_SEC
+	push	hl
+	ld	hl,(DE_SECTOR)
+	or	a
+	sbc	hl,de
+	ld	e,a
+	ld	a,(DE_EX_SECTOR)
+	sbc	a,e
+	ld	a,(SEC_HI)
+	adc	a,0
+	ld	(DE_SEC_HI),a
+	pop	hl
+	ld	de,(DE_CLUSTER)	/* The next cluster */
+	call	Q_FAT_LOOKUP
+	ld	(DE_NEXT_CLU),de
+	ld	de,(CLU_HI)
+	jr	o_fib_next
+o_fib_16:
+	ld	de,0xFFFF	/* Negative if DE_START and the others */
+	ld	(DE_START_HI),de	/* are */
+	ld	(DE_CLUSTER_HI),de
+	xor	a
+	ld	(DE_SEC_HI),a
+o_fib_next:
+	ld	(DE_NEXT_HI),de
+	ret
 
 Q_O_DEV:
 
@@ -1020,6 +1108,10 @@ Q_SV_ENTRY:
 	ex	de,hl	/* HL -> directory variables */
 	ld	de,DE_SV	/* DE -> save area for directory vars. */
 	ldir
+	ld	hl,DE_HI_VARS
+	ld	de,DE_SV_HI
+	ld	c,DE_HI_SIZE
+	ldir
 	set	SE_FREE,(iy+IY_SE_FLAGS)
 	pop	bc
 	pop	de
@@ -1054,6 +1146,10 @@ Q_GT_ENTRY:
 	call	Q_GT_DVARS	/* for the free entry so that */
 	ld	hl,DE_SV	/* a call the "DI_SAME" will */
 	ldir	/* get the free entry. */
+	ld	hl,DE_SV_HI
+	ld	de,DE_HI_VARS
+	ld	c,DE_HI_SIZE
+	ldir
 	pop	hl
 	jr	fr_ent_ret_1
 

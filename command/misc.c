@@ -204,6 +204,14 @@ PRF10:
 	inc	ix
 	ret
 
+/* The same as PRLEN2, but the number at VALUEL is already in K. */
+PRKB:
+	ex	af,af
+	ld	hl,VALUEL+3
+	ld	d,0x7
+	ld	e,0x8
+	jr	DBYTES
+
 PRLEN:
 	xor	a
 PRLEN2:
@@ -238,7 +246,7 @@ DK20:
 	pop	hl	/* Restore ptr to last byte. */
 	dec	c
 	jr	nz,DK10	/* Shift again if necessary. */
-DBYTES:
+DBYTES:	/* PRKB joins here. */
 	ld	a,(hl)	/* See if singular message needed. */
 	dec	hl
 	or	(hl)

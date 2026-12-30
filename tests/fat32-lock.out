@@ -1,0 +1,25 @@
+mode 0
+  Abort, Retry or Ignore (A/R/I)? a
+
+  *** Disk operation aborted
+  C:\>
+  C:\>del near.md
+
+  Write protected disk writing drive C:
+
+  Abort, Retry or Ignore (A/R/I)? a
+
+  *** Disk operation aborted
+  C:\>
+  C:\>md x
+
+  *** Write protected disk
+  C:\>ren near.md x
+
+  Write protected disk writing drive C:
+
+  Abort or Retry (A/R)? a
+
+  *** Disk operation aborted
+  C:\>
+  C:\>.

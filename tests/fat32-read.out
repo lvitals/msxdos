@@ -1,0 +1,25 @@
+mode 0
+  Slot 1: SDV2 - (3) SanDisk
+  Slot 2: Empty
+  A:\>fat32rd
+  dparm 00 01 0000 0000 250C FFFF 00095
+  FFF 02
+  alloc 01 0 65534 65534
+  clus F6
+  find C:\HIGH: 00 HIGH FFFF 0001FFF8
+  clus 00 0000 041F 01E0 00022502 0FFF
+  FFFF 28
+  find README.MD: 00 README.MD FFFF 000
+  1FFF9
+  clus 00 0000 041F 01E4 00022503 0001
+  FFFA 20
+  clus B0
+  C:\NEAR.MD: same
+  C:\HIGH\README.MD: same
+  C:\HIGH\COMMAND.COM: same
+  chdir 0000 HIGH
+  C:README.MD: same
+  fcb open 0 FFF8 0001FFF9 0001 same
+  fcb open 0 FFF8 0001FFF9 0001 same
+
+  A:\>.

@@ -138,6 +138,15 @@ Q_F_ALLOC:
 	pop	ix	/* clusters from UPB and */
 	ld	e,(ix+UD_CLUSTER_COUNT)	/* save it on the stack */
 	ld	d,(ix+UD_CLUSTER_COUNT+1)	/* for loop testing. */
+	ld	a,(ix+UD_FLAGS)	/* On FAT32, if it does not fit */
+	and	UFM_F32	/* in 16 bits, 65534 clusters */
+	cp	UFM_F32	/* are reported. */
+	jr	nz,ALLOC_COUNT
+	ld	a,(ix+UD32_COUNT_HI)
+	or	(ix+UD32_COUNT_HI+1)
+	jr	z,ALLOC_COUNT
+	ld	de,0xFFFF
+ALLOC_COUNT:
 	push	de
 
 	ld	a,(MFLAGS)
@@ -156,9 +165,14 @@ NO_ZALLOC:
 
 /* --- FAT16 specific code */
 
+	ld	a,(ix+UD_FLAGS)
+	and	UFM_F32
+	cp	UFM_F32
+	jr	z,ALLOC_FAT32
 	call	ALLOC_FAT16
 	dec	hl
 
+ALLOC_FREE:
 	bit	UF_RALL,(ix+UD_FLAGS)
 	jr	z,ALLOC_NOR
 
@@ -180,6 +194,28 @@ ALLOC_NOR:
 
 	push	hl
 	jr	ALLOC_COMMON
+
+/* --- FAT32 specific code */
+
+ALLOC_FAT32:
+	push	ix
+	push	ix
+	pop	hl
+	ld	ix,FREE32	/* In bank 4 */
+	call	Q_CALL4_PRESERVE_ALT
+	pop	ix
+	ld	l,(ix+UD32_FREE)
+	ld	h,(ix+UD32_FREE+1)
+	ld	a,(ix+UD32_FREE+2)
+	or	(ix+UD32_FREE+3)
+	jr	nz,ALLOC_32MAX
+	ld	a,h
+	and	l
+	inc	a
+	jr	nz,ALLOC_FREE
+ALLOC_32MAX:
+	ld	hl,0xFFFE
+	jr	ALLOC_FREE
 
 /* --- FAT12 specific code */
 
@@ -393,6 +429,7 @@ FF_READ:
 	ld	ix,0x8000	/* To the segment, in page 2 */
 	xor	a
 	ld	(DIO_EX_SECTOR),a
+	ld	(DIO_SEC_HI),a
 	ld	a,RD_CMD
 	call	Q_RW_UNIT
 	pop	ix
@@ -686,18 +723,82 @@ f_dparm_bigsec:
 	dec	hl
 	ld	(hl),e	/* +24 : low */
 
-	bit	UF_F16,(ix+UD_FLAGS)
+	ld	a,(ix+UD_FLAGS)
+	and	UFM_F32
+	cp	UFM_F32
+	jr	z,f_dparm_fat32
 	pop	ix
-	ld	a,0
-	jr	z,f_dparm_fsystem
-	inc	a
+	srl	a	/* UFM_F2 = 1, UFM_F6 = 2 */
 f_dparm_fsystem:
-	ld	(ix+28),a	/* +28: 0 for FAT12, 1 for FAT16 */
+	ld	(ix+28),a	/* +28: 0 for FAT12, 1 for FAT16, 2 for FAT32 */
 
 	push	ix
 	pop	de	/* Restore pointer and return */
 	xor	a	/* with no error. */
 	ret
+
+/* The fields which are different on FAT32: there is no root directory with a */
+/* place and a size, and what does not fit in 16 bits is FFFFh.  Only the */
+/* total number of sectors has 32 bits. */
+
+f_dparm_fat32:
+	ld	l,(ix+UD_CLUSTER_COUNT)	/* DE:HL := clusters */
+	ld	h,(ix+UD_CLUSTER_COUNT+1)
+	ld	e,(ix+UD32_COUNT_HI)
+	ld	d,(ix+UD32_COUNT_HI+1)
+	ld	a,h
+	or	l
+	dec	hl
+	jr	nz,dp32_shift
+	dec	de
+dp32_shift:
+	ld	b,(ix+UD_CLUSTER_SHIFT)
+	jr	dp32_start
+dp32_loop:
+	add	hl,hl	/* Data sectors */
+	rl	e
+	rl	d
+dp32_start:
+	djnz	dp32_loop
+	ld	c,(ix+UD_FIRST_DATA_SECTOR)
+	ld	b,(ix+UD_FIRST_DATA_SECTOR+1)
+	add	hl,bc
+	ex	de,hl
+	ld	c,(ix+UD32_DATA_HI)
+	ld	b,(ix+UD32_DATA_HI+1)
+	adc	hl,bc	/* HL:DE := total number of sectors */
+	ld	a,b
+	or	c
+	ld	b,a	/* B<>0: the data sector does not fit, */
+	ld	a,(ix+UD32_COUNT_HI)
+	or	(ix+UD32_COUNT_HI+1)
+	ld	c,a	/* C<>0: nor the number of clusters */
+
+	pop	ix	/* IX -> user's block */
+	ld	(ix+24),e
+	ld	(ix+25),d
+	ld	(ix+26),l
+	ld	(ix+27),h
+	xor	a
+	ld	(ix+9),a
+	ld	(ix+10),a
+	ld	(ix+13),a	/* First root directory sector */
+	ld	(ix+14),a
+	dec	a
+	inc	b
+	dec	b
+	jr	z,dp32_data
+	ld	(ix+15),a
+	ld	(ix+16),a
+dp32_data:
+	inc	c
+	dec	c
+	jr	z,dp32_max
+	ld	(ix+17),a
+	ld	(ix+18),a
+dp32_max:
+	ld	a,2
+	jr	f_dparm_fsystem
 
 Q_F_GDTA:
 

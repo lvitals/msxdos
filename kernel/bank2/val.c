@@ -293,7 +293,7 @@ CHECK_MNT:
 	ret
 
 /* Check whether a unit descriptor holds a valid UPB: every UPB accepted by */
-/* the system is FAT12 or FAT16, so at least one of the corresponding flags */
+/* the system is FAT12, FAT16 or FAT32 (both), so at least one of the flags */
 /* is set in UD_FLAGS whenever NEW_UPB has been run for the unit. A unit with */
 /* UD_TIME set but none of these flags set is a "valid but non-FAT disk" as */
 /* seen by _RDDRV or _WRDRV (see no_curr_upd_done above). */
@@ -494,6 +494,9 @@ MCHECK2:
 	xor	a
 	jr	MCHECKEND	/* are reported as "changed" */
 MCHECK_NOERR:
+	ld	a,(ix+UPB_NUM_ROOT_DIR_ENTRIES)	/* On FAT32 that byte is another */
+	or	(ix+UPB_NUM_ROOT_DIR_ENTRIES+1)	/* thing. */
+	jr	z,MCHK_NODIRTYFLAG
 	ld	a,(ix+0x26)
 	and	0x28
 	cp	0x28
@@ -607,6 +610,10 @@ Q_GET_VOLID:
 
 /* Assumes:    UPB_DIRTY_FLAG=UPB_VOLUME_ID+6     UPB_RANDOM_ID=UPB_DIRTY_FLAG+1 */
 
+	ld	a,(ix+UPB_NUM_ROOT_DIR_ENTRIES)
+	or	(ix+UPB_NUM_ROOT_DIR_ENTRIES+1)
+	jr	z,volid_32
+
 	push	ix
 	pop	hl
 	ld	de,UPB_VOLUME_ID
@@ -639,6 +646,21 @@ ok_volid:
 	pop	hl
 	ld	de,UPB_RANDOM_ID
 	add	hl,de
+	xor	a
+	ret
+
+/* --- FAT32: the same block, further on */
+
+volid_32:
+	ld	a,(ix+UPB32_SIGNATURE)
+	and	0x28
+	cp	0x28
+	jr	nz,no_volid
+	push	ix
+	pop	hl
+	ld	de,UPB32_VOLUME_ID
+	add	hl,de
+	ld	b,2
 	xor	a
 	ret
 
@@ -797,7 +819,7 @@ try_build_upb:
 	push	hl
 
 /* If msxdos driver, and UD_FIRST_DEVICE_SECTOR not valid, */
-/* find the first available FAT12 or FAT16 partition. */
+/* find the first available FAT12, FAT16 or FAT32 partition. */
 /* For floppy devices, skip partition scanning entirely. */
 
 	ex	(sp),ix
@@ -943,7 +965,7 @@ Q_FIND_UPB:
 	ld	a,(hl)	/* means FAT32 drive. */
 	inc	hl
 	or	(hl)
-	jr	z,upb_not_found
+	jr	z,upb_fat32
 
 	ld	de,UPB_SECTORS_PER_FAT-(UPB_NUM_ROOT_DIR_ENTRIES+1)	/* Ignore "total sectors" */
 	add	hl,de	/* and "media byte". */
@@ -970,6 +992,36 @@ upb_not_found:
 	pop	hl	/* If anything was wrong with */
 	or	h	/* the UPB then return with */
 	ret	/* Z-flag clear. */
+
+/* A FAT32 volume.  Not in the drives of the old drivers, which take sectors */
+/* of 23 bits, nor in a mounted file, whose fields are where the ones of */
+/* FAT32 go in the unit descriptor.  CHECK_FAT32 in partit.c is the same. */
+
+upb_fat32:
+	ex	(sp),ix
+	bit	UF_DBD,(ix+UD_DFLAGS)
+	ld	a,(ix+UD_FLAGS)
+	ex	(sp),ix
+	jr	z,upb_not_found
+	and	UFM_MT
+	jr	nz,upb_not_found
+	ld	a,(ix+UPB_SECTORS_PER_FAT)	/* The old field must be 0 */
+	or	(ix+UPB_SECTORS_PER_FAT+1)
+	or	(ix+UPB32_VERSION)	/* Version 0.0 */
+	or	(ix+UPB32_VERSION+1)
+	or	(ix+UPB32_SECTORS_PER_FAT+3)	/* At most 2^21 sectors */
+	jr	nz,upb_not_found
+	or	(ix+UPB32_SECTORS_PER_FAT)
+	or	(ix+UPB32_SECTORS_PER_FAT+1)
+	or	(ix+UPB32_SECTORS_PER_FAT+2)
+	jr	z,upb_not_found
+	ld	a,(ix+UPB32_ROOT)	/* The root directory is a cluster */
+	and	0xFE	/* from 2 on */
+	or	(ix+UPB32_ROOT+1)
+	or	(ix+UPB32_ROOT+2)
+	or	(ix+UPB32_ROOT+3)
+	jr	z,upb_not_found
+	pop	hl
 
 /* Code to make a DPB if it's a msxdos driver */
 /* (the information in the boot sector is used) */
@@ -1014,10 +1066,13 @@ Q_NEW_UPB:
 Q_ZAP_CD:
 
 	push	hl
+	call	Q_IS_F32
 	push	bc
 	ld	bc,UD_CURRENT_DIR_FIRST_CLUSTER
+	jr	nz,zap_cd_lo	/* On FAT32 the high word tells: */
+	ld	bc,UD32_CDIR_HI	/* no cluster has FFFFh there */
+zap_cd_lo:
 	add	hl,bc	/* Look at current dir cluster */
-	pop	bc
 	ld	a,(hl)
 	inc	hl
 	and	(hl)
@@ -1027,7 +1082,17 @@ Q_ZAP_CD:
 	ld	(hl),a
 	dec	hl	/* If not -ve then set it to */
 	ld	(hl),a	/* zero to indicate unknown. */
+	ld	a,c
+	cp	UD32_CDIR_HI
+	jr	nz,no_cur_dir
+	ld	bc,UD_CURRENT_DIR_FIRST_CLUSTER-UD32_CDIR_HI
+	add	hl,bc
+	xor	a
+	ld	(hl),a
+	inc	hl
+	ld	(hl),a
 no_cur_dir:
+	pop	bc
 	pop	hl
 	ret
 
@@ -1040,17 +1105,18 @@ no_cur_dir:
 /* READ_UNIT corrupts BC */
 
 Q_READ_UNIT:
-	ld	a,(DIO_EX_SECTOR)
-	push	af
-	xor	a
-	ld	(DIO_EX_SECTOR),a
+	push	hl
+	ld	hl,(DIO_EX_SECTOR)	/* With DIO_SEC_HI */
+	ex	(sp),hl
+	push	hl
+	ld	hl,0
+	ld	(DIO_EX_SECTOR),hl
+	pop	hl
 	ld	a,RD_CMD
 	call	Q_CALL_UNIT
-	pop	bc
-	ld	c,a
-	ld	a,b
-	ld	(DIO_EX_SECTOR),a
-	ld	a,c
+	ex	(sp),hl
+	ld	(DIO_EX_SECTOR),hl
+	pop	hl
 	ret
 
 Q_CALL_UNIT:
@@ -1073,7 +1139,7 @@ Q_CALL_UNIT:
 /* A = Command code */
 /* C = Page-2 segment number (if required) */
 /* B,DE,IX = Assorted parameters for the unit handler */
-/* (DIO_EX_SECTOR) = sector number bit16-22 (if required) :FAT16 */
+/* (DIO_EX_SECTOR), (DIO_SEC_HI) = sector number bit16-31 (if required) */
 /* Returns:       A = Error code (eg .RNF##), flags set appropriately. */
 /* B,DE = Assorted results from unit handler */
 
@@ -1130,7 +1196,13 @@ CUN_RW:
 	push	hl
 	push	bc
 	exx
+	push	hl	/* The sector number is changed to */
+	ld	hl,(DIO_EX_SECTOR)	/* the one in the host drive: keep */
+	ex	(sp),hl	/* the caller's */
 	call	_CUN_RW
+	ex	(sp),hl
+	ld	(DIO_EX_SECTOR),hl
+	pop	hl
 	exx
 	pop	bc
 	pop	hl
@@ -1147,8 +1219,11 @@ _CUN_RW:
 
 /* * Check sector number */
 
-	ld	a,(DIO_EX_SECTOR)
-	or	a
+	push	hl
+	ld	hl,(DIO_EX_SECTOR)
+	ld	a,h
+	or	l
+	pop	hl
 	jp	nz,RET_RNF_POP
 
 	push	de
@@ -1481,7 +1556,15 @@ rd_devcmd_routine:
 	or	a
 	jr	rdwr_devcmd
 wr_devcmd_routine:
+	ld	a,(ix+UD_FLAGS)	/* A FAT32 volume can not be written */
+	and	UFM_F32	/* yet: nothing done, disk protected */
+	cp	UFM_F32
 	scf
+	jr	nz,rdwr_devcmd
+	exx
+	ld	b,0
+	ld	a,E_WPROT
+	ret
 rdwr_devcmd:
 
 /* --- Ghost drive disk swap check --- */
@@ -1547,9 +1630,7 @@ _no_ghost:
 	ld	(TMP_SEC),hl
 	ld	l,(ix+UD_FIRST_DEVICE_SECTOR+2)
 	ld	h,(ix+UD_FIRST_DEVICE_SECTOR+3)
-	ld	a,(DIO_EX_SECTOR)
-	ld	e,a
-	ld	d,0
+	ld	de,(DIO_EX_SECTOR)
 	adc	hl,de
 	ld	(TMP_SEC+2),hl
 	pop	hl

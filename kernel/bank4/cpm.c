@@ -572,6 +572,8 @@ NOT_DEV2:
 	ld	c,8
 	ldir
 
+	call	GET_FAB_HI
+
 	xor	a
 	bit	MD_DEV,(ix+FAB_MODE)	/* If this seems to be device FCB */
 	ret	z	/* error if device handler */
@@ -586,6 +588,114 @@ NOT_DEV2:
 	ret	z
 	ld	a,E_IFCB
 
+	ret
+
+/* On FAT32 a cluster has two words, and there is no room in the FCB for all */
+/* of them: */
+
+/* bytes 24,25  first directory cluster, low word */
+/* 26..29       first physical cluster */
+/* 30,31        first directory cluster, high word */
+
+/* The last accessed cluster is kept in the kernel only for the last FCB used */
+/* (FCB_UNIT, FCB_FIRST, FCB_PHYS and FCB_LOG); for another one the search */
+/* starts at the beginning of the file. */
+
+/* Does the FAB at FIB_1 belong to a file of a FAT32 volume? */
+/* Returns:   Z => yes, and C = physical unit */
+/* Corrupts:  AF,BC,DE,HL */
+
+FAB_IS_F32:
+	ld	a,(FIB_1+FAB_MODE)
+	and	MDM_DEV
+	ret	nz
+	ld	a,(FIB_1+FAB_DRIVE_NUMBER)
+	call	K_LG_TO_PHYS
+	ld	c,a
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	ld	a,d
+	or	e
+	jr	z,FAB_NOT_F32
+	ex	de,hl
+	jp	K_IS_F32
+FAB_NOT_F32:
+	inc	a
+	ret
+
+/* GET_FAB: the high words of the FAB at FIB_1, whose low words are the ones */
+/* of the FCB */
+
+GET_FAB_HI:
+	ld	hl,0xFFFF	/* FAT12 and FAT16: of the root */
+	ld	(FIB_1+FAB_FIRST_DIR_HI),hl	/* directory, if it is it */
+	inc	hl
+	ld	(FIB_1+FAB_FIRST_PHYS_HI),hl
+	call	FAB_IS_F32
+	ret	nz
+
+	ld	hl,(FIB_1+FAB_LAST_ACCESSED_LOGICAL_CLUSTER)
+	ld	(FIB_1+FAB_FIRST_DIR_HI),hl
+	ld	hl,(FIB_1+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER)
+	ld	(FIB_1+FAB_FIRST_PHYS_HI),hl
+	ld	a,(FCB_UNIT)	/* Is it the last FCB used? */
+	cp	c
+	jr	nz,GET_FAB_FIRST
+	ld	de,(FCB_FIRST+2)
+	or	a
+	sbc	hl,de
+	jr	nz,GET_FAB_FIRST
+	ld	hl,(FIB_1+FAB_FIRST_PHYSICAL_CLUSTER)
+	ld	de,(FCB_FIRST)
+	sbc	hl,de
+	jr	nz,GET_FAB_FIRST
+	ld	hl,(FCB_PHYS)
+	ld	(FIB_1+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER),hl
+	ld	hl,(FCB_PHYS+2)
+	ld	(FIB_1+FAB_LAST_PHYS_HI),hl
+	ld	hl,(FCB_LOG)
+	ld	de,(FCB_LOG+2)
+	jr	GET_FAB_LOG
+GET_FAB_FIRST:
+	ld	hl,(FIB_1+FAB_FIRST_PHYSICAL_CLUSTER)
+	ld	(FIB_1+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER),hl
+	ld	hl,(FIB_1+FAB_FIRST_PHYS_HI)
+	ld	(FIB_1+FAB_LAST_PHYS_HI),hl
+	ld	hl,0
+	ld	d,h
+	ld	e,l
+GET_FAB_LOG:
+	ld	(FIB_1+FAB_LAST_ACCESSED_LOGICAL_CLUSTER),hl
+	ld	(FIB_1+FAB_LAST_LOG_HI),de
+	ret
+
+/* SAVE_FAB: the other way */
+
+/* Entry:     IX -> FCB */
+
+SAVE_FAB_HI:
+	call	FAB_IS_F32
+	ret	nz
+	ld	a,c
+	ld	(FCB_UNIT),a
+	ld	hl,(FIB_1+FAB_FIRST_DIR_HI)
+	ld	(ix+30),l
+	ld	(ix+31),h
+	ld	hl,(FIB_1+FAB_FIRST_PHYS_HI)
+	ld	(ix+28),l
+	ld	(ix+29),h
+	ld	(FCB_FIRST+2),hl
+	ld	hl,(FIB_1+FAB_FIRST_PHYSICAL_CLUSTER)
+	ld	(FCB_FIRST),hl
+	ld	hl,(FIB_1+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER)
+	ld	(FCB_PHYS),hl
+	ld	hl,(FIB_1+FAB_LAST_PHYS_HI)
+	ld	(FCB_PHYS+2),hl
+	ld	hl,(FIB_1+FAB_LAST_ACCESSED_LOGICAL_CLUSTER)
+	ld	(FCB_LOG),hl
+	ld	hl,(FIB_1+FAB_LAST_LOG_HI)
+	ld	(FCB_LOG+2),hl
 	ret
 
 GET_FNAME:
@@ -708,9 +818,7 @@ FOUND_FILE:
 	push	de	/* Address of directory entry. */
 	push	hl	/* Address of unit descriptor. */
 	call	K_FILL_FIB	/* Get some useful information */
-	call	K_GT_DVARS	/* into the FIB. */
-	ex	de,hl
-	ldir
+	call	K_PUT_DVARS	/* into the FIB. */
 	pop	hl	/* Address of unit descriptor. */
 	pop	de	/* Address of directory entry. */
 	pop	bc	/* Append flag is still there !! */
@@ -918,6 +1026,10 @@ CHK_FILE_BUF:
 	ld	h,(ix+FCB_FIRST_PHYSICAL_CLUSTER+1)
 	ld	de,(BUF_FPC)	/* clusters and return Z or NZ */
 	sbc	hl,de	/* to show whether equal. */
+	ret	nz
+	ld	hl,(FIB_1+FAB_FIRST_PHYS_HI)	/* (set up by GET_FAB) */
+	ld	de,(BUF_FPC_HI)
+	sbc	hl,de
 	ret
 
 READ_BUFFER:
@@ -997,6 +1109,8 @@ BUF_READ_OK:
 	ld	l,(ix+FCB_FIRST_PHYSICAL_CLUSTER)	/* Record unit number and first */
 	ld	h,(ix+FCB_FIRST_PHYSICAL_CLUSTER+1)	/* checking for same file. */
 	ld	(BUF_FPC),hl	/* physical cluster number for */
+	ld	hl,(FIB_1+FAB_FIRST_PHYS_HI)
+	ld	(BUF_FPC_HI),hl
 	ld	a,(ix+FCB_DRIVE_NUMBER)
 	ld	(BUF_UNIT),a
 
@@ -1215,6 +1329,7 @@ SAVE_FAB:
 /* assume B=0 (set "ldir") */
 	ld	c,8
 	ldir	/* Again follows on directly. */
+	call	SAVE_FAB_HI
 
 	ld	a,(FIB_1+FAB_ACCESS_MODE)	/* FCB_S1(file attribute) <- all FAB_ATTRIBUTES bits and AC_MOD bit */
 	bit	AC_MOD,a

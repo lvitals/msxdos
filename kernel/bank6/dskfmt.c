@@ -308,7 +308,7 @@ upb_read_fat:	/* Try to read the first FAT */
 
 chk_upb_only:
 	bit	0,b	/* If choice code is "upb only" */
-	jr	z,put_boot_sec	/* skip to write out boot. */
+	jp	z,put_boot_sec	/* skip to write out boot. */
 
 got_boot_sec:
 	push	hl
@@ -404,6 +404,12 @@ new_choices:
 	call	K_BUILR_UPB
 	jr	nz,std_boot_err
 	call	Q_NEW_UPB6	/* In upb.c */
+	ld	a,(UPB_BUF+UPB_NUM_ROOT_DIR_ENTRIES)	/* A FAT32 volume can not be */
+	ld	b,a	/* changed yet */
+	ld	a,(UPB_BUF+UPB_NUM_ROOT_DIR_ENTRIES+1)
+	or	b
+	ld	a,E_WPROT
+	jr	z,std_boot_err
 
 	pop	af
 	cp	0xFB
@@ -432,7 +438,7 @@ do_boot_sec:
 /* Note that we do NOT clear the rest of the boot sector, */
 /* since there may be a partition table here. */
 
-	jr	put_boot_sec
+	jp	put_boot_sec
 
 std_boot_err:
 	pop	bc	/* Throw away pushed AF (choice) */
@@ -498,6 +504,7 @@ do_quick_format:
 	ld	d,(ix+UD_RESERVED_SECTORS+1)	/* DE = First FAT sector */
 	xor	a	/* Assume we will work exclusively */
 	ld	(DIO_EX_SECTOR),a	/* on the first 32MB of the disk. */
+	ld	(DIO_SEC_HI),a
 	ld	b,(ix+UD_NUMBER_OF_FATS)	/* B = Number of FATs */
 
 /* --- Loop for all FATs */
@@ -913,6 +920,7 @@ secsize_loop:
 WRITE_UNIT:
 	xor	a
 	ld	(DIO_EX_SECTOR),a
+	ld	(DIO_SEC_HI),a
 	ld	a,WR_CMD
 	jp	K_CALL_UNIT
 __endasm;

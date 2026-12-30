@@ -360,20 +360,40 @@ cbytes(const char *name, const char *in, const char *out)
 	free(buf);
 }
 
+/* In blocks: the images of the cards have up to 20 GB */
 static int
 same(const char *a, const char *b)
 {
-	long na, nb, i;
-	unsigned char *pa = slurp(a, &na), *pb = slurp(b, &nb);
+	static unsigned char ba[1 << 20], bb[1 << 20];
+	FILE *fa, *fb;
+	size_t na, nb, i, n;
+	long pos = 0;
+	struct stat sa, sb;
 
-	for(i = 0; i < na && i < nb; i++)
-		if(pa[i] != pb[i]) {
+	if((fa = fopen(a, "rb")) == NULL || fstat(fileno(fa), &sa) != 0)
+		fail(NULL, a);
+	if((fb = fopen(b, "rb")) == NULL || fstat(fileno(fb), &sb) != 0)
+		fail(NULL, b);
+	do {
+		na = fread(ba, 1, sizeof ba, fa);
+		nb = fread(bb, 1, sizeof bb, fb);
+		if(ferror(fa) || ferror(fb))
+			fail(NULL, ferror(fa) ? a : b);
+		n = na < nb ? na : nb;
+		if(memcmp(ba, bb, n) != 0) {
+			for(i = 0; ba[i] == bb[i]; i++)
+				;
 			fprintf(stderr, "dostool same: %s and %s differ at byte %ld (%02X, %02X)\n",
-				a, b, i, pa[i], pb[i]);
+				a, b, pos + (long)i, ba[i], bb[i]);
 			return 1;
 		}
+		pos += (long)n;
+	} while(na == sizeof ba && nb == sizeof bb);
+	fclose(fa);
+	fclose(fb);
 	if(na != nb) {
-		fprintf(stderr, "dostool same: %s has %ld bytes, %s has %ld\n", a, na, b, nb);
+		fprintf(stderr, "dostool same: %s has %ld bytes, %s has %ld\n",
+			a, (long)sa.st_size, b, (long)sb.st_size);
 		return 1;
 	}
 	return 0;

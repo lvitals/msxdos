@@ -80,7 +80,29 @@ _Static_assert(offsetof(struct unit, mount_max_sector) == UD_MOUNT_MAX_SECTOR, "
 _Static_assert(offsetof(struct unit, mount_start_cluster) == UD_MOUNT_START_CLUSTER, "UD_MOUNT_START_CLUSTER");
 _Static_assert(offsetof(struct unit, mount_first_drive_sector) == UD_MOUNT_FIRST_DRIVE_SECTOR, "UD_MOUNT_FIRST_DRIVE_SECTOR");
 _Static_assert(offsetof(struct unit, mount_filename) == UD_MOUNT_FILENAME, "UD_MOUNT_FILENAME");
-_Static_assert(sizeof(struct unit) == UD_SIZE_WITH_MOUNT, "UD_SIZE_WITH_MOUNT");
+_Static_assert(sizeof(struct unit) == UD_SIZE, "UD_SIZE");
+
+/* the last 22 bytes of the unit descriptor of a FAT32 volume */
+struct unit32 {
+	unsigned char	common[106];	/* As in struct unit */
+	unsigned long	sectors_per_fat;	/* Sectors per FAT */
+	unsigned short	data_hi;	/* first_data_sector, high word */
+	unsigned short	count_hi;	/* cluster_count, high word */
+	unsigned long	root;	/* First cluster of the root directory */
+	unsigned short	cdir_hi;	/* current_dir_first_cluster, high word */
+	unsigned short	alloc_hi;	/* allocation_cluster, high word */
+	unsigned short	fsinfo;	/* Sector of the FSInfo */
+	unsigned long	free;	/* Number of free clusters */
+};
+_Static_assert(offsetof(struct unit32, sectors_per_fat) == UD32_SECTORS_PER_FAT, "UD32_SECTORS_PER_FAT");
+_Static_assert(offsetof(struct unit32, data_hi) == UD32_DATA_HI, "UD32_DATA_HI");
+_Static_assert(offsetof(struct unit32, count_hi) == UD32_COUNT_HI, "UD32_COUNT_HI");
+_Static_assert(offsetof(struct unit32, root) == UD32_ROOT, "UD32_ROOT");
+_Static_assert(offsetof(struct unit32, cdir_hi) == UD32_CDIR_HI, "UD32_CDIR_HI");
+_Static_assert(offsetof(struct unit32, alloc_hi) == UD32_ALLOC_HI, "UD32_ALLOC_HI");
+_Static_assert(offsetof(struct unit32, fsinfo) == UD32_FSINFO, "UD32_FSINFO");
+_Static_assert(offsetof(struct unit32, free) == UD32_FREE, "UD32_FREE");
+_Static_assert(sizeof(struct unit32) == UD_SIZE, "UD_SIZE of unit32");
 
 /* device descriptor */
 struct device {
@@ -102,7 +124,7 @@ struct buffer {
 	unsigned char	flags;	/* Flags, only valid if BD_PHYSICAL_UNIT_NUMBER<>0. */
 	unsigned short	sector_number;	/* Absolute sector number of contents (bit0-15) */
 	unsigned char	number_of_copies;	/* Number of disk copies */
-	unsigned char	sectors_between_copies;	/* Number of sectors between copies */
+	unsigned char	sector_high;	/* Absolute sector number of contents (bit24-31) */
 	unsigned char	ex_sector_number;	/* Absolute sector number of contents (bit16-22) : compatible "DSKEX" in FAT16PATCH */
 	unsigned short	unit_descriptor_address;	/* Address of owning unit descriptor */
 	unsigned char	data[512];	/* Space for one sectors worth of data */
@@ -112,7 +134,7 @@ _Static_assert(offsetof(struct buffer, physical_unit_number) == BD_PHYSICAL_UNIT
 _Static_assert(offsetof(struct buffer, flags) == BD_FLAGS, "BD_FLAGS");
 _Static_assert(offsetof(struct buffer, sector_number) == BD_SECTOR_NUMBER, "BD_SECTOR_NUMBER");
 _Static_assert(offsetof(struct buffer, number_of_copies) == BD_NUMBER_OF_COPIES, "BD_NUMBER_OF_COPIES");
-_Static_assert(offsetof(struct buffer, sectors_between_copies) == BD_SECTORS_BETWEEN_COPIES, "BD_SECTORS_BETWEEN_COPIES");
+_Static_assert(offsetof(struct buffer, sector_high) == BD_SECTOR_HIGH, "BD_SECTOR_HIGH");
 _Static_assert(offsetof(struct buffer, ex_sector_number) == BD_EX_SECTOR_NUMBER, "BD_EX_SECTOR_NUMBER");
 _Static_assert(offsetof(struct buffer, unit_descriptor_address) == BD_UNIT_DESCRIPTOR_ADDRESS, "BD_UNIT_DESCRIPTOR_ADDRESS");
 _Static_assert(offsetof(struct buffer, data) == BD_DATA, "BD_DATA");
@@ -132,7 +154,10 @@ struct fib {
 	unsigned char	mode;	/* Device flag (bit-7) */
 	unsigned char	search_attributes;	/* Search attributes */
 	unsigned char	expanded_search_pattern[11];	/* Expanded pattern matching filename */
-	unsigned char	directory_variables[21];	/* Storage for directory variables (size = DE_FSTV-DE_LSTV = 13) : compatible "SDIR_1", "SDIR_2", "SDIR_3" in FAT16PATCH */
+	unsigned char	directory_variables[13];	/* Storage for directory variables (size = DE_FSTV-DE_LSTV = 13) : compatible "SDIR_1", "SDIR_2", "SDIR_3" in FAT16PATCH */
+	unsigned long	cluster32;	/* Start cluster number, 32 bits */
+	unsigned short	de_start_hi;	/* High words of two of the directory variables */
+	unsigned short	de_cluster_hi;
 };
 _Static_assert(offsetof(struct fib, id_byte) == FIB_ID_BYTE, "FIB_ID_BYTE");
 _Static_assert(offsetof(struct fib, filename) == FIB_FILENAME, "FIB_FILENAME");
@@ -147,6 +172,9 @@ _Static_assert(offsetof(struct fib, mode) == FIB_MODE, "FIB_MODE");
 _Static_assert(offsetof(struct fib, search_attributes) == FIB_SEARCH_ATTRIBUTES, "FIB_SEARCH_ATTRIBUTES");
 _Static_assert(offsetof(struct fib, expanded_search_pattern) == FIB_EXPANDED_SEARCH_PATTERN, "FIB_EXPANDED_SEARCH_PATTERN");
 _Static_assert(offsetof(struct fib, directory_variables) == FIB_DIRECTORY_VARIABLES, "FIB_DIRECTORY_VARIABLES");
+_Static_assert(offsetof(struct fib, cluster32) == FIB_CLUSTER32, "FIB_CLUSTER32");
+_Static_assert(offsetof(struct fib, de_start_hi) == FIB_DE_START_HI, "FIB_DE_START_HI");
+_Static_assert(offsetof(struct fib, de_cluster_hi) == FIB_DE_CLUSTER_HI, "FIB_DE_CLUSTER_HI");
 _Static_assert(sizeof(struct fib) == FIB_DESC_SIZE, "FIB_DESC_SIZE");
 
 /* file access block */
@@ -175,6 +203,12 @@ struct fab {
 	unsigned long	file_pointer;	/* File pointer */
 	unsigned char	access_mode;	/* Access mode flags: */
 	unsigned char	temp_paging_mode;	/* Temporary paging mode */
+	unsigned short	first_dir_hi;	/* The high words of the clusters, for FAT32 */
+	unsigned short	last_phys_hi;
+	unsigned short	first_phys_lo;	/* first_physical_cluster at the time of opening */
+	unsigned short	first_phys_hi;
+	unsigned short	last_log_hi;
+	unsigned char	dir_sector_hi;	/* directory_sector (bit24-31) */
 };
 _Static_assert(offsetof(struct fab, end_of_fib) == FAB_UNIT_DESCRIPTOR_ADDRESS - (-3), "FAB_UNIT_DESCRIPTOR_ADDRESS");
 _Static_assert(offsetof(struct fab, next_address) == FAB_NEXT_ADDRESS - (-3), "FAB_NEXT_ADDRESS");
@@ -201,6 +235,12 @@ _Static_assert(offsetof(struct fab, last_accessed_logical_cluster) == FAB_LAST_A
 _Static_assert(offsetof(struct fab, file_pointer) == FAB_FILE_POINTER - (-3), "FAB_FILE_POINTER");
 _Static_assert(offsetof(struct fab, access_mode) == FAB_ACCESS_MODE - (-3), "FAB_ACCESS_MODE");
 _Static_assert(offsetof(struct fab, temp_paging_mode) == FAB_TEMP_PAGING_MODE - (-3), "FAB_TEMP_PAGING_MODE");
+_Static_assert(offsetof(struct fab, first_dir_hi) == FAB_FIRST_DIR_HI - (-3), "FAB_FIRST_DIR_HI");
+_Static_assert(offsetof(struct fab, last_phys_hi) == FAB_LAST_PHYS_HI - (-3), "FAB_LAST_PHYS_HI");
+_Static_assert(offsetof(struct fab, first_phys_lo) == FIB_CLUSTER32 - (-3), "FIB_CLUSTER32 of the FAB");
+_Static_assert(offsetof(struct fab, first_phys_hi) == FAB_FIRST_PHYS_HI - (-3), "FAB_FIRST_PHYS_HI");
+_Static_assert(offsetof(struct fab, last_log_hi) == FAB_LAST_LOG_HI - (-3), "FAB_LAST_LOG_HI");
+_Static_assert(offsetof(struct fab, dir_sector_hi) == FAB_DIR_SECTOR_HI - (-3), "FAB_DIR_SECTOR_HI");
 _Static_assert(sizeof(struct fab) == FAB_DESC_SIZE, "FAB_DESC_SIZE");
 
 /* CP/M file control block */

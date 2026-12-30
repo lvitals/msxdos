@@ -159,6 +159,7 @@
 
 #define UFM_F2		1
 #define UFM_F6		2
+#define UFM_F32		3	/* UF_F12 and UF_F16 both set => disk is FAT32 */
 #define UFM_UN		4
 #define UFM_RA		8
 #define UFM_LK		0x10

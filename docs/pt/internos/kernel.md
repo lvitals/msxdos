@@ -159,9 +159,9 @@ Medido num MSX2 de 128 KiB, parado em `Q_F_DOSVER`:
 
 | Item | Bytes |
 |---|---|
-| variáveis fixas (`B212h-BFFFh`) | 3 566 |
-| heap alocado na partida (5 buffers de setor de 524 bytes, FABs, UPBs…) | 3 604 |
-| **total na partida** | **~7 170** |
+| variáveis fixas (`B1D6h-BFFFh`) | 3 626 |
+| heap alocado na partida (5 buffers de setor de 524 bytes, FABs, UPBs…), medido antes do FAT32 | 3 604 |
+| **total na partida** | **~7 230**, mais 22 por unidade e 10 por arquivo aberto |
 
 Tamanhos dos blocos do heap (`kernel/kvar.h`; cada bloco é o tamanho
 arredondado para par, mais 2 bytes de cabeçalho):
@@ -169,9 +169,9 @@ arredondado para par, mais 2 bytes de cabeçalho):
 | Estrutura | Tamanho | Bloco |
 |---|---|---|
 | buffer de setor | `BD_DESC_SIZE` 523 | 526 |
-| unidade | `UD_SIZE` 106 / `UD_SIZE_WITH_MOUNT` 128 | 108 / 130 |
+| unidade | `UD_SIZE` 128 | 130 |
 | dispositivo | `DD_DESC_SIZE` 43 | 46 |
-| arquivo aberto (FAB) | `FAB_DESC_SIZE` 55 | 58 |
+| arquivo aberto (FAB) | `FAB_DESC_SIZE` 66 | 68 |
 | vetor de handles | `MAX_FILE_HANDLES`+1 = 64 | 66 |
 | item de ambiente | nome + valor + 4 | par + 2 |
 

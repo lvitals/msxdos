@@ -1,6 +1,7 @@
 #include "kernel.h"
 
 __asm
+	.globl	Q_FREE32
 	.globl	Q_F_LOCK, Q_F_FOUT, Q_F_RALLOC, Q_F_DSPACE, Q_F_GETCLUS, CLUSQ
 	.globl	Q_F_RAMD, Q_ZAP_RAMD
 	.text
@@ -175,8 +176,8 @@ readv_loop:
 	ld	a,(ix+UD_TIME)
 	or	a
 	jr	z,readv_skipdrive	/* Skip if no UPB */
-	bit	UF_F12,(ix+UD_FLAGS)
-	jr	nz,readv_skipdrive	/* Skip if FAT12 drive */
+	bit	UF_F16,(ix+UD_FLAGS)
+	jr	z,readv_skipdrive	/* Skip if FAT12 drive */
 
 /* *** NOTE: M80 gives a R error on "if MAX_UNITS" lines */
 /* and compiles always the else clause. */
@@ -252,6 +253,13 @@ dspace_okfn:
 
 	push	hl
 	pop	ix
+	ld	d,a
+	ld	a,(ix+UD_FLAGS)
+	and	UFM_F32
+	cp	UFM_F32
+	ld	a,d
+	jr	z,dspace_f32
+
 	ld	e,(ix+UD_CLUSTER_COUNT)
 	ld	d,(ix+UD_CLUSTER_COUNT+1)
 	dec	de	/* DE = Total cluster count */
@@ -312,9 +320,10 @@ DSP_NEXT:
 /* Transform it to KBytes + extra space. */
 
 dspace_tokbytes:
+	ld	hl,0
+dspace_tokb32:	/* (of 32 bits: HL:DE) */
 	ld	a,(ix+UD_CLUSTER_MASK)	/* Cluster mask = sectors/cluster-1 */
 	ld	bc,0
-	ld	hl,0
 	or	a
 	jr	nz,dspace_no1sec
 
@@ -322,7 +331,9 @@ dspace_tokbytes:
 /* divide cluster count by two, */
 /* set remainder as extra space. */
 
-	srl	d
+	srl	h
+	rr	l
+	rr	d
 	rr	e
 	rl	b
 	sla	b
@@ -345,6 +356,218 @@ dspace_c2k_loop:
 dspace_end:
 	xor	a
 	ret
+
+/* The clusters of a FAT32 volume: 32 bits */
+
+dspace_f32:
+	or	a
+	jr	nz,dspace_f32_total
+	ld	h,a	/* Free space */
+	ld	l,a
+	ld	d,a
+	ld	e,a
+	ld	a,(MFLAGS)
+	and	4	/* ZALLOC */
+	jr	z,dspace_f32_free
+	bit	UF_RALL,(ix+UD_FLAGS)
+	jr	nz,dspace_tokb32
+dspace_f32_free:
+	push	ix
+	pop	hl
+	call	Q_FREE32
+	ld	e,(ix+UD32_FREE)
+	ld	d,(ix+UD32_FREE+1)
+	ld	l,(ix+UD32_FREE+2)
+	ld	h,(ix+UD32_FREE+3)
+	jr	dspace_tokb32
+dspace_f32_total:
+	ld	e,(ix+UD_CLUSTER_COUNT)
+	ld	d,(ix+UD_CLUSTER_COUNT+1)
+	ld	l,(ix+UD32_COUNT_HI)
+	ld	h,(ix+UD32_COUNT_HI+1)
+	ld	a,d
+	or	e
+	dec	de
+	jr	nz,dspace_tokb32
+	dec	hl
+	jr	dspace_tokb32
+
+Q_FREE32:
+
+/* The number of free clusters of a FAT32 volume.  It is kept in the unit */
+/* descriptor; the first time after a disk change it is taken from the FSInfo */
+/* sector, if it has a value that can be true, or else the whole FAT is */
+/* counted. */
+
+/* Entry:     HL -> Unit descriptor (UD32_FREE is filled in) */
+/* Preserves: HL,IX */
+
+	push	ix
+	push	hl
+	push	hl
+	pop	ix
+	ld	a,(ix+UD32_FREE)
+	and	(ix+UD32_FREE+1)
+	and	(ix+UD32_FREE+2)
+	and	(ix+UD32_FREE+3)
+	inc	a
+	jp	nz,FREE32_END	/* It is known */
+
+	ld	e,(ix+UD32_FSINFO)
+	ld	d,(ix+UD32_FSINFO+1)
+	ld	a,d
+	or	e
+	jr	z,FREE32_COUNT	/* There is no FSInfo */
+	ld	l,(ix+UD_RESERVED_SECTORS)
+	ld	h,(ix+UD_RESERVED_SECTORS+1)
+	scf
+	sbc	hl,de
+	jr	c,FREE32_COUNT	/* It would not be a reserved sector */
+	xor	a
+	ld	(SEC_HI),a
+	ld	b,1
+	call	K_BF_SECTOR
+	ld	de,BD_DATA
+	add	hl,de
+	push	hl
+	ld	de,FSI_SIG1
+	ld	b,4
+	call	K_CP_FLSTR
+	pop	hl
+	jr	nz,FREE32_COUNT
+	ld	de,484
+	add	hl,de
+	ld	de,FSI_SIG2
+	ld	b,4
+	call	K_CP_FLSTR	/* HL -> number of free clusters */
+	jr	nz,FREE32_COUNT
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	c,(hl)
+	inc	hl
+	ld	b,(hl)
+	ld	l,(ix+UD_CLUSTER_COUNT)	/* (this is the number of clusters + 1) */
+	ld	h,(ix+UD_CLUSTER_COUNT+1)
+	scf
+	sbc	hl,de
+	ld	l,(ix+UD32_COUNT_HI)
+	ld	h,(ix+UD32_COUNT_HI+1)
+	sbc	hl,bc
+	jp	nc,FREE32_STORE	/* Else, not known or wrong */
+
+FREE32_COUNT:
+	pop	hl
+	push	hl
+	ld	de,0
+	ld	(F32_FREE),de
+	ld	(F32_FREE+2),de
+	ld	(CLU_HI),de
+	call	K_FNDFAT	/* TMP_FAT, FAT_SEC_HI := first sector */
+/* of the active FAT */
+	ld	l,(ix+UD_CLUSTER_COUNT)	/* Entries: the maximum cluster + 1 */
+	ld	h,(ix+UD_CLUSTER_COUNT+1)
+	ld	e,(ix+UD32_COUNT_HI)
+	ld	d,(ix+UD32_COUNT_HI+1)
+	inc	hl
+	ld	a,h
+	or	l
+	jr	nz,F32C_START
+	inc	de
+F32C_START:
+	ld	(F32_LEFT),hl
+	ld	(F32_LEFT+2),de
+F32C_LOOP:
+	ld	de,(F32_LEFT+2)
+	ld	hl,(F32_LEFT)
+	ld	b,128	/* B := entries to count in this sector */
+	ld	a,d
+	or	e
+	jr	nz,F32C_READ
+	ld	a,h
+	or	a
+	jr	nz,F32C_READ
+	ld	a,l
+	or	a
+	jr	z,F32C_DONE
+	jp	m,F32C_READ
+	ld	b,a
+F32C_READ:
+	push	bc
+	ld	de,(TMP_FAT)
+	ld	a,(FAT_SEC_HI)
+	ld	c,a
+	call	K_BF_FAT32
+	ld	de,BD_DATA
+	add	hl,de
+	pop	bc
+	push	bc
+	ld	e,0
+F32C_ENTRY:
+	ld	a,(hl)	/* An entry has 28 bits */
+	inc	hl
+	or	(hl)
+	inc	hl
+	or	(hl)
+	inc	hl
+	ld	c,a
+	ld	a,(hl)
+	inc	hl
+	and	0xF
+	or	c
+	jr	nz,F32C_USED
+	inc	e
+F32C_USED:
+	djnz	F32C_ENTRY
+	pop	bc
+
+	ld	hl,(F32_FREE)
+	ld	d,0
+	add	hl,de
+	ld	(F32_FREE),hl
+	jr	nc,F32C_LEFT
+	ld	hl,(F32_FREE+2)
+	inc	hl
+	ld	(F32_FREE+2),hl
+F32C_LEFT:
+	ld	hl,(F32_LEFT)
+	ld	e,b
+	or	a
+	sbc	hl,de
+	ld	(F32_LEFT),hl
+	jr	nc,F32C_NEXT
+	ld	hl,(F32_LEFT+2)
+	dec	hl
+	ld	(F32_LEFT+2),hl
+F32C_NEXT:
+	ld	hl,(TMP_FAT)	/* Next sector */
+	inc	hl
+	ld	(TMP_FAT),hl
+	ld	a,h
+	or	l
+	jr	nz,F32C_LOOP
+	ld	hl,FAT_SEC_HI
+	inc	(hl)
+	jr	F32C_LOOP
+
+F32C_DONE:
+	ld	de,(F32_FREE)
+	ld	bc,(F32_FREE+2)
+FREE32_STORE:
+	ld	(ix+UD32_FREE),e
+	ld	(ix+UD32_FREE+1),d
+	ld	(ix+UD32_FREE+2),c
+	ld	(ix+UD32_FREE+3),b
+FREE32_END:
+	pop	hl
+	pop	ix
+	ret
+
+FSI_SIG1:
+	.ascii	"RRaA"
+FSI_SIG2:
+	.ascii	"rrAa"
 
 Q_F_GETCLUS:
 
@@ -369,15 +592,25 @@ Q_F_GETCLUS:
 /* bit 2: set if it's an odd entry (always 0 on FAT16) */
 /* bit 3: set if it's the last cluster of a file */
 /* bit 4: set if it's an unused cluster */
+/* bit 5: set if the drive is FAT32 (then bits 0 and 1 are clear) */
 /* +12..+15: Unused, always zero */
+
+/* On FAT32 a program has to say that it knows about the high words by */
+/* setting bit 7 of the drive number; if not, the error is .NDOS.  Then: */
+/* +12 (2): on entry, high word of the cluster number; on return, high word */
+/* of the value of the FAT entry */
+/* +14 (2): high word of the FAT sector number */
 
 	push	hl
 	push	de
+	push	bc
+	res	7,c
 /* ld	c,a			;Validate the specified */
 	ld	b,0	/* drive and return if */
 	ld	ix,FIB_1	/* any error detected. */
 	call	K_VAL_FIB
 	or	a
+	pop	bc
 	pop	de
 	pop	ix	/* IX=user buffer */
 	ret	nz
@@ -397,6 +630,8 @@ Q_F_GETCLUS:
 	pop	ix
 
 	and	3	/* FAT12/16 flags */
+	cp	3
+	jr	z,FGC_FAT32
 	ld	(ix+11),a
 	or	a
 	ld	a,E_NDOS
@@ -469,6 +704,77 @@ FGC_ISUSED:
 
 FGC_BADCLUS:
 	pop	de
+	ld	a,E_ICLUS
+	ret
+
+/* FAT32: HL = Unit descriptor, B = sectors per cluster */
+
+FGC_FAT32:
+	bit	7,c
+	ld	a,E_NDOS
+	ret	z
+	ld	(ix+10),b
+	ld	(ix+11),0x20
+	ld	c,(ix+12)
+	ld	b,(ix+13)
+	ld	(CLU_HI),bc
+	ld	a,b	/* Clusters 0 and 1 are invalid */
+	or	c
+	or	d
+	jr	nz,FGC32_OK
+	ld	a,e
+	cp	2
+	ld	a,E_ICLUS
+	ret	c
+FGC32_OK:
+	push	bc
+	push	de
+	push	ix
+	call	K_FNDFAT
+	pop	ix
+	jr	nz,FGC32_BAD
+	call	K_RDFATENTRY
+	jr	nc,FGC32_NOLAST
+	set	3,(ix+11)
+FGC32_NOLAST:
+	ld	de,(TMP_FAT+4)
+	ld	bc,(FAT_VAL_HI)
+	ld	(ix+8),e
+	ld	(ix+9),d
+	ld	(ix+12),c
+	ld	(ix+13),b
+	ld	a,b
+	or	c
+	or	d
+	or	e
+	jr	nz,FGC32_USED
+	set	4,(ix+11)
+FGC32_USED:
+	pop	de
+	pop	bc
+	ld	(CLU_HI),bc
+	xor	a
+	call	K_CLU_TO_SEC
+	ld	(ix+4),e
+	ld	(ix+5),d
+	ld	(ix+6),a
+	ld	a,(SEC_HI)
+	ld	(ix+7),a
+	ld	hl,(TMP_FAT)
+	ld	(ix),l
+	ld	(ix+1),h
+	ld	a,(FAT_SEC_HI)
+	ld	(ix+14),a
+	ld	(ix+15),0
+	ld	hl,(TMP_FAT+2)
+	ld	(ix+2),l
+	ld	(ix+3),h
+	xor	a
+	ret
+
+FGC32_BAD:
+	pop	de
+	pop	bc
 	ld	a,E_ICLUS
 	ret
 

@@ -81,4 +81,6 @@ __asm
 	jp	Q_CBAS_DRV
 	jp	Q_CBAS_ALL
 	jp	Q_CTIMI_RAM
+
+	jp	Q_FREE32
 __endasm;

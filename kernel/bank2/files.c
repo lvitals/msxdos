@@ -303,6 +303,8 @@ skip_ov64k:
 	ld	de,(RW_LCLU)	/* Translate logical start */
 	call	LOG_PHYS_CLU	/* into physical cluster and */
 	ld	(RW_PCLU),de	/* error if beyond end of file. */
+	ld	de,(CLU_HI)	/* (LCLU_HI is still the one of START_RW) */
+	ld	(RW_PCLU_HI),de
 	ret	nz
 
 	ld	bc,(RW_SOFF)
@@ -321,8 +323,12 @@ whole_sec_loop:
 	ld	b,a	/* in first cluster. */
 	ld	de,(RW_PCLU)	/* DE := first cluster number */
 	call	GET_PHYS_SEC	/* Calculate phsyical sector */
-
+/* and set CLU_HI */
 contig_loop:
+	push	hl
+	ld	hl,(CLU_HI)	/* High word of the cluster in DE */
+	ld	(RW_PCLU_HI),hl
+	pop	hl
 	ld	a,b	/* Add on the number of sectors */
 	add	a,(iy+IY_RW_MSEC)	/* in this cluster. */
 	ld	b,a
@@ -336,9 +342,25 @@ contig_loop:
 	inc	hl	/* cluster. */
 	sbc	hl,de
 	jr	nz,not_contig	/* Jump if not contiguous */
+	push	de	/* (HL = 0) The same for the high words, */
+	ld	a,d	/* which on FAT12 and FAT16 are the */
+	or	e	/* same one as before. */
+	ld	de,(RW_PCLU_HI)
+	jr	nz,contig_hi
+	inc	de
+contig_hi:
+	ld	hl,(CLU_HI)
+	or	a
+	sbc	hl,de
+	pop	de
+	ld	hl,0
+	jr	nz,not_contig
 	inc	(iy+IY_RW_LCLU)
 	jr	nz,no_clu_carry	/* If contiguous then bump */
 	inc	(iy+IY_RW_LCLU+1)	/* logical cluster number */
+	jr	nz,no_clu_carry
+	ld	hl,RW_LCLU_HI
+	inc	(hl)
 no_clu_carry:
 	pop	hl
 	jr	contig_loop	/* Loop if it is contiguous */
@@ -370,7 +392,7 @@ record_contig:
 	call	SZ_ADJUST	/* for these sectors */
 
 	set	RF_NEXT,(iy+IY_RW_FLAGS)	/* Flag next sector needed */
-	jr	whole_sec_loop	/* Loop to do more whole sectors */
+	jp	whole_sec_loop	/* Loop to do more whole sectors */
 
 whole_sec_done:
 	ld	bc,0	/* Transfer last partial sector, */
@@ -384,6 +406,13 @@ whole_sec_done:
 	ld	de,(RW_LCLU)	/* Record logical cluster in */
 	ld	(ix+FAB_LAST_ACCESSED_LOGICAL_CLUSTER),e	/* FAB as last accessed cluster. */
 	ld	(ix+FAB_LAST_ACCESSED_LOGICAL_CLUSTER+1),d
+
+	ld	de,(RW_PCLU_HI)	/* And the high words */
+	ld	(ix+FAB_LAST_PHYS_HI),e
+	ld	(ix+FAB_LAST_PHYS_HI+1),d
+	ld	de,(RW_LCLU_HI)
+	ld	(ix+FAB_LAST_LOG_HI),e
+	ld	(ix+FAB_LAST_LOG_HI+1),d
 	ret
 
 RW_ONE:
@@ -452,13 +481,23 @@ NEXT_SEC:
 	ld	de,(RW_LCLU)	/* Bump logical cluster number */
 	inc	de
 	ld	(RW_LCLU),de
+	ld	a,d
+	or	e
+	jr	nz,next_sec_clu
+	ld	de,RW_LCLU_HI
+	ex	de,hl
+	inc	(hl)
+	ex	de,hl
 
+next_sec_clu:
+	ld	de,(RW_PCLU_HI)
+	ld	(CLU_HI),de
 	ld	de,(RW_PCLU)	/* Get next physical cluster */
 	call	Q_FAT_LOOKUP	/* number in the chain. */
 	ld	(RW_PCLU),de
-	ld	a,d
-	and	e
-	inc	a
+	call	Q_CLU_NEG
+	ld	de,(CLU_HI)
+	ld	(RW_PCLU_HI),de
 	pop	de	/* Return an error if end of */
 	ld	a,E_FILE	/* chain is reached. */
 	ret	z
@@ -475,15 +514,19 @@ GET_PHYS_SEC:
 /* by "RW_PCLU" and "RW_LSEC" into a physical sector number in "RW_PSEC". */
 
 /* Entry:        HL = Pointer to unit descriptor */
-/* Returns:     None */
+/* Returns:     (CLU_HI) = (RW_PCLU_HI) */
 /* Corrupts:     AF */
 
 	push	de
+	ld	de,(RW_PCLU_HI)
+	ld	(CLU_HI),de
 	ld	a,(RW_LSEC)
 	ld	de,(RW_PCLU)
 	call	Q_CLU_TO_SEC
 	ld	(RW_PSEC),de
 	ld	(RW_EX_PSEC),a
+	ld	a,(SEC_HI)
+	ld	(RW_SEC_HI),a
 	pop	de
 	ret
 
@@ -542,6 +585,9 @@ START_RW:
 /* Returns:      A = Error code (flags set appropriately) */
 /* Corrupts:    AF,BC,DE,AF',BC',DE',HL' */
 
+	call	Q_IS_F32
+	jp	z,START_RW_32
+
 	push	hl	/* LV1 */
 	ld	c,(ix+FAB_FILE_POINTER)
 	ld	b,(ix+FAB_FILE_POINTER+1)
@@ -555,6 +601,8 @@ START_RW:
 	ld	(RW_LCLU),de	/* Record the parameters to */
 	ld	(RW_LSEC),a	/* define start of operation. */
 	ld	(RW_SOFF),bc
+	ld	hl,0
+	ld	(RW_LCLU_HI),hl
 
 	pop	hl	/* LV3 */
 	ld	de,(RW_SIZE)	/* Get file pointer back and */
@@ -803,6 +851,58 @@ read_ret:
 	pop	hl	/* LV1	;Restore UD pointer into HL */
 	ret
 
+/* START_RW for a FAT32 volume, where a file can have more than 65535 clusters */
+/* (up to 2^23), and which can only be read. */
+
+START_RW_32:
+	bit	RF_READ,(iy+IY_RW_FLAGS)
+	jr	nz,start_read_32
+	ld	a,E_WPROT
+	or	a
+	ret
+
+start_read_32:
+	push	hl
+	ld	l,(ix+FAB_FILE_SIZE)	/* DE:HL = bytes up to the end of file */
+	ld	h,(ix+FAB_FILE_SIZE+1)
+	ld	c,(ix+FAB_FILE_POINTER)
+	ld	b,(ix+FAB_FILE_POINTER+1)
+	or	a
+	sbc	hl,bc
+	ex	de,hl
+	ld	l,(ix+FAB_FILE_SIZE+2)
+	ld	h,(ix+FAB_FILE_SIZE+3)
+	ld	c,(ix+FAB_FILE_POINTER+2)
+	ld	b,(ix+FAB_FILE_POINTER+3)
+	sbc	hl,bc
+	jr	nc,start_32_in
+	ld	hl,0	/* Past it: nothing to read */
+	ld	d,h
+	ld	e,l
+start_32_in:
+	ld	a,h
+	or	l
+	jr	nz,start_32_whole	/* 64K or more */
+	ld	hl,(RW_SIZE)
+	sbc	hl,de	/* (carry is clear) */
+	jr	c,start_32_whole
+	ld	(RW_SIZE),de	/* Read only up to the end */
+start_32_whole:
+	pop	hl
+
+	ld	c,(ix+FAB_FILE_POINTER)
+	ld	b,(ix+FAB_FILE_POINTER+1)
+	ld	e,(ix+FAB_FILE_POINTER+2)
+	ld	d,(ix+FAB_FILE_POINTER+3)
+	call	DECODE_PTR
+	ld	(RW_LCLU),de
+	ld	(RW_LSEC),a
+	ld	(RW_SOFF),bc
+	ld	de,(LCLU_HI)
+	ld	(RW_LCLU_HI),de
+	xor	a
+	ret
+
 DECODE_PTR:
 
 /* This  routine  decodes  a 32 bit file pointer into logical cluster number, */
@@ -813,6 +913,9 @@ DECODE_PTR:
 /* the file pointer 0FFFFFFFFh is always rejected.  The variable  "RW_MSEC"  is */
 /* set up to the number of sectors in a cluster for later use in deciding  when */
 /* to step on to a new cluster. */
+
+/* On FAT32 there is no error: the high word of the cluster is in LCLU_HI, */
+/* which is 0 on FAT12 and FAT16. */
 
 /* Entry:           HL = Pointer to unit descriptor */
 /* D:E:B:C = File pointer value */
@@ -855,6 +958,23 @@ cshft_loop:
 cshft_lp_start:
 	djnz	cshft_loop	/* the logical cluster number. */
 	ld	b,a
+	and	e	/* The usual case: below 65535 */
+	inc	a
+	jr	z,decode_big
+	ld	a,d
+	or	a
+	ld	a,b
+	jr	z,decode_end
+decode_big:
+	push	de
+	ld	de,UD_FLAGS-UD_CLUSTER_SHIFT
+	add	hl,de
+	pop	de
+	ld	a,(hl)
+	and	UFM_F32
+	cp	UFM_F32
+	ld	a,b
+	jr	z,decode_end
 	and	e	/* If the cluster number is 65535 */
 	inc	a	/* (that's "null file" for START_RW) */
 	ld	a,b	/* then force an error below. */
@@ -865,8 +985,13 @@ not_ffff:
 	dec	d	/* Jump to return error if */
 	jr	nz,file_error_nz	/* cluster greater than 65535 */
 
+decode_end:
+	ld	l,d
+	ld	h,0
+	ld	(LCLU_HI),hl
 	ld	d,e	/* DE := logical cluster number */
 	ld	e,a
+	xor	a	/* Z: no error */
 	ld	a,c	/* A := sector within cluster */
 	.db	0x21	/* Skip to return no error (Z) */
 file_error_nz:
@@ -884,11 +1009,13 @@ LOG_PHYS_CLU:
 
 /* Entry:        HL = Pointer to unit descriptor */
 /* IX = Pointer to opened FAB for file */
-/* DE = Logical cluster number required  (0...) */
+/* DE, (LCLU_HI) = Logical cluster number required  (0...) */
 /* Returns:       A = Error code (Z-flag set appropriately) */
-/* DE = Physical cluster number (0....FF7h) */
-/* Corrupts:     AF,BC,DE */
+/* DE, (CLU_HI) = Physical cluster number */
+/* Corrupts:     AF,BC,DE,(LCLU_HI) on FAT32 */
 
+	call	Q_IS_F32
+	jr	z,LOG_PHYS_32
 	push	hl
 	ex	de,hl
 	ld	e,(ix+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER)	/* Get last accessed physical */
@@ -924,4 +1051,60 @@ null_file:
 	ld	a,E_FILE	/* Return error if premature */
 	or	a	/* end of chain.  File size */
 	ret	/* must be wrong. */
+
+LOG_PHYS_32:
+	push	hl
+	ld	a,(ix+FAB_FIRST_PHYSICAL_CLUSTER)	/* Error if there are no clusters */
+	or	(ix+FAB_FIRST_PHYSICAL_CLUSTER+1)
+	or	(ix+FAB_FIRST_PHYS_HI)
+	or	(ix+FAB_FIRST_PHYS_HI+1)
+	jr	z,null_file
+
+	push	de	/* Clusters to step from the last one: */
+	ex	de,hl	/* DE:HL, if it is not before it */
+	ld	c,(ix+FAB_LAST_ACCESSED_LOGICAL_CLUSTER)
+	ld	b,(ix+FAB_LAST_ACCESSED_LOGICAL_CLUSTER+1)
+	or	a
+	sbc	hl,bc
+	ex	de,hl
+	ld	hl,(LCLU_HI)
+	ld	c,(ix+FAB_LAST_LOG_HI)
+	ld	b,(ix+FAB_LAST_LOG_HI+1)
+	sbc	hl,bc
+	jr	c,chain32_first
+	ld	(LCLU_HI),hl
+	pop	hl
+	ld	b,d
+	ld	c,e
+	ld	l,(ix+FAB_LAST_PHYS_HI)
+	ld	h,(ix+FAB_LAST_PHYS_HI+1)
+	ld	e,(ix+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER)
+	ld	d,(ix+FAB_LAST_ACCESSED_PHYSICAL_CLUSTER+1)
+	jr	chain32_start
+chain32_first:
+	pop	bc	/* All of them, from the first */
+	ld	l,(ix+FAB_FIRST_PHYS_HI)
+	ld	h,(ix+FAB_FIRST_PHYS_HI+1)
+	ld	e,(ix+FAB_FIRST_PHYSICAL_CLUSTER)
+	ld	d,(ix+FAB_FIRST_PHYSICAL_CLUSTER+1)
+chain32_start:
+	ld	(CLU_HI),hl
+	pop	hl
+chain32_lp:
+	ld	a,b	/* LCLU_HI:BC clusters left */
+	or	c
+	jr	nz,chain32_step
+	ld	a,(LCLU_HI)	/* (it is a byte) */
+	or	a
+	ret	z
+	dec	a
+	ld	(LCLU_HI),a
+chain32_step:
+	dec	bc
+	call	Q_FAT_LOOKUP
+	call	Q_CLU_NEG
+	jr	nz,chain32_lp
+	ld	a,E_FILE
+	or	a
+	ret
 __endasm;

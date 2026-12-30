@@ -57,10 +57,11 @@ Q_F_WRDRV:
 abs_common:	/* and	7Fh */
 	ld	c,a	/* C = drive number */
 	ld	a,h
-	or	a
-	jr	nz,abs_common_32	/* 32 bit sector numbers are not supported currently */
+	ld	(RW_SEC_HI),a
+	or	a	/* More than 23 bits: only the msxdos */
+	jr	nz,abs_common_32	/* drivers take them. */
 	bit	7,l
-	jr	z,abs_common_no24	/* ...and neither are 24 bit sector numbers. */
+	jr	z,abs_common_no24
 abs_common_32:
 	set	7,c
 abs_common_no24:
@@ -91,14 +92,21 @@ try_rw_val:
 	or	a
 	jr	nz,abs_common_end
 
-/* If 24 or 32 bit sector number, throw a fake "Sector not found" error. */
+/* If 24 or 32 bit sector number in a drive of an old driver, throw a fake "Sector not found" error. */
 /* It would be a lot easier to just return the error, */
 /* but error reporting mechanism must be the same */
 /* whatever the requested sector number is. */
 
 	bit	7,c
+	jr	z,abs_sec_ok
+	push	hl
+	ld	de,UD_DFLAGS
+	add	hl,de
+	bit	UF_DBD,(hl)
+	pop	hl
 	ld	e,E_RNF
-	jr	nz,abs_common_doerr
+	jr	z,abs_common_doerr
+abs_sec_ok:
 
 /* If valid UPB found, but we are invoking from F_RDABS or F_WRABS */
 /* and drive is not FAT12, throw a "Not a DOS disk" error */
@@ -108,9 +116,11 @@ try_rw_val:
 	push	hl
 	ld	de,UD_FLAGS
 	add	hl,de
-	bit	UF_F12,(hl)
+	ld	a,(hl)
 	pop	hl
-	jr	nz,abs_rw_dorw
+	and	UFM_F32
+	cp	UFM_F2
+	jr	z,abs_rw_dorw
 	ld	e,E_NDOS
 
 abs_common_doerr:
@@ -192,7 +202,7 @@ Q_RW_MANY:
 /* sectors, although some of them may have been ignored. */
 
 /* Entry:         HL = Pointer to unit descriptor */
-/* (RW_PSEC) = First physical sector to transfer */
+/* (RW_PSEC), (RW_EX_PSEC), (RW_SEC_HI) = First physical sector to transfer */
 /* B = Number of sectors to transfer */
 /* Returns:      None */
 /* Corrupts:    AF,BC,DE,AF',BC',DE',HL' */
@@ -213,7 +223,7 @@ sector_loop:
 	ld	hl,0xBE00	/* If there are less than 200h */
 	or	a	/* bytes left in this segment */
 	sbc	hl,de	/* then jump to do the cross- */
-	jr	c,boundary_sec
+	jp	c,boundary_sec
 
 	ld	a,h	/* A := number of sectors left */
 	srl	a	/* up to the end of this */
@@ -241,8 +251,10 @@ retry_transfer:
 	push	de
 	push	de
 	ex	(sp),ix	/* IX -> DTA address */
-	ld	e,(iy+IY_RW_EX_PSEC)	/* DIO_EX_SECTOR := sector number (bit16-22) */
+	ld	e,(iy+IY_RW_EX_PSEC)	/* DIO_EX_SECTOR := sector number (bit16-23) */
 	ld	(iy+IY_DIO_EX_SECTOR),e
+	ld	de,(RW_SEC_HI)	/* DIO_SEC_HI := bit24-31 */
+	ld	(iy+IY_DIO_SEC_HI),e
 
 	ld	de,(RW_PSEC)	/* DE := sector number */
 	push	de
@@ -272,6 +284,9 @@ no_error_skip:
 	ld	(RW_PSEC),hl	/* sectors. */
 	jr	nc,rw_many_not_carry
 	inc	(iy+IY_RW_EX_PSEC)
+	jr	nz,rw_many_not_carry
+	ld	hl,RW_SEC_HI
+	inc	(hl)
 rw_many_not_carry:
 	pop	hl
 
@@ -327,6 +342,11 @@ boundary_sec:
 	inc	(iy+IY_RW_PSEC+1)	/* for next sector. */
 	jr	nz,bound_sec_done	/* Adjust physical sector number */
 	inc	(iy+IY_RW_EX_PSEC)	/* for next sector. */
+	jr	nz,bound_sec_done
+	push	hl
+	ld	hl,RW_SEC_HI
+	inc	(hl)
+	pop	hl
 bound_sec_done:
 	jp	sector_loop
 
@@ -354,7 +374,7 @@ CORRECT_BUF:
 /* Returns:       None */
 /* Corrupts:     AF,AF',BC',DE',HL' */
 
-/* Assumes:      BD_PHYSICAL_UNIT_NUMBER=2    BD_FLAGS=3    BD_SECTOR_NUMBER=4    BD_EX_SECTOR_NUMBER=8 */
+/* Assumes:      BD_PHYSICAL_UNIT_NUMBER=2    BD_FLAGS=3    BD_SECTOR_NUMBER=4    BD_SECTOR_HIGH=7    BD_EX_SECTOR_NUMBER=8 */
 
 	call	Q_FLG_UD	/* Flag all buffers for this unit */
 
@@ -386,8 +406,34 @@ correct_loop:
 	add	a,b	/* to loop back to try next one. */
 	jr	nc,correct_next
 
-	dec	de	/* SECTOR IS A TRANSFERRED ONE */
-	dec	de	/* HL -> flags byte in buffer */
+	inc	de	/* Now bit24-31, which are the same */
+	inc	de	/* ones unless RW_PSEC is the first */
+	inc	de	/* sector of the next 2^24 */
+	ld	a,(de)
+	inc	a
+	jr	nz,correct_same_hi
+	ld	a,(RW_EX_PSEC)
+	or	a
+	ld	a,1
+	jr	z,correct_cmp_hi
+correct_same_hi:
+	xor	a
+correct_cmp_hi:
+	ex	de,hl
+	dec	hl
+	add	a,(hl)
+	push	hl
+	ld	hl,RW_SEC_HI
+	cp	(hl)
+	pop	hl
+	dec	hl	/* HL -> flags byte in buffer */
+	dec	hl
+	dec	hl
+	dec	hl
+	ex	de,hl
+	jr	nz,correct_next
+
+/* SECTOR IS A TRANSFERRED ONE */
 	ex	de,hl	/* DE = -ve sector number -1...-B */
 	bit	RF_READ,(iy+IY_RW_FLAGS)
 	jr	nz,correct_read	/* Jump if operation was read. */
@@ -488,8 +534,10 @@ must_read_sec:
 	.db	0x21	/* lxi hl */
 dont_read_sec:
 	ld	b,2
+	ld	a,(RW_SEC_HI)
+	ld	(SEC_HI),a
 	ld	de,(RW_PSEC)	/* DE := sector number */
-	ld	a,(RW_EX_PSEC)	/* A := sector number (bit16-22) */
+	ld	a,(RW_EX_PSEC)	/* A := sector number (bit16-23) */
 	call	Q_BF_SECTOR	/* Get a buffer for the sector */
 
 	pop	de	/* DE := start offset in sector */

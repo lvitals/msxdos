@@ -944,9 +944,19 @@ STRCPY:
 	ld	a,E_PLONG	/* String too long if null not encountered. */
 	ret	/* Still NC. */
 
+IY_GETCLUS:
+	push	hl	/* The buffer has the high word of the */
+	push	de	/* cluster number, on FAT32. */
+	push	bc
+	ld	de,(BUF_3)
+	ld	bc,16
+	ldir
+	pop	bc
+	pop	de
+	pop	hl
+
 IY_GDRVR:
 IY_GDLI:
-IY_GETCLUS:
 	push	hl
 	ld	hl,(BUF_3)
 	call	MM_KERNEL

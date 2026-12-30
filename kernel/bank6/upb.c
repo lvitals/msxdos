@@ -48,6 +48,9 @@ Q_NEW_UPB6:
 	push	hl
 
 	ld	hl,0
+	ld	a,(ix+UPB_NUM_ROOT_DIR_ENTRIES)	/* On FAT32 that byte is another */
+	or	(ix+UPB_NUM_ROOT_DIR_ENTRIES+1)	/* thing. */
+	jr	z,NUPBL
 	ld	a,(ix+0x26)
 	and	0x28
 	cp	0x28
@@ -72,6 +75,13 @@ NUPBL:
 	ret
 
 _NEW_UPB:
+	call	K_ZAP_CD	/* Before the flags change: the root */
+/* directory is FFFFh in both words, and */
+/* any other one 0. */
+	ld	a,(ix+UPB_NUM_ROOT_DIR_ENTRIES)
+	or	(ix+UPB_NUM_ROOT_DIR_ENTRIES+1)
+	jp	z,NEW_UPB32
+
 	push	hl
 
 	ld	bc,UD_FLAGS	/* HL -> start of parameter */
@@ -295,6 +305,7 @@ upb_dos220:
 	ld	(hl),0
 
 	pop	hl
+new_upb_common:
 
 /* --- If drive is FAT16, calculate reduced cluster count */
 /* and set the reduced allocation information mode flag */
@@ -309,6 +320,13 @@ upb_dos220:
 	ld	e,(ix+UD_CLUSTER_COUNT)
 	ld	d,(ix+UD_CLUSTER_COUNT+1)
 	dec	de	/* DE=Actual cluster count */
+	bit	UF_F12,(ix+UD_FLAGS)	/* (on FAT32, the biggest that fits) */
+	jr	z,reduce_count
+	ld	a,(ix+UD32_COUNT_HI)
+	or	(ix+UD32_COUNT_HI+1)
+	jr	z,reduce_count
+	ld	de,0xFFFE
+reduce_count:
 	ld	a,(ix+UD_CLUSTER_MASK)
 	ld	h,0x80	/* Start by assuming 32768 clusters... */
 	srl	a	/* ...and 2 sectors/cluster... */
@@ -428,7 +446,222 @@ z80mode_done:
 	ld	bc,1+2	/* Copy down UD_SECTORS_PER_FAT and UD_FIRST_ROOT_DIR_SECTOR */
 	ldir
 	pop	hl
+	push	hl
+	inc	hl	/* (UD_FLAGS) */
+	inc	hl
+	inc	hl
+	inc	hl
+	ld	a,(hl)
+	pop	hl
+	and	UFM_F32
+	cp	UFM_F32
+	call	z,DPB32
 	jp	K_ZAP_CD	/* Ends at ZAP_CD in bank 2 */
+
+/* The DPB of a FAT32 volume: there is no fixed root directory, and what does */
+/* not fit in 16 bits is FFFFh. */
+
+/* Entry:     HL -> Unit descriptor */
+/* DE -> End of the DPB (the byte after "first root dir sector") */
+/* Preserves: HL,IX */
+
+DPB32:
+	push	ix
+	push	hl
+	pop	ix
+	push	hl
+	ex	de,hl
+	dec	hl	/* First root directory sector */
+	ld	(hl),0
+	dec	hl
+	ld	(hl),0
+	dec	hl
+	dec	hl	/* Maximum cluster */
+	ld	a,(ix+UD32_COUNT_HI)
+	or	(ix+UD32_COUNT_HI+1)
+	call	DPB32_WORD
+	ld	a,(ix+UD32_DATA_HI)	/* First data sector */
+	or	(ix+UD32_DATA_HI+1)
+	call	DPB32_WORD
+	pop	hl
+	pop	ix
+	ret
+
+DPB32_WORD:
+	jr	z,dpb32_fits
+	ld	(hl),0xFF
+	dec	hl
+	ld	(hl),0xFF
+	dec	hl
+	ret
+dpb32_fits:
+	dec	hl
+	dec	hl
+	ret
+
+/* The unit descriptor of a FAT32 volume (FIND_UPB has checked the UPB). */
+/* It has UF_F12 and UF_F16, and in the last 22 bytes what does not fit in */
+/* the fields of FAT12 and FAT16 (UD32_... in kvar.h).  It ends in the common */
+/* code of NEW_UPB, which wants A = media descriptor byte. */
+
+NEW_UPB32:
+	push	ix	/* (IX is UPB_BUF, which is addressed */
+	push	hl	/* directly here) */
+	push	hl
+	pop	ix	/* IX -> unit descriptor */
+	ld	(ix+UD_FLAGS),UFM_F32
+
+	ld	a,(UPB_BUF+UPB_SECTORS_PER_CLUSTER)
+	dec	a
+	ld	(ix+UD_CLUSTER_MASK),a
+	ld	c,0
+nu32_shift:
+	inc	c	/* LOG (sectors per cluster) + 1 */
+	rrca
+	jr	c,nu32_shift
+	ld	(ix+UD_CLUSTER_SHIFT),c
+
+	xor	a
+	ld	(ix+UD_ODD_DIR_ENTRIES),a	/* No fixed root directory, and the */
+	ld	(ix+UD_WHOLE_DIR_SECTORS),a	/* sectors per FAT are in its field */
+	ld	(ix+UD_SECTORS_PER_FAT),a	/* of 32 bits */
+	ld	(ix+UD_FIRST_ROOT_DIR_SECTOR+1),a
+	ld	(ix+UD_DIRTY_DISK_FLAG),a
+	ld	(ix+UD_ALLOCATION_CLUSTER+1),a
+	ld	(ix+UD32_ALLOC_HI),a
+	ld	(ix+UD32_ALLOC_HI+1),a
+	inc	a
+	ld	(ix+UD_ALLOCATION_CLUSTER),a
+
+	ld	a,(UPB_BUF+UPB_NUM_FATS)
+	ld	(ix+UD_NUMBER_OF_FATS),a
+	ld	b,a
+	ld	a,(UPB_BUF+UPB32_FLAGS)	/* The active FAT, if it is only one */
+	ld	c,0
+	bit	7,a
+	jr	z,nu32_active
+	and	0xF
+	cp	b
+	jr	nc,nu32_active	/* (There is no such FAT) */
+	or	0x80
+	ld	c,a
+nu32_active:
+	ld	(ix+UD_FIRST_ROOT_DIR_SECTOR),c
+
+	ld	hl,(UPB_BUF+UPB_RESERVED_SECTORS)
+	ld	(ix+UD_RESERVED_SECTORS),l
+	ld	(ix+UD_RESERVED_SECTORS+1),h
+
+	push	bc	/* Those which are only copied */
+	push	ix
+	pop	hl
+	ld	de,UD32_SECTORS_PER_FAT
+	add	hl,de
+	ex	de,hl
+	ld	hl,UPB_BUF+UPB32_SECTORS_PER_FAT
+	ld	bc,4
+	ldir
+	ld	hl,UD32_ROOT-UD32_SECTORS_PER_FAT-4
+	add	hl,de
+	ex	de,hl
+	ld	hl,UPB_BUF+UPB32_ROOT
+	ld	c,4
+	ldir
+	ld	hl,UD32_FSINFO-UD32_ROOT-4
+	add	hl,de
+	ex	de,hl
+	ld	hl,UPB_BUF+UPB32_FSINFO
+	ldi
+	ldi
+	ld	a,0xFF	/* Free clusters: not known */
+	ld	b,4
+nu32_free:
+	ld	(de),a
+	inc	de
+	djnz	nu32_free
+	ld	(FCB_UNIT),a	/* The FCB may be of another disk */
+	pop	af	/* A := number of FATs */
+
+/* First data sector = reserved sectors + FATs * sectors per FAT */
+
+	ld	hl,(UPB_BUF+UPB_RESERVED_SECTORS)
+	push	hl	/* Low word on the stack, high in HL */
+	ld	hl,0
+	ld	de,(UPB_BUF+UPB32_SECTORS_PER_FAT)
+	ld	bc,(UPB_BUF+UPB32_SECTORS_PER_FAT+2)
+nu32_fats:
+	ex	(sp),hl
+	add	hl,de
+	ex	(sp),hl
+	adc	hl,bc
+	dec	a
+	jr	nz,nu32_fats
+	ld	(ix+UD32_DATA_HI),l
+	ld	(ix+UD32_DATA_HI+1),h
+	ex	de,hl	/* DE := high word */
+	pop	bc	/* BC := low word */
+	ld	(ix+UD_FIRST_DATA_SECTOR),c
+	ld	(ix+UD_FIRST_DATA_SECTOR+1),b
+
+/* Maximum cluster = (total sectors - first data sector) / cluster size + 1 */
+
+	ld	hl,(UPB_BUF+UPB_BIG_TOTAL_SECTORS)
+	or	a
+	sbc	hl,bc
+	push	hl
+	ld	hl,(UPB_BUF+UPB_BIG_TOTAL_SECTORS+2)
+	sbc	hl,de
+	pop	de	/* HL:DE := data sectors */
+	jr	nc,nu32_clusters
+	ld	hl,0	/* Nonsense: no clusters */
+	ld	d,h
+	ld	e,l
+nu32_clusters:
+	ld	b,(ix+UD_CLUSTER_SHIFT)
+	jr	nu32_div_start
+nu32_div:
+	srl	h
+	rr	l
+	rr	d
+	rr	e
+nu32_div_start:
+	djnz	nu32_div
+	inc	de
+	ld	a,d
+	or	e
+	jr	nz,nu32_count
+	inc	hl
+nu32_count:
+	ld	(ix+UD_CLUSTER_COUNT),e
+	ld	(ix+UD_CLUSTER_COUNT+1),d
+	ld	(ix+UD32_COUNT_HI),l
+	ld	(ix+UD32_COUNT_HI+1),h
+
+	ld	a,(ix+UD_CURRENT_DIR_FIRST_CLUSTER)	/* FFFFh or 0, see above */
+	ld	(ix+UD32_CDIR_HI),a
+	ld	(ix+UD32_CDIR_HI+1),a
+
+	pop	hl
+	pop	ix
+	push	hl
+	call	K_GET_VOLID	/* HL -> the volume id, or a default one */
+	pop	de
+	push	de
+	push	hl
+	ld	hl,UD_VOLUME_ID
+	add	hl,de
+	ex	de,hl
+	pop	hl
+	ld	bc,4
+	ldir
+	pop	hl
+	push	hl
+	ld	bc,UD_MEDIA_DESC_BYTE
+	add	hl,bc
+	ld	a,(ix+UPB_MEDIA_DESC_BYTE)
+	ld	(hl),a
+	pop	hl
+	jp	new_upb_common
 
 COMP16:
 	ld	a,h

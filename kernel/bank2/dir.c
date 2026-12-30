@@ -16,39 +16,49 @@ Q_DI_INIT:
 /* flag will be set.  This is used by the MOVE routine to detect invalid  moves */
 /* of sub-directories. */
 
+/* On FAT32 the high words of these clusters go in CLU_HI and DE_START_HI. */
+
 /* Entry:      DE = Address of directory entry (if called at DI_INIT) */
 /* = Cluster number (if called at DI_SUB) */
 /* = don't care (if called at DI_ROOT) */
+/* HL = Address of unit descriptor (if called at DI_INIT) */
 /* Returns:    DE = Cluster number of this directory. */
 /* A = 0 (flags not set) */
 /* Corrupts:   AF,DE */
 
-	push	hl
-	ld	hl,DR_FIRST_CLUSTER	/* Get start cluster number from */
-	add	hl,de	/* directory entry and jump to */
-	ld	e,(hl)	/* START_DIR to store it in the */
-	inc	hl	/* DE_START variable. */
-	ld	d,(hl)
-	pop	hl
-
+	call	Q_DR_CLU	/* Get start cluster number */
 	ld	a,d	/* If cluster number is zero */
 	or	e	/* then start root directory */
 	jr	nz,Q_DI_SUB	/* else start sub-directory */
+	push	hl
+	ld	hl,(CLU_HI)
+	ld	a,h
+	or	l
+	pop	hl
+	jr	nz,Q_DI_SUB
 
 Q_DI_ROOT:
 
 	ld	de,0xFFFF	/* Flag root directory. */
+	ld	(CLU_HI),de
 
 Q_DI_SUB:
 
 	ld	(DE_START),de	/* Record cluster number */
 
 	push	hl	/* If cluster of this directory */
-	ld	hl,(CHK_CLU)	/* is the same as the one */
-	xor	a	/* stored at "CHK_CLU" then */
-	sbc	hl,de	/* set the "SE_ERR" flag.  This */
-	jr	nz,no_chk_clu	/* is used to detect illegal */
-	set	SE_ERR,(iy+IY_SE_FLAGS)	/* sub-directory MOVEs. */
+	ld	hl,(CLU_HI)	/* is the same as the one */
+	ld	(DE_START_HI),hl	/* stored at "CHK_CLU" then */
+	push	de	/* set the "SE_ERR" flag.  This */
+	ld	de,(CHK_CLU_HI)	/* is used to detect illegal */
+	xor	a	/* sub-directory MOVEs. */
+	sbc	hl,de
+	pop	de
+	jr	nz,no_chk_clu
+	ld	hl,(CHK_CLU)
+	sbc	hl,de
+	jr	nz,no_chk_clu
+	set	SE_ERR,(iy+IY_SE_FLAGS)
 no_chk_clu:
 	pop	hl
 	ret	/* A is always zero. */
@@ -73,15 +83,39 @@ Q_DI_FIRST:
 /* Assumes:     UD_WHOLE_DIR_SECTORS=UD_ODD_DIR_ENTRIES+1    UD_FIRST_ROOT_DIR_SECTOR=UD_WHOLE_DIR_SECTORS+2 */
 
 /* Get first directory cluster */
+	ld	de,(DE_START_HI)
+	ld	(CLU_HI),de
 	ld	de,(DE_START)	/* and if it is +ve then jump */
-	ld	a,d
-	and	e
-	inc	a	/* into DE_NEXT to set up */
-	jr	nz,SUB_DI_FIRST	/* for this new cluster. */
+	call	Q_CLU_NEG	/* into DE_NEXT to set up */
+	jp	nz,SUB_DI_FIRST	/* for this new cluster. */
 
 /* ROOT DIRECTORY */
-/* assume A=0 */
-	ld	(DE_EX_SECTOR),a	/* first directory sector number (bit16-22) */
+
+	call	Q_IS_F32
+	jr	nz,root_fixed
+	push	hl	/* On FAT32 it is a chain of clusters */
+	push	bc	/* like a sub-directory: from here on */
+	ld	bc,UD32_ROOT	/* it is one, only DE_START tells it is */
+	add	hl,bc	/* the root. */
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	c,(hl)
+	inc	hl
+	ld	b,(hl)
+	ld	(CLU_HI),bc
+	pop	bc
+	pop	hl
+	jp	SUB_DI_FIRST
+
+root_fixed:
+	ld	de,0xFFFF	/* High words of the current and the */
+	ld	(DE_CLUSTER_HI),de	/* next cluster: negative */
+	ld	(DE_NEXT_HI),de
+	xor	a
+	ld	(DE_EX_SECTOR),a	/* first directory sector number (bit16-31) */
+	ld	(DE_SEC_HI),a
 	push	bc	/* Save user's BC */
 	push	hl
 	ld	bc,UD_ODD_DIR_ENTRIES
@@ -99,7 +133,7 @@ Q_DI_FIRST:
 	push	hl	/* to flag root directory and */
 	ld	hl,0xFFFF	/* restore unit descriptor ptr. */
 	ex	(sp),hl
-	jr	ROOT_DI_FIRST	/* jump to setup variables. */
+	jp	ROOT_DI_FIRST	/* jump to setup variables. */
 
 Q_DI_SAME:
 
@@ -164,7 +198,7 @@ di_next_2:
 	jr	z,new_sector	/* a new sector. */
 	bit	FF_DBUF,(iy+IY_FAT_FLAGS)	/* Jump to GOT_ENTRY if buffer */
 	jp	z,got_entry	/* is still usable, else jump */
-	jr	get_dir_sector	/* to re-buffer sector. */
+	jp	get_dir_sector	/* to re-buffer sector. */
 
 new_sector:
 /* ex	(sp),ix			;Get buffer for current sector */
@@ -179,6 +213,11 @@ new_sector:
 	or	e
 	jr	nz,new_sector_not_carry
 	inc	(iy+IY_DE_EX_SECTOR)
+	jr	nz,new_sector_not_carry
+	push	hl
+	ld	hl,DE_SEC_HI
+	inc	(hl)
+	pop	hl
 new_sector_not_carry:
 	ld	a,(DE_S_LEFT)	/* If there are any whole sectors */
 	dec	a	/* left to do then jump to start */
@@ -188,10 +227,12 @@ new_sector_not_carry:
 	jr	nz,odd_sector	/* (DE_ODD<>0) then jump do it. */
 
 /* Get next cluster number and */
+	ld	de,(DE_NEXT_HI)
+	ld	(CLU_HI),de
 	ld	de,(DE_NEXT_CLU)	/* return with carry set if it */
-	ld	a,d	/* is -ve which means end of */
-	and	e	/* directory has been reached. */
-	inc	a	/* Return with carry-flag set */
+	call	Q_CLU_NEG	/* is -ve which means end of */
+/* directory has been reached. */
+/* Return with carry-flag set */
 	scf	/* if end of directory. */
 	pop	bc
 	ret	z
@@ -199,7 +240,13 @@ new_sector_not_carry:
 SUB_DI_FIRST:
 	push	bc
 	push	de	/* Remember new cluster number */
+	ld	bc,(CLU_HI)
+	ld	(DE_CLUSTER_HI),bc
 	call	Q_FAT_LOOKUP	/* Get next cluster number */
+	ld	bc,(CLU_HI)
+	ld	(DE_NEXT_HI),bc
+	ld	bc,(DE_CLUSTER_HI)
+	ld	(CLU_HI),bc
 	ld	b,d	/* and remember it in BC. */
 	ld	c,e
 	pop	de
@@ -207,7 +254,9 @@ SUB_DI_FIRST:
 	xor	a	/* Get sector number for first */
 	call	Q_CLU_TO_SEC	/* sector of this cluster and */
 	push	de	/* shove that on the stack also */
-	ld	(DE_EX_SECTOR),a	/* Record new sector number bit16-22 */
+	ld	(DE_EX_SECTOR),a	/* Record new sector number bit16-31 */
+	ld	a,(SEC_HI)
+	ld	(DE_SEC_HI),a
 
 	ex	de,hl
 	ld	hl,UD_CLUSTER_MASK	/* Get UD_CLUSTER_MASK+1 from unit */
@@ -246,6 +295,8 @@ get_dir_sector:
 	ex	(sp),ix	/* IX -> unit descriptor */
 	push	af
 	ld	b,1
+	ld	a,(DE_SEC_HI)
+	ld	(SEC_HI),a
 	ld	a,(DE_EX_SECTOR)
 	call	Q_BF_SECTOR	/* Get sector into a buffer. */
 	pop	bc	/* Get DE_E_LEFT value into B */

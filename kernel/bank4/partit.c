@@ -1048,7 +1048,7 @@ AA_PX_POK:
 	ld	a,(ix+AAD_CURR_PART_INDEX)
 	ld	(ix+AAD_EXT_SLOT),a
 	ld	a,0x80+2	/* Extended partition 1 (partition # - 1) */
-	jr	AA_PXLOOP
+	jp	AA_PXLOOP
 AA_PX_NOEX:
 	cp	PT_FAT12
 	jr	z,AA_PLOOP_OKTYPE
@@ -1062,16 +1062,20 @@ AA_PX_NOEX:
 	jr	z,AA_PLOOP_OKTYPE
 	cp	PT_FAT16_L
 	jr	z,AA_PLOOP_OKTYPE
+	cp	PT_FAT32
+	jr	z,AA_PLOOP_OKTYPE
+	cp	PT_FAT32_L
+	jr	z,AA_PLOOP_OKTYPE
 AA_PLOOP_NEXT:
 	ld	a,(ix+AAD_CURR_PART_INDEX)
 	inc	a	/* FFh if no more partitions left (we were examining the MBR itself) */
 	jp	z,AA_DEV_EXHAUSTED
 	cp	5	/* We examine the first 4 primary partitions only... */
-	jr	c,AA_PXLOOP
+	jp	c,AA_PXLOOP
 	bit	7,a
 	jr	z,AA_PLOOP_END
 	cp	0x80+10	/* ...or up to 9 extended partitions */
-	jr	c,AA_PXLOOP
+	jp	c,AA_PXLOOP
 
 AA_PLOOP_END:
 	ld	hl,0	/* No suitable partitions found: try the MBR itself as last resort */
@@ -1473,7 +1477,7 @@ AA_CALLDRV_END:
 /* This routine checks the validity of a FAT boot sector. */
 /* It is basically the same as FIND_UPB in val.c in bank 2, */
 /* except that it does not ask the driver for a DPB, */
-/* and rejects FAT16 in DOS 1. */
+/* and rejects FAT16 and FAT32 in DOS 1. */
 /* Output: Z if valid boot sector */
 /* Preserves IX */
 
@@ -1500,7 +1504,7 @@ CHECK_FAT_BOOT:
 
 	ld	a,(iy+UPB_NUM_ROOT_DIR_ENTRIES)	/* Zero directory entries */
 	or	(iy+UPB_NUM_ROOT_DIR_ENTRIES+1)	/* means FAT32 drive. */
-	jr	z,upb_not_found
+	jr	z,CHECK_FAT32
 
 /* Ignore "total sectors" and "media byte". */
 
@@ -1577,6 +1581,30 @@ upb_found:
 upb_not_found:	/* If anything was wrong with */
 	or	1	/* the UPB then return with */
 	ret	/* Z-flag clear. */
+
+/* The same for a FAT32 volume (as upb_fat32 in val.c). */
+
+CHECK_FAT32:
+	ld	a,(DOS_VER)
+	or	a
+	jr	z,upb_not_found
+	ld	a,(iy+UPB_SECTORS_PER_FAT)	/* The old field must be 0 */
+	or	(iy+UPB_SECTORS_PER_FAT+1)
+	or	(iy+UPB32_VERSION)	/* Version 0.0 */
+	or	(iy+UPB32_VERSION+1)
+	or	(iy+UPB32_SECTORS_PER_FAT+3)	/* At most 2^21 sectors */
+	jr	nz,upb_not_found
+	or	(iy+UPB32_SECTORS_PER_FAT)
+	or	(iy+UPB32_SECTORS_PER_FAT+1)
+	or	(iy+UPB32_SECTORS_PER_FAT+2)
+	jr	z,upb_not_found
+	ld	a,(iy+UPB32_ROOT)	/* The root directory is a cluster */
+	and	0xFE	/* from 2 on */
+	or	(iy+UPB32_ROOT+1)
+	or	(iy+UPB32_ROOT+2)
+	or	(iy+UPB32_ROOT+3)
+	jr	z,upb_not_found
+	jr	upb_found
 
 /* This routine will create an MSX DPB from the contents of the boot sector. */
 /* Input:  HL = Address of boot sector */
@@ -3457,9 +3485,6 @@ CREATE_UD:
 	ld	d,(ix+1)	/* DE = Address of unit descriptor */
 
 	ld	hl,UD_SIZE
-	jr	nc,CRUD2
-	ld	hl,UD_SIZE_WITH_MOUNT
-CRUD2:
 
 /* * Allocate the memory for the unit descriptor */
 
@@ -6440,23 +6465,27 @@ GET_P1_SLOT:
 
 /* Check if the partition type passed in A */
 /* corresponds to a suitable partition type for boot assignment */
-/* (FAT12 or FAT16 variants), */
+/* (FAT12, FAT16 or FAT32 variants), */
 /* return Z if so or NZ otherwise */
 
 IS_SUITABLE_PART_TYPE:
 	cp	PT_FAT12
 	ret	z
-/* --- FAT16 types: reject if "1" or "2" key pressed (DOS 1 forced) */
+/* --- FAT16 and FAT32 types: reject if "1" or "2" key pressed (DOS 1 forced) */
 	cp	PT_FAT16_S
 	jr	z,ISP_CHECK_DOS1
 	cp	PT_FAT16
 	jr	z,ISP_CHECK_DOS1
 	cp	PT_FAT16_L
+	jr	z,ISP_CHECK_DOS1
+	cp	PT_FAT32
+	jr	z,ISP_CHECK_DOS1
+	cp	PT_FAT32_L
 	ret	nz	/* Not a recognized type */
 ISP_CHECK_DOS1:
 	ld	a,(BOOTKEYS)
 	and	6	/* "1" key = bit 1, "2" key = bit 2 */
-	ret	/* Z = no DOS 1 key pressed (accept FAT16), NZ = reject */
+	ret	/* Z = no DOS 1 key pressed (accept them), NZ = reject */
 
 /* Check if the partition type passed in A */
 /* corresponds to a recognized extended partition type, */

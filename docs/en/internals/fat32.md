@@ -1,15 +1,19 @@
-# FAT32: design
+# FAT32
 
-How FAT32 will enter the kernel. **Nothing of this is in the kernel yet:**
-today it refuses a FAT32 volume. What exists is `mkdsk -part32`, which makes
-test images, and `dostool fatcheck`, which checks them.
+How FAT32 works in the kernel. **For now it only reads:** writing gives the
+write-protected disk error. `mkdsk -part32` makes test images, and `dostool
+fatcheck` checks them.
+
+A FAT32 volume is refused in DOS 1 mode, in the drives of the old drivers,
+which take sectors of 23 bits, and in a mounted file.
 
 Out of scope: long names (only the 8.3 name is seen), exFAT, the DOS 1
 kernel, and sectors other than 512 bytes.
 
 ## Space
 
-Free bytes in each bank of the kernel:
+Free bytes in each bank of the kernel before FAT32. With reading done, 1166
+are left in bank 2, 2460 in bank 4 and 3046 in bank 6:
 
 | Bank | Free | Use for FAT32 |
 |---|---|---|
@@ -46,7 +50,8 @@ so they take nothing from the TPA.
 
 A mounted image has at most 65535 sectors, which is too few for FAT32, so
 one descriptor never needs both uses of offsets 106 to 127. All the
-descriptors take 128 bytes, instead of 106. The 22 bytes are:
+descriptors take 128 bytes, instead of 106. So `BUFFERS 99` reaches 19
+buffers on a 128 KiB MSX2, one less than before. The 22 bytes are:
 
 | Size | Field |
 |---|---|
@@ -84,10 +89,21 @@ the code that assumes that the root cannot grow.
 ## Largest volume
 
 Sectors go from 24 to 32 bits, so the limit is that of the partition table:
-2 TB. A buffer descriptor gains one byte, before its data. It takes no more
-RAM, because 523 bytes were already rounded up to 524. The distance between
-the copies of the FAT does not fit in its byte, and is read from the unit
-descriptor. The drivers already take sectors of 32 bits.
+2 TB. The high byte is in the buffer descriptor, in place of the distance
+between the copies of the FAT, which is now read from the unit descriptor. The drivers already take sectors of 32 bits.
+
+## Speed
+
+The cost on FAT12 and FAT16 volumes, measured on fMSX with an SD card, before
+and after FAT32:
+
+| Operation | Difference |
+|---|---|
+| Following the chain of a large file (FAT16) | +1.5 % |
+| Reading 4 MB in blocks of 16 KB | FAT12 +2 %, FAT16 -0.5 % |
+| Reading in blocks of 512 bytes | +1.3 % |
+| Reading in blocks of 50 bytes | +3 % |
+| Opening a file that does not exist | +1.5 % |
 
 ## Compatibility
 

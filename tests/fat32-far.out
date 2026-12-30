@@ -1,0 +1,25 @@
+mode 0
+  Slot 2: Empty
+  A:\>free c:
+   Volume in drive C: has no name
+  20469984K total disk space
+        80K used by files and directori
+  es
+  20469904K available disk space
+  A:\>fat32rd far
+  dparm 00 20 0000 0000 4E38 FFFF 0270F
+  FF8 02
+  alloc 20 0 65534 65534
+  find C:\FAR: 00 FAR FFFF 00124F80
+  clus 00 0000 24BF 0000 024A3DF8 0FFF
+  FFFF 28
+  rddrv 00 .  ..
+  wrdrv
+  Write protected disk writing drive C:
+
+  Abort, Retry or Ignore (A/R/I)? a
+
+  *** Disk operation aborted
+
+  A:\>
+  A:\>.

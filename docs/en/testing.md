@@ -140,7 +140,7 @@ make -n test | grep -c '\.ok'
 | `help-dos1.msx1` | MSX1 64 KiB | `HELP` on the DOS 1 kernel: a topic of `A:\HELP`, and one that does not exist. |
 | `mkdsk.msx2` | MSX2 256 KiB | `MKDSK` makes an image and does not write over it; `MAPDRV` mounts it, a file is copied and `CHKDSK` finds no error. |
 | `mapdrv-file.msx2` | MSX2 256 KiB | `MAPDRV /F`: the mappings of a text file, and one that stops at the line with an error. |
-| `fat32-image` | the PC only | `mkdsk -part32` and `dostool fatcheck`: a root of more than one cluster, clusters above `FFFFh`, a file of more than 2 GB and a volume of more than 8 GB. The kernel does not read them yet. |
+| `fat32-image` | the PC only | `mkdsk -part32` and `dostool fatcheck`: a root of more than one cluster, clusters above `FFFFh`, a file of more than 2 GB and a volume of more than 8 GB. |
 | `shell-call.msx2` | MSX2 | Kernel `CALL` statements run as shell commands (`CURDRV`, `LOCKDRV`) and return to DOS. |
 | `device.msx2` | MSX2 256 KiB | `DEVICE=RAMDISK.DRV` in `CONFIG.SYS` gives drive C:, which `COPY` and `DIR` use. A missing file, a non-driver file and an unknown line give MS-DOS style messages. |
 | `media-change.msx2` | MSX2 256 KiB | A test driver (`tests/mediachg.c`, device 64) changes its removable disk when C: and D:, its two partitions, are in use: C: and D: get the active partitions of the new disk, whichever drive finds it. D: is unmapped when the new disk has only one active partition, or cannot be read. |
@@ -186,6 +186,10 @@ make -n test | grep -c '\.ok'
 | `install-fdisk` | `INSTALL.COM` menus: FDISK makes a 32 MB FAT12 and a FAT16 partition, and the system is installed on the first. |
 | `chkdsk-lfn` | `CHKDSK /F` on a card with VFAT long names, in the root and in a directory, reports no error and leaves the card byte for byte as it was. |
 | `big-file` | A file of 2600 MB on a 4095 MB card (`tests/bigfile.c`): reads and writes across 2 GB, appends, seeks, `_GETCLUS` above cluster 8002h; `fatcheck` finds no error in the card. |
+| `fat32-read` | `tests/fat32rd.c` on a 300 MB card: `_DPARM`, `_ALLOC`, `_GETCLUS`, find, and reads by handle and by FCB of files whose clusters are above `FFFFh`. |
+| `fat32-big` | A file of 2100 MB with 33600 clusters: reads in sequence and after seeks across 2 GB, and at the end of the file. |
+| `fat32-far` | A volume of 20 GB: `FREE`, a directory beyond 8 GB, and `_RDDRV` and `_WRDRV` of a sector of more than 24 bits. |
+| `fat32-lock` | `COPY`, `DEL`, `MD` and `REN` on FAT32 give the write-protected disk error. In the four tests the card stays the same, byte by byte. |
 | `install-sunrise-fmsx` | `INSTALL.COM` on the Sunrise slave; the next boot is from the slave, which becomes C:. |
 
 ## Continuous integration

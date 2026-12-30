@@ -29,8 +29,9 @@
  * -lfn NAME    the next file has NAME as its VFAT long name too, as a PC
  *              writes it (for the tests).
  * -n NAME      the next file is stored as NAME.
- * -hole NAME MB  a file of MB megabytes, whose blocks are not written; the
- *              what is in them is zero.
+ * -hole NAME MB  a file of MB megabytes, whose blocks are not written: they
+ *              are zero, but for its position in the file at the start of
+ *              every 16 MB (4 bytes, the low one first).
  * -at N        with -part32, the next file or directory takes its
  *              clusters from N on, to test the high ones.
  *
@@ -499,6 +500,8 @@ addhole(Dir *d, const char *name, long mb)
 		else
 			first = c;
 		prev = c;
+		if(n != 0 && (n & 0xFFFFFF) == 0)
+			cluster(c)[3] = (unsigned char)(n >> 24);
 	}
 	setentry(newentry(d, name), fn, AttrArchive, first, (long)size);
 }
