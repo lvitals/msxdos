@@ -40,7 +40,10 @@ The WebMSX hard disk is a Nextor ROM. `msxdos.dsk` starts both ways:
   is `C:`, whatever the WebMSX option. With 128 KB of RAM the floppy
   starts, but the hard disk cannot be accessed.
 - **In the hard disk itself:** this needs 256 KB of RAM (WebMSX gives 512 KB)
-  and `NEXTOR.DRV` in the root of the image. `msxdos.dsk` already has it.
+  and `NEXTOR.DRV` in the root of the image. Use `build/webmsx-hd.dsk`, a
+  128 MB FAT16 disk with the whole system, which `make` creates (it alone:
+  `make hdimg`; another size: `make hdimg IMGSIZE=64`). `msxdos.dsk` works
+  too.
 
 To format the hard disk as FAT32, from the floppy (**it erases everything on
 the hard disk**):

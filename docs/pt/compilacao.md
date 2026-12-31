@@ -49,6 +49,7 @@ make sys        # build/io/IO.SYS e build/sys/MSXDOS.SYS
 make command    # build/command/COMMAND.COM
 make tools      # os utilitários .COM (build/tools)
 make dsk        # disquete build/msxdos.dsk
+make hdimg      # disco rígido do WebMSX, build/webmsx-hd.dsk (128 MB)
 make img        # imagem SD/IDE build/msxdos.img (MBR + partição FAT16)
 make drivers    # build/drivers/*.DRV
 make firmware   # build/firmware/*.ROM

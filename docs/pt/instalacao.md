@@ -42,7 +42,10 @@ formas:
   `C:`, seja qual for a opção do WebMSX. Com 128 KB de RAM o disquete
   parte, mas o disco rígido não fica acessível.
 - **No próprio disco rígido:** precisa de 256 KB de RAM (o WebMSX dá 512 KB) e
-  do `NEXTOR.DRV` na raiz da imagem. O `msxdos.dsk` já o tem.
+  do `NEXTOR.DRV` na raiz da imagem. Use o `build/webmsx-hd.dsk`, um disco de
+  128 MB em FAT16 com o sistema completo, que o `make` cria (só ele:
+  `make hdimg`; outro tamanho: `make hdimg IMGSIZE=64`). O `msxdos.dsk` também
+  serve.
 
 Para formatar o disco rígido em FAT32, a partir do disquete (**apaga tudo o
 que há nele**):

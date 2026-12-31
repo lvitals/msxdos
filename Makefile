@@ -7,6 +7,8 @@
 #   make tools   the .COM tools (build/tools)
 #   make dsk     the floppy build/msxdos.dsk (boot sector, IO.SYS,
 #                MSXDOS.SYS, COMMAND.COM and DISKFILES)
+#   make hdimg   the hard disk image of WebMSX, build/webmsx-hd.dsk (it is
+#                only written: no emulator starts)
 #   make img     the disk image build/msxdos.img (MBR and one FAT16
 #                partition of IMGSIZE MB with the system, the drivers and
 #                DISKFILES), to write to an SD card or an IDE disk
@@ -23,7 +25,7 @@
 #
 #   ALEFC        the alefc in use (default: the alefc on the PATH)
 #   DISKSIZE     720 (default) or 360
-#   IMGSIZE      the size of the disk image in MB (default: 128)
+#   IMGSIZE      the size of the disk images in MB (default: 128)
 #   SYSFILES     the system files of the floppy
 #   DISKFILES    extra files on the floppy (mkdsk arguments)
 #   FMSX         the fMSX executable (default: fmsx on the PATH)
@@ -108,9 +110,9 @@ KOBJS     = $(foreach b,$(BANKS),$(call BANKOBJ,$(b))) $(CHGBNKS) \
 
 .SECONDARY:
 
-.PHONY: all utils dsk sys command tools drivers img firmware updater install check test run run-fmsx run-openmsx run-none clean
+.PHONY: all utils dsk sys command tools drivers img hdimg firmware updater install check test run run-fmsx run-openmsx run-none clean
 
-all: dsk drivers img firmware updater install check
+all: dsk drivers img hdimg firmware updater install check
 
 # Tools for this computer
 utils: $(DOSTOOL) $(BIN)/mkdsk
@@ -483,6 +485,16 @@ img: $(BUILD)/msxdos.img
 # (install/CONFIG.SYS) and INSTALL.COM installs the system on one of their
 # disks
 install: $(BUILD)/install.dsk
+
+# The hard disk of WebMSX: the whole system in a FAT16 disk with no
+# partitions.  The Nextor ROM of WebMSX starts the NEXTOR.SYS of the disk,
+# which is IO.SYS here
+hdimg: $(BUILD)/webmsx-hd.dsk
+
+HDFILES   = $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(DRVB)/NEXTOR.DRV
+$(BUILD)/webmsx-hd.dsk: $(BIN)/mkdsk $(SYSFILES) $(HDFILES) $(TOOLCOMS) $(CTOOLCOMS) $(BIGCOMS) $(HELPLIB) $(IMGAUTOEXEC)
+	$(BIN)/mkdsk -o $@ -disk $(IMGSIZE) -label MSXDOS $(SYSFILES) \
+	    -n NEXTOR.SYS $(BUILD)/io/IO.SYS $(HDFILES) $(IMGAUTOEXEC) $(DISKFILES)
 
 $(BUILD)/install.dsk: $(BIN)/mkdsk $(BUILD)/boot/bootsect.bin $(SYSFILES) $(DRVB)/SDMAPPER.DRV $(DRVB)/SUNRISE.DRV $(DRVB)/NEXTOR.DRV install/CONFIG.SYS install/AUTOEXEC.BAT $(TOOLCOMS) $(CTOOLCOMS) $(BIGCOMS) $(HELPLIB)
 	$(BIN)/mkdsk -o $@ -size 720 -boot $(BUILD)/boot/bootsect.bin -label INSTALL $(SYSFILES) \

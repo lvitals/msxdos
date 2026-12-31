@@ -646,14 +646,10 @@ OVERLAY_RESOLVE_FOUND:
 
 OVERLAY_PREPARE_RAW:
 	ld	de,IO_SECBUF
-	ld	c,_SETDTA
-	call	P3BDOS
-	ld	a,(OVERLAY_DOS_DRIVE)
-	ld	l,a
-	ld	h,1
+	call	OVERLAY_SETDTA
 	ld	de,0
-	ld	c,_RDABS
-	call	P3BDOS
+	ld	b,1
+	call	IO_READ_DSK
 	or	a
 	ret	nz
 	ld	ix,IO_SECBUF
@@ -844,6 +840,14 @@ IO_READ_ONE:
 	ld	a,b
 	jp	OVERLAY_FW_SYS
 IO_READ_DSK:
+	ld	a,(OVERLAY_NX_BOOT)	/* through a Nextor ROM: its _RDABS */
+	or	a	/* refuses FAT16 */
+	jr	z,IO_READ_ABS
+	ld	hl,(OVERLAY_DTA)
+	call	OVERLAY_NX_READ
+	sbc	a,a	/* A = 0 and Z: read */
+	ret
+IO_READ_ABS:
 	ld	a,(OVERLAY_DOS_DRIVE)
 	ld	l,a
 	ld	h,b

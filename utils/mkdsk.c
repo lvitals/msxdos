@@ -3,10 +3,13 @@
  * disk of 32 MB without partitions, or a disk with a partition table and a
  * FAT16 or FAT32 partition.
  *
- *   mkdsk -o out.dsk [-size 360|720|32768 | -part MB |
+ *   mkdsk -o out.dsk [-size 360|720|32768 | -disk MB | -part MB |
  *         [-clus N] -part32 MB] [-boot file] [-mbr file] [-label NAME]
  *         [-d DIR] [-lfn NAME] [-n NAME] [-hole NAME MB] [-at N] file...
  *
+ * -disk MB     a FAT16 disk of MB megabytes (33 to 2047) without partitions.
+ *              A Nextor ROM starts it through the file NEXTOR.SYS.  It has
+ *              32767 clusters at most, so CHKDSK has memory for them.
  * -part MB     a disk of MB megabytes with an MBR and one active FAT16
  *              partition from sector 1 to its end (at most 4 GB), as
  *              FDISK makes it: 512 root entries and the smallest cluster
@@ -77,6 +80,7 @@ static unsigned long ClusUsed;		/* clusters in use */
 static unsigned long Start;		/* sector of the filesystem in the image */
 static unsigned long DiskSectors;	/* of the whole image, with -part */
 static int badinfo, fat1;		/* -badinfo, -fat1 */
+static int bigdisk;			/* -disk */
 static unsigned char **clus;		/* the data clusters written so far */
 #define RootSector	(ResSectors + (unsigned long)Fats * FatSectors)
 #define RootSectors	((RootEntries * 32 + SecSize - 1) / SecSize)
@@ -92,7 +96,7 @@ static Dir dirs[MaxDirs];		/* dirs[0] is the root */
 static int ndirs = 1;
 
 static const char usage[] =
-	"usage: mkdsk -o out.dsk [-size 360|720|32768 | -part MB | [-clus N] -part32 MB] [-boot file] [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] [-hole NAME MB] [-at N] file...";
+	"usage: mkdsk -o out.dsk [-size 360|720|32768 | -disk MB | -part MB | [-clus N] -part32 MB] [-boot file] [-mbr file] [-label NAME] [-d DIR] [-lfn NAME] [-n NAME] [-hole NAME MB] [-at N] file...";
 
 static void
 die(const char *fmt, const char *arg)
@@ -156,7 +160,7 @@ fat16geometry(unsigned long n)
 			if((clus + 2) * 2 <= (unsigned long)FatSectors * SecSize)
 				break;
 		}
-		if(clus <= 65524)
+		if(clus <= (bigdisk ? 32767 : 65524))
 			return;
 	}
 	die("-part: %s", "more than 4 GB");
@@ -233,6 +237,8 @@ setbpb(unsigned char *b)
 		put16(b + 0x18, 0);
 		put32(b + 0x1C, 0);
 		put32(b + 0x20, Sectors);
+	}
+	if(Start || bigdisk) {
 		b[0x24] = 0x80;
 		b[0x26] = 0x29;
 		memcpy(b + 0x2B, "NO NAME    ", 11);
@@ -550,6 +556,14 @@ main(int argc, char **argv)
 				Fat16 = 1;
 			}else if(strcmp(argv[i], "720") && strcmp(argv[i], "720K"))
 				die("-size '%s': 360, 720 or 32768", argv[i]);
+		}else if(!strcmp(argv[i], "-disk") && i + 1 < argc) {
+			long mb = atol(argv[++i]);
+
+			if(mb < 33 || mb > 2047)
+				die("-disk '%s': from 33 to 2047 megabytes", argv[i]);
+			bigdisk = 1;
+			fat16geometry((unsigned long)mb * 2048);
+			Sides = 16;
 		}else if(!strcmp(argv[i], "-part") && i + 1 < argc) {
 			long mb = atol(argv[++i]);
 
