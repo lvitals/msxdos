@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..........
+
+  A:\>date
+  Current date is Sunday 01-01-1984
+
+  Enter new date (mm-dd-yy):
+  A:\>date 12-25-99
+  A:\>date
+  Current date is Saturday 12-25-1999
+
+  Enter new date (mm-dd-yy):
+  A:\>time
+  Current time is  0:00:00
+  Enter new time:
+  A:\>.
+
+
+
+
+
+
+
+
+

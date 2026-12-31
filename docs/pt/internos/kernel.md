@@ -226,8 +226,9 @@ memória abaixo de `8000h` passa pelos últimos 512 bytes da TPA, porque a ROM
 fica na página 1 durante uma chamada de disco. `FORMAT` é um comando do shell
 DOS 1 (`command/c/cmd2.c`): chama `CHOICE` e `DSKFMT` da Disk ROM. Num disco com
 identificação de volume, apagar nesse shell preserva a última cópia da FAT e a
-primeira letra do nome, como faz o MSX-DOS 2. Um programa que apaga por FCB não
-faz isso, e o `UNDEL` não acha esses arquivos.
+primeira letra do nome, como faz o MSX-DOS 2. O kernel faz o mesmo para um
+programa que apaga por FCB (`DELBEG` e `DELEND` em `kernel/dos1/dos1.c`), e o
+`UNDEL` também acha esses arquivos.
 
 **Funções de arquivo por handle.** `XCOPY`, `FSIZE`, `MKDSK`, `CONCLUS` e
 `EDLIN` também são ligados com `tools/lib/dos2file.c`: as funções de diretório,

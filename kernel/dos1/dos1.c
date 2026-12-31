@@ -1120,7 +1120,7 @@ FLFAT:
 	ld	(hl),a
 	inc	hl
 	call	FATPOS
-	ld	c,(ix+D_NFAT)
+	call	NCOPIES
 FL_FAT:
 	call	WRSECS
 	push	hl
@@ -2022,7 +2022,7 @@ EXISTDE:
 	jp	FIND2
 
 F_DEL:
-	call	FCB
+	call	DELBEG			; FCB, and what UNDEL needs
 	jp	c,CL_ERR
 	jp	z,CL_ERR
 	xor	a
@@ -2032,11 +2032,14 @@ DL_NEXT:
 	jr	c,DL_END
 	push	af
 	push	hl
+	ld	a,(hl)
 	ld	de,11
 	add	hl,de
 	bit	0,(hl)			; read only: it stays
 	jr	nz,DL_KEEP
-	ld	de,26-11
+	inc	hl
+	ld	(hl),a			; the first letter, for UNDEL
+	ld	de,26-12
 	add	hl,de
 	ld	a,(hl)
 	inc	hl
@@ -2058,7 +2061,7 @@ DL_END:
 	ld	a,(DONEANY)
 	or	a
 	jp	z,RETFF
-	jp	SAVEALL
+	jp	DELEND
 
 F_RENAME:
 	call	FCB
@@ -3212,6 +3215,82 @@ PART1_END:
 	.ds	0x12D0-(PART1_END-D1_START)
 	.ds	0x1300-0x12D0
 PART2:
+; What UNDEL needs of a deleted file, on a disk with a volume id: the last copy
+; of the FAT as it was, and a mark in the boot sector (command/c/fs.c does the
+; same).  The FCB of a delete; then VOLFLG -> the mark, or 0 with no volume id.
+; The sector stays in DATBUF until DELEND.
+DELBEG:
+	call	FCB
+	ret	c
+	ret	z
+	call	FLUSH			; what is not of the delete: all copies
+	ld	a,0xFF
+	ld	(DATDRV),a
+	ld	hl,(DATBUF)
+	push	hl
+	ld	de,0
+	ld	b,1
+	call	RDSECS
+	pop	hl
+	ld	e,32
+	add	hl,de
+	ld	a,(hl)
+	cp	86			; "VOL_ID" of MSX-DOS 2, and its mark at 38
+	ld	e,6
+	jr	nz,DB_EXT
+	inc	hl
+	ld	a,(hl)
+	dec	hl
+	cp	79
+	jr	z,DB_SET
+DB_EXT:
+	add	hl,de			; or the 28h or 29h of the others at 38,
+	ld	a,(hl)			; and the mark at 37
+	and	0xFE
+	cp	0x28
+	dec	hl
+	jr	z,DB_SAVE
+	ld	h,d			; none
+	jr	DB_SAVE
+DB_SET:
+	add	hl,de
+DB_SAVE:
+	ld	(VOLFLG),hl
+	ld	a,h
+	ld	(FREEING),a
+	or	1			; no carry, not zero: it is a disk
+	ret
+
+DELEND:
+	call	SAVEALL
+	ld	hl,(VOLFLG)
+	ld	a,h
+	or	a
+	jr	z,DM_END
+	ld	a,(hl)
+	or	a
+	jr	nz,DM_END
+	inc	(hl)
+	ld	hl,(DATBUF)
+	ld	de,0
+	ld	b,1
+	call	WRSECS
+DM_END:
+	jp	OP_OK2
+
+; C := the copies of the FAT to write
+NCOPIES:
+	ld	c,(ix+D_NFAT)
+	ld	a,(FREEING)
+	or	a
+	ret	z
+	xor	a
+	ld	(FREEING),a
+	dec	c
+	ret	nz
+	inc	c
+	ret
+
 F_GDATE:
 	call	GETCLK
 	ld	a,(YEAR)
@@ -3598,6 +3677,8 @@ TMPNAME: .ds	11
 FREEENT: .ds	1
 FN_MASK: .ds	1
 DONEANY: .ds	1
+VOLFLG:	.ds	2
+FREEING: .ds	1
 SRNAME:	.ds	11
 SRDRV:	.ds	1
 SRNEXT:	.ds	1

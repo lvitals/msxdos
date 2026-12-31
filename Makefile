@@ -610,8 +610,8 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/memory.msx1.ok $(TB)/memory.msx2.ok $(TB)/free510.msx1.ok $(TB)/free510.msx2.ok \
       $(TB)/full.msx1.ok $(TB)/disk-only-boot.msx2.ok $(TB)/kernel-driver.msx2.ok \
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
-      $(TB)/dos1-tools.msx1.ok $(TB)/dos1-cmds.msx1.ok $(TB)/format-s.msx1.ok $(TB)/format-s.msx2.ok $(TB)/dos1-format.msx1.ok $(TB)/dos1-undel.msx1.ok $(TB)/dos1-copy.msx1.ok $(TB)/dos1-filetools.msx1.ok $(TB)/dos1-edlin.msx1.ok $(TB)/dos1-redir.msx1.ok $(TB)/dos1-alias.msx1.ok $(TB)/dos1-drives.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
-      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/dos1-tab.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/mapdrv-file.msx2.ok $(TB)/fat32-image.ok $(TB)/device.msx2.ok \
+      $(TB)/dos1-tools.msx1.ok $(TB)/dos1-cmds.msx1.ok $(TB)/format-s.msx1.ok $(TB)/format-s.msx2.ok $(TB)/dos1-format.msx1.ok $(TB)/dos1-undel.msx1.ok $(TB)/dos1-undelfcb.msx1.ok $(TB)/dos1-copy.msx1.ok $(TB)/dos1-filetools.msx1.ok $(TB)/dos1-edlin.msx1.ok $(TB)/dos1-redir.msx1.ok $(TB)/dos1-alias.msx1.ok $(TB)/dos1-drives.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
+      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/dos1-tab.msx1.ok $(TB)/no-rtc.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/mapdrv-file.msx2.ok $(TB)/fat32-image.ok $(TB)/device.msx2.ok \
       $(TB)/dos1-fn.msx1.ok $(TB)/dos1-two.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
       $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
 
@@ -1112,8 +1112,8 @@ FAT32TLIMG_bad = -clus 1 -part32 64 $(foreach n,1 2 3 4 5 6,-n F$(n).TXT NOTICE)
 FAT32TLKEYS_delall = 3000:d,3014:e,3028:l,3042:a,3056:l,3070:l,3084:SPACE,3098:c,3112:SHIFT*8,3114:;,3126:RETURN,3500:y,4400:c,4414:o,4428:p,4442:y,4456:SPACE,4470:SHIFT*8,4472:8,4484:.,4498:c,4512:o,4526:m,4540:SPACE,4554:c,4568:SHIFT*8,4570:;,4582:RETURN,5800:c,5814:h,5828:k,5842:d,5856:s,5870:k,5884:SPACE,5898:c,5912:SHIFT*8,5914:;,5926:RETURN
 FAT32TLFRAMES_delall = 8000
 FAT32TLIMG_delall = $(FAT32TLIMG_format)
-FAT32TLKEYS_tools = 3000:e,3014:c,3028:h,3042:o,3056:SPACE,3070:SHIFT*8,3072:5,3084:SHIFT*8,3086:2,3098:d,3112:i,3126:s,3140:k,3154:t,3168:o,3182:t,3196:a,3210:l,3224:[,3238:c,3252:SHIFT*8,3254:;,3266:b,3280:],3294:SHIFT*8,3296:5,3308:SPACE,3322:SHIFT*8,3324:5,3336:SHIFT*8,3338:2,3350:d,3364:i,3378:s,3392:k,3406:f,3420:r,3434:e,3448:e,3462:[,3476:c,3490:SHIFT*8,3492:;,3504:k,3518:],3532:SHIFT*8,3534:5,3546:RETURN,4100:e,4114:c,4128:h,4142:o,4156:SPACE,4170:SHIFT*8,4172:5,4184:SHIFT*8,4186:2,4198:d,4212:i,4226:s,4240:k,4254:u,4268:s,4282:e,4296:d,4310:[,4324:c,4338:SHIFT*8,4340:;,4352:b,4366:],4380:SHIFT*8,4382:5,4394:SPACE,4408:SHIFT*8,4410:5,4422:SHIFT*8,4424:2,4436:d,4450:i,4464:s,4478:k,4492:f,4506:r,4520:e,4534:e,4548:[,4562:a,4576:SHIFT*8,4578:;,4590:b,4604:],4618:SHIFT*8,4620:5,4632:RETURN,5200:c,5214:o,5228:n,5242:c,5256:l,5270:u,5284:s,5298:SPACE,5312:c,5326:SHIFT*8,5328:;,5340:\,5354:f,5368:a,5382:r,5396:\,5410:n,5424:o,5438:t,5452:i,5466:c,5480:e,5494:RETURN,6100:v,6114:s,6128:f,6142:t,6156:SPACE,6170:c,6184:SHIFT*8,6186:;,6198:RETURN,6500:x,6514:c,6528:o,6542:p,6556:y,6570:SPACE,6584:c,6598:SHIFT*8,6600:;,6612:f,6626:a,6640:r,6654:SPACE,6668:a,6682:SHIFT*8,6684:;,6696:RETURN,7200:x,7214:d,7228:i,7242:r,7256:SPACE,7270:c,7284:SHIFT*8,7286:;,7298:f,7312:a,7326:r,7340:RETURN
-FAT32TLFRAMES_tools = 7900
+FAT32TLKEYS_tools = 3000:e,3014:c,3028:h,3042:o,3056:SPACE,3070:SHIFT*8,3072:5,3084:SHIFT*8,3086:2,3098:d,3112:i,3126:s,3140:k,3154:t,3168:o,3182:t,3196:a,3210:l,3224:[,3238:c,3252:SHIFT*8,3254:;,3266:b,3280:],3294:SHIFT*8,3296:5,3308:SPACE,3322:SHIFT*8,3324:5,3336:SHIFT*8,3338:2,3350:d,3364:i,3378:s,3392:k,3406:f,3420:r,3434:e,3448:e,3462:[,3476:c,3490:SHIFT*8,3492:;,3504:k,3518:],3532:SHIFT*8,3534:5,3546:RETURN,4100:e,4114:c,4128:h,4142:o,4156:SPACE,4170:SHIFT*8,4172:5,4184:SHIFT*8,4186:2,4198:d,4212:i,4226:s,4240:k,4254:u,4268:s,4282:e,4296:d,4310:[,4324:c,4338:SHIFT*8,4340:;,4352:b,4366:],4380:SHIFT*8,4382:5,4394:SPACE,4408:SHIFT*8,4410:5,4422:SHIFT*8,4424:2,4436:d,4450:i,4464:s,4478:k,4492:f,4506:r,4520:e,4534:e,4548:[,4562:a,4576:SHIFT*8,4578:;,4590:b,4604:],4618:SHIFT*8,4620:5,4632:RETURN,5200:c,5214:o,5228:n,5242:c,5256:l,5270:u,5284:s,5298:SPACE,5312:c,5326:SHIFT*8,5328:;,5340:\,5354:f,5368:a,5382:r,5396:\,5410:n,5424:o,5438:t,5452:i,5466:c,5480:e,5494:RETURN,6100:v,6114:s,6128:f,6142:t,6156:SPACE,6170:c,6184:SHIFT*8,6186:;,6198:RETURN,6650:x,6664:c,6678:o,6692:p,6706:y,6720:SPACE,6734:c,6748:SHIFT*8,6750:;,6762:f,6776:a,6790:r,6804:SPACE,6818:a,6832:SHIFT*8,6834:;,6846:RETURN,7800:x,7814:d,7828:i,7842:r,7856:SPACE,7870:c,7884:SHIFT*8,7886:;,7898:f,7912:a,7926:r,7940:RETURN
+FAT32TLFRAMES_tools = 8700
 FAT32TLIMG_tools = -part32 20000 README.md -at 1200000 -d FAR README.md NOTICE
 
 FAT32TLTESTS = $(foreach t,$(FAT32TLNAMES),$(TB)/fat32-$(t).ok)
@@ -1707,6 +1707,18 @@ $(TB)/ram128.msx1.ok: $(TESTDSK) tests/ram128.msx1.out $(DOSTOOL)
 	$(DOSTOOL) same $(TB)/ram128.msx1.scr tests/ram128.msx1.out
 	$(DOSTOOL) cp tests/ram128.msx1.out $@
 
+# A machine with no clock chip (-nortc): the kernel must see it, start at
+# 1-1-1984, keep the date that DATE gives it and show the time 0:00:00
+NORTCKEYS = 3000:d,3014:a,3028:t,3042:e,3056:RETURN,3370:RETURN,3584:d,3598:a,3612:t,3626:e,3640:SPACE,3654:1,3668:2,3682:-,3696:2,3710:5,3724:-,3738:9,3752:9,3766:RETURN,3980:d,3994:a,4008:t,4022:e,4036:RETURN,4350:RETURN,4564:t,4578:i,4592:m,4606:e,4620:RETURN,4934:RETURN
+$(TB)/no-rtc.msx1.ok: $(BUILD)/msxdos.dsk tests/no-rtc.msx1.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/no-rtc.msx1.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/no-rtc.dsk
+	$(FMSXHEAD) -frames 5400 -ram 128k -msx1 -nortc -keys '$(NORTCKEYS)' -diska $(TB)/no-rtc.dsk \
+	    -dumpscreen $(TB)/no-rtc.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/no-rtc.msx1.scr tests/no-rtc.msx1.out
+	$(DOSTOOL) cp tests/no-rtc.msx1.out $@
+
 # Structural FAT16 image: checks both FATs, files, directory, chains and
 # free space without depending on the floppy geometry of the BIOS.
 $(TB)/fat16.dsk: $(BIN)/mkdsk $(SYSFILES) tests/files/CONFIG.SYS
@@ -1791,6 +1803,7 @@ $(TB)/dirs.%.ok: $(DIRSDSK) tests/dirs.%.out $(DOSTOOL)
 DOS1CMDSKEYS = 1800:v,1814:e,1828:r,1842:i,1856:f,1870:y,1884:SPACE,1898:o,1912:n,1926:RETURN,2700:v,2714:e,2728:r,2742:i,2756:f,2770:y,2784:RETURN,3500:m,3514:o,3528:d,3542:e,3556:SPACE,3570:8,3584:0,3598:RETURN,4000:h,4014:e,4028:r,4042:t,4056:z,4070:SPACE,4084:5,4098:0,4112:RETURN,4900:m,4914:e,4928:m,4942:RETURN,5900:b,5914:SHIFT*8,5916:;,5928:RETURN,6200:a,6214:SHIFT*8,6216:;,6228:\,6242:t,6256:o,6270:o,6284:l,6298:s,6312:\,6326:c,6340:h,6354:k,6368:d,6382:s,6396:k,6410:SPACE,6424:b,6438:SHIFT*8,6440:;,6452:RETURN,7500:v,7514:e,7528:r,7542:i,7556:f,7570:y,7584:SPACE,7598:o,7612:f,7626:f,7640:RETURN,8300:d,8314:i,8328:r,8342:RETURN
 DOS1FORMATKEYS = 1800:f,1814:o,1828:r,1842:m,1856:a,1870:t,1884:SPACE,1898:b,1912:SHIFT*8,1914:;,1926:RETURN,2400:2,2700:y,3700:d,3714:i,3728:r,3742:SPACE,3756:b,3770:SHIFT*8,3772:;,3784:RETURN,4100:c,4114:h,4128:k,4142:d,4156:s,4170:k,4184:SPACE,4198:b,4212:SHIFT*8,4214:;,4226:RETURN
 DOS1UNDELKEYS = 1800:f,1814:i,1828:x,1842:d,1856:i,1870:s,1884:k,1898:SPACE,1912:b,1926:SHIFT*8,1928:;,1940:SPACE,1954:/,1968:s,1982:RETURN,2700:SPACE,3300:d,3314:e,3328:l,3342:SPACE,3356:b,3370:SHIFT*8,3372:;,3384:SHIFT*8,3386:8,3398:.,3412:SHIFT*8,3414:8,3426:RETURN,3650:y,3900:u,3914:n,3928:d,3942:e,3956:l,3970:SPACE,3984:b,3998:SHIFT*8,4000:;,4012:RETURN,5400:d,5414:i,5428:r,5442:SPACE,5456:b,5470:SHIFT*8,5472:;,5484:RETURN,5900:c,5914:h,5928:k,5942:d,5956:s,5970:k,5984:SPACE,5998:b,6012:SHIFT*8,6014:;,6026:RETURN
+DOS1UNDELFCBKEYS = 1800:f,1814:i,1828:x,1842:d,1856:i,1870:s,1884:k,1898:SPACE,1912:b,1926:SHIFT*8,1928:;,1940:SPACE,1954:/,1968:s,1982:RETURN,2796:SPACE,3410:b,3424:SHIFT*8,3426:;,3438:f,3452:c,3466:b,3480:d,3494:e,3508:l,3522:RETURN,4436:d,4450:i,4464:r,4478:SPACE,4492:b,4506:SHIFT*8,4508:;,4520:RETURN,4934:u,4948:n,4962:d,4976:e,4990:l,5004:SPACE,5018:b,5032:SHIFT*8,5034:;,5046:RETURN,6560:d,6574:i,6588:r,6602:SPACE,6616:b,6630:SHIFT*8,6632:;,6644:RETURN,7158:c,7172:h,7186:k,7200:d,7214:s,7228:k,7242:SPACE,7256:b,7270:SHIFT*8,7272:;,7284:RETURN
 DOS1COPYKEYS = 1800:d,1814:i,1828:s,1842:k,1856:c,1870:o,1884:p,1898:y,1912:SPACE,1926:a,1940:SHIFT*8,1942:;,1954:SPACE,1968:b,1982:SHIFT*8,1984:;,1996:SPACE,2010:/,2024:x,2038:RETURN,5600:d,5614:e,5628:l,5642:a,5656:l,5670:l,5684:SPACE,5698:b,5712:SHIFT*8,5714:;,5726:RETURN,6300:n,6700:c,6714:h,6728:k,6742:d,6756:s,6770:k,6784:SPACE,6798:b,6812:SHIFT*8,6814:;,6826:RETURN
 $(TB)/dos1-b.dsk: tests/files/FLOW.BAT $(BIN)/mkdsk $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
@@ -1805,6 +1818,13 @@ DOS1DRIVESKEYS = 1800:l,1814:o,1828:c,1842:k,1856:SPACE,1870:b,1884:SHIFT*8,1886
 $(TB)/dos1-io.dsk: tests/files/IO.BAT tests/files/AL.BAT tests/files/LINES.TXT $(BIN)/mkdsk $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
 	$(BIN)/mkdsk -o $@ -size 720 -label IO tests/files/IO.BAT tests/files/AL.BAT tests/files/LINES.TXT >/dev/null
+# files deleted with an FCB, by a program that is one of them, and recovered
+$(TB)/FCBDEL.COM: tests/fcbdel.c $(YB)/lib_crt0.o $(YB)/lib_asmcall.o $(YB)/lib_libc.o
+	$(DOSTOOL) mkdir $(TB)
+	$(ALEFC) $(YFLAGS) -c -o $(TB)/fcbdel.o tests/fcbdel.c
+	$(ALEFC) $(YFLAGS) --org=0x100 -o $@ $(YB)/lib_crt0.o $(YB)/lib_asmcall.o $(TB)/fcbdel.o $(YB)/lib_libc.o
+$(TB)/dos1-fcbdel.dsk: tests/files/FLOW.BAT NOTICE $(TB)/FCBDEL.COM $(BIN)/mkdsk
+	$(BIN)/mkdsk -o $@ -size 720 -label OLD tests/files/FLOW.BAT NOTICE $(TB)/FCBDEL.COM >/dev/null
 # name, frames, keys and the disk of B:
 define DOS1DISKRULE
 $(TB)/dos1-$(1).msx1.ok: $(BUILD)/msxdos.dsk $(or $(4),$(TB)/dos1-b.dsk) tests/dos1-$(1).msx1.out $(DOSTOOL)
@@ -1819,6 +1839,7 @@ endef
 $(eval $(call DOS1DISKRULE,cmds,8900,$(DOS1CMDSKEYS)))
 $(eval $(call DOS1DISKRULE,format,5600,$(DOS1FORMATKEYS)))
 $(eval $(call DOS1DISKRULE,undel,7400,$(DOS1UNDELKEYS)))
+$(eval $(call DOS1DISKRULE,undelfcb,8598,$(DOS1UNDELFCBKEYS),$(TB)/dos1-fcbdel.dsk))
 $(eval $(call DOS1DISKRULE,copy,8200,$(DOS1COPYKEYS)))
 $(eval $(call DOS1DISKRULE,filetools,9200,$(DOS1FILETOOLSKEYS),$(TB)/dos1-io.dsk))
 $(eval $(call DOS1DISKRULE,edlin,7000,$(DOS1EDLINKEYS),$(TB)/dos1-io.dsk))

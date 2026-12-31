@@ -100,6 +100,7 @@ make -n test | grep -c '\.ok'
 | `ram32.msx1`, `ram48.msx1` | MSX1 32/48 KiB | Memória insuficiente para o sistema: a máquina fica no Disk BASIC. |
 | `ram64.msx1` | MSX1 64 KiB | Modo DOS 1 da Disk ROM. |
 | `ram128.msx1` | MSX1 128 KiB | O kernel completo é instalado. |
+| `no-rtc.msx1` | MSX1 128 KiB | Sem chip de relógio (`-nortc` do fork do fMSX): a data começa em 1-1-1984, o `DATE` a muda, e a hora é 0:00:00. |
 | `memory.msx1`, `memory.msx2` | ambas | `MEMORY` mostra a RAM, a TPA e a RAM do shell. |
 | `stage-free.msx2` | MSX2 128 KiB | A área de instalação volta para a lista livre: `BUFFERS 99` chega a 21 buffers, não 15. |
 
@@ -140,6 +141,7 @@ make -n test | grep -c '\.ok'
 | `help.msx1` | MSX1 128 KiB | O `HELP` passa para 40 colunas e descompacta um tópico do `HELP.LIB`. |
 | `help-dos1.msx1` | MSX1 64 KiB | O `HELP` no kernel DOS 1: um tópico de `A:\HELP` e um que não existe. |
 | `dos1-tab.msx1` | MSX1 64 KiB | O `TAB` no shell do DOS 1: os nomes em sequência e de volta ao primeiro, um caminho, nenhum nome, e as teclas que editam a linha. |
+| `dos1-undelfcb.msx1` | MSX1 64 KiB | O `UNDEL` recupera arquivos que um programa apagou por FCB. |
 | `mkdsk.msx2` | MSX2 256 KiB | O `MKDSK` cria uma imagem e não grava por cima dela; o `MAPDRV` a monta, um arquivo é copiado e o `CHKDSK` não acha erros. |
 | `mapdrv-file.msx2` | MSX2 256 KiB | `MAPDRV /F`: os mapeamentos de um arquivo de texto, e um que para na linha com erro. |
 | `fat32-image` | só o PC | `mkdsk -part32` e `dostool fatcheck`: raiz com mais de um cluster, clusters acima de `FFFFh`, um arquivo de mais de 2 GB e um volume de mais de 8 GB. |

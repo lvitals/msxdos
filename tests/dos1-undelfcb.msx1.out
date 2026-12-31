@@ -1,0 +1,25 @@
+mode 0
+
+   0 bytes in 0 files     713K free
+  A:\>undel b:
+  Files undeleted in B:\
+
+  FLOW.BAT
+  NOTICE
+  FCBDEL.COM
+
+  A:\>dir b:
+   Volume in drive B: is OLD
+   Directory of B:\
+
+  FLOW     BAT       361 01-01-80
+  NOTICE            3458 01-01-80
+  FCBDEL   COM      2568 01-01-80
+   6387 bytes in 3 files  705K free
+  A:\>chkdsk b:
+
+       713K total disk space
+         8K in 3 user files
+       705K available disk space
+
+  A:\>.

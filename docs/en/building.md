@@ -13,7 +13,7 @@ The emulators are not dependencies of the project: `make` builds everything
 without them. `make run` uses whichever is installed (fMSX first).
 
 The fMSX fork adds the options the tests need: `-frames`, `-keys`,
-`-dumpscreen`, `-printer`, and the SD Mapper (`-sdmapper`, `-sdcard`, `-sdmv2`)
+`-dumpscreen`, `-printer`, `-nortc`, and the SD Mapper (`-sdmapper`, `-sdcard`, `-sdmv2`)
 and Sunrise IDE (`-sunrise`, `-hd`) emulation.
 
 ### Installing alefc

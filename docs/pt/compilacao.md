@@ -13,7 +13,7 @@ Os emuladores não são dependências do projeto: o `make` compila tudo sem
 eles. O `make run` usa o que estiver instalado (o fMSX primeiro).
 
 O fork do fMSX acrescenta as opções de que os testes precisam: `-frames`,
-`-keys`, `-dumpscreen`, `-printer`, e a emulação do SD Mapper (`-sdmapper`,
+`-keys`, `-dumpscreen`, `-printer`, `-nortc`, e a emulação do SD Mapper (`-sdmapper`,
 `-sdcard`, `-sdmv2`) e do Sunrise IDE (`-sunrise`, `-hd`).
 
 ### Instalar o alefc

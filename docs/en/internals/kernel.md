@@ -222,8 +222,9 @@ sector for memory below `8000h` goes through the last 512 bytes of the TPA,
 because the ROM is in page 1 during a disk call. `FORMAT` is a command of the
 DOS 1 shell (`command/c/cmd2.c`): it calls `CHOICE` and `DSKFMT` of the disk
 ROM. On a disk with a volume id, deleting in this shell keeps the last copy of
-the FAT and the first letter of the name, as MSX-DOS 2 does. A program that
-deletes with an FCB does not, so `UNDEL` does not find those files.
+the FAT and the first letter of the name, as MSX-DOS 2 does. The kernel does
+the same for a program that deletes with an FCB (`DELBEG` and `DELEND` in
+`kernel/dos1/dos1.c`), so `UNDEL` finds those files too.
 
 **File functions by handle.** `XCOPY`, `FSIZE`, `MKDSK`, `CONCLUS` and `EDLIN`
 also link `tools/lib/dos2file.c`: the directory, handle and path functions of
