@@ -1071,6 +1071,10 @@ _IRQ:
 	push	af	/* Must preserve everything */
 	push	hl
 	push	bc
+	ld	a,(IRQ_STATE)	/* Tell TIME_IRQ that a new interrupt */
+	push	af	/* starts (see there). */
+	ld	a,1
+	ld	(IRQ_STATE),a
 
 	ld	hl,(IRQ_STACK)	/* If the stack is already */
 	or	a	/* in the IRQ_STACK area then */
@@ -1092,6 +1096,8 @@ _irq_no_switch:
 _adjust_41:
 	call	_GO_IRQ
 _irq_return:
+	pop	af
+	ld	(IRQ_STATE),a
 	pop	bc
 	pop	hl	/* Restore registers and return */
 	pop	af	/* with interrupts enabled. */

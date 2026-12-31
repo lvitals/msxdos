@@ -611,7 +611,7 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/full.msx1.ok $(TB)/disk-only-boot.msx2.ok $(TB)/kernel-driver.msx2.ok \
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
       $(TB)/dos1-tools.msx1.ok $(TB)/dos1-cmds.msx1.ok $(TB)/format-s.msx1.ok $(TB)/format-s.msx2.ok $(TB)/dos1-format.msx1.ok $(TB)/dos1-undel.msx1.ok $(TB)/dos1-copy.msx1.ok $(TB)/dos1-filetools.msx1.ok $(TB)/dos1-edlin.msx1.ok $(TB)/dos1-redir.msx1.ok $(TB)/dos1-alias.msx1.ok $(TB)/dos1-drives.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
-      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/mapdrv-file.msx2.ok $(TB)/fat32-image.ok $(TB)/device.msx2.ok \
+      $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/dos1-tab.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/mapdrv-file.msx2.ok $(TB)/fat32-image.ok $(TB)/device.msx2.ok \
       $(TB)/dos1-fn.msx1.ok $(TB)/dos1-two.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
       $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
 
@@ -1523,6 +1523,19 @@ $(TB)/help.msx1.ok: $(BUILD)/msxdos.dsk tests/help.msx1.out $(DOSTOOL)
 	    -dumpscreen $(TB)/help.msx1.scr </dev/null >/dev/null 2>&1
 	$(DOSTOOL) same $(TB)/help.msx1.scr tests/help.msx1.out
 	$(DOSTOOL) cp tests/help.msx1.out $@
+
+# TAB on the DOS 1 kernel: the names of a directory in turn and round again, a
+# path, no match, and the keys that edit the line
+DOS1TABKEYS = 1800:e,1814:c,1828:h,1842:o,1856:SPACE,1870:c,1884:TAB,1958:RETURN,2072:e,2086:c,2100:h,2114:o,2128:SPACE,2142:TAB,2216:TAB,2290:TAB,2364:TAB,2438:TAB,2512:TAB,2586:TAB,2660:TAB,2734:RETURN,2848:e,2862:c,2876:h,2890:o,2904:SPACE,2918:a,2932:SHIFT*8,2934:;,2946:h,2960:e,2974:l,2988:p,3002:\,3016:TAB,3110:RETURN,3224:e,3238:c,3252:h,3266:o,3280:SPACE,3294:z,3308:z,3322:TAB,3416:BS,3430:y,3444:LEFT,3458:INS,3472:x,3486:RETURN,3600:UP,3614:HOME,3628:DEL,3642:DEL,3656:DEL,3670:DEL,3684:DEL,3698:v,3712:o,3726:l,3740:SPACE,3754:INS,3768:RETURN
+
+$(TB)/dos1-tab.msx1.ok: $(BUILD)/msxdos.dsk tests/dos1-tab.msx1.out $(DOSTOOL)
+	$(DOSTOOL) mkdir $(TB)
+	$(DOSTOOL) rm $(TB)/dos1-tab.msx1.scr
+	$(DOSTOOL) cp $(BUILD)/msxdos.dsk $(TB)/dos1-tab.msx1.dsk
+	$(FMSXHEAD) -frames 4100 -ram 64k -msx1 -keys '$(DOS1TABKEYS)' -diska $(TB)/dos1-tab.msx1.dsk \
+	    -dumpscreen $(TB)/dos1-tab.msx1.scr </dev/null >/dev/null 2>&1
+	$(DOSTOOL) same $(TB)/dos1-tab.msx1.scr tests/dos1-tab.msx1.out
+	$(DOSTOOL) cp tests/dos1-tab.msx1.out $@
 
 # HELP on the DOS 1 kernel, which knows only the root directory: a topic of
 # A:\HELP\HELP.LIB, and one that is not there

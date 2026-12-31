@@ -28,5 +28,9 @@ CTRL+P / N    printer echo on / off
 CTRL+S        stops the output
 CTRL+C        break (CTRL+STOP too)
 
+With the DOS 1 kernel: no CTRL or
+SHIFT with these keys, no TABORDER
+and no BUFINSERT.
+
 SET EXPAND OFF: only the editing of
 the kernel (no history, TAB...).

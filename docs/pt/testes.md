@@ -139,6 +139,7 @@ make -n test | grep -c '\.ok'
 | `format-s.msx1`, `format-s.msx2` | MSX1 64 KiB, MSX2 256 KiB | `FORMAT /S` nos dois kernels; depois a máquina inicia por uma cópia do disco novo. |
 | `help.msx1` | MSX1 128 KiB | O `HELP` passa para 40 colunas e descompacta um tópico do `HELP.LIB`. |
 | `help-dos1.msx1` | MSX1 64 KiB | O `HELP` no kernel DOS 1: um tópico de `A:\HELP` e um que não existe. |
+| `dos1-tab.msx1` | MSX1 64 KiB | O `TAB` no shell do DOS 1: os nomes em sequência e de volta ao primeiro, um caminho, nenhum nome, e as teclas que editam a linha. |
 | `mkdsk.msx2` | MSX2 256 KiB | O `MKDSK` cria uma imagem e não grava por cima dela; o `MAPDRV` a monta, um arquivo é copiado e o `CHKDSK` não acha erros. |
 | `mapdrv-file.msx2` | MSX2 256 KiB | `MAPDRV /F`: os mapeamentos de um arquivo de texto, e um que para na linha com erro. |
 | `fat32-image` | só o PC | `mkdsk -part32` e `dostool fatcheck`: raiz com mais de um cluster, clusters acima de `FFFFh`, um arquivo de mais de 2 GB e um volume de mais de 8 GB. |

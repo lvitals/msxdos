@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>echo COMMAND.COM
+  COMMAND.COM
+  A:\>echo IO.SYS
+  IO.SYS
+  A:\>echo a:help\HELP.LIB
+  a:help\HELP.LIB
+  A:\>echo zxy
+  zxy
+  A:\>vol
+   Volume in drive A: is MSXDOS
+  A:\>.
+
+
+
+
+
+
+
+
+
+
+

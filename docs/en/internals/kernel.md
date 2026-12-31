@@ -126,6 +126,16 @@ to gateways in the kernel's page-3 code (`_KG_TIMI`, `_KG_EXTBIO` and
   anything else, such as the DOS 2 kernel being replaced, would run stale
   code, so the chain ends there.
 
+### Nested timer interrupts and the keyboard
+
+The BIOS enables interrupts after `H.TIMI` and only then scans the keyboard.
+An interrupt held back by a disk transfer can start so late that the next one
+cuts that scan. If both scan, the second one changes the row selected in the
+PPI, the first one takes a pressed key as released, and the key is entered
+twice (a second `RETURN` gave an extra prompt). `_IRQ` marks the interrupt in
+`IRQ_STATE`, and `TIME_IRQ`, when it finds one already in its `H.TIMI`, sets
+`SCNCNT` to 2, so that the BIOS leaves the scan to the next interrupt.
+
 ## The memory-model layer
 
 All memory switching goes through named entries, so that the memory layout
@@ -230,6 +240,9 @@ used, and is read from the disk each time one of them is typed: `ALIAS /S` and
 
 - The aliases and the history (256 bytes each) are in the work area above the
   TPA, so they survive the programs. They do not survive `BASIC`.
+- **The line typed** (`askline` in `command/c/sh.c`) is edited by the shell, not
+  by function `0Ah`: the history, and `TAB` for the names, through the shell's
+  own directory code. `CSTYLE` says whether text is inserted or overwritten.
 - **Redirection and pipes** (`command/c/redir.c`): a block below the shell
   takes the place of the DOS entry, and sends the console functions to or from
   a file. Programs work too, if they write through `0005h`. The input file has

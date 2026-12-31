@@ -180,6 +180,24 @@ TIME_IRQ:
 /* also cycles the 23-bit random number generator by one bit. */
 
 	di	/* Just in case */
+
+/* After H.TIMI the BIOS enables interrupts and then scans the keyboard.  An */
+/* interrupt held back by a disk transfer may start so late that the next one */
+/* cuts that scan; if it scans too, it changes the row selected in the PPI, */
+/* the first one takes a pressed key as released, and the key is entered */
+/* twice.  So an interrupt inside another (IRQ_STATE is 2 already) puts the */
+/* scan of the BIOS off to the next one. */
+
+	ld	hl,IRQ_STATE
+	ld	a,(hl)
+	or	a	/* Not through _IRQ: the BIOS was in */
+	jr	z,not_nested	/* page 0, nothing is known. */
+	ld	(hl),2
+	dec	a
+	jr	z,not_nested
+	ld	a,2	/* The BIOS decrements it and scans at 0. */
+	ld	(SCNCNT),a
+not_nested:
 	ld	a,1	/* Set BIOS console status */
 	ld	(ST_COUNT),a	/* timeout counter to force */
 /* a real status check. */

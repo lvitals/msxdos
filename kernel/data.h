@@ -91,7 +91,7 @@
 #define TIM_COUNT	0xF2B9	/* Number of interrupts since last deci-sec */
 #define RANDOM		0xF2BA	/* 23 bit random number value. */
 #define ST_COUNT	0xF2BD	/* Timeout counter for BIOS console status */
-#define CH_COUNT	0xF2BE	/* Unused (was the BIOS console buffer flush */
+#define CH_COUNT	0xF2BE	/* Flags of a CALL of the shell from BASIC (see kernel/bank0/dskbasic.c) */
 #define TIM_TICK	0xF2BF	/* Deferred timeout counter for unit descriptor */
 
 #define TIMI_SAVE	0xF2C0	/* Save address for old interrupt hook */
@@ -192,6 +192,8 @@
 #define MAIN_BANK	0xF319	/* Will be 0 in normal mode or 3 in DOS 1 mode */
 #define KERNEX		0xF31A	/* msxdos kernel slots, */
 #define TM1_SAVE	0xF31E	/* Save address for old interrupt hook (used in DOS 1 mode) */
+#define IRQ_STATE	0xF31E	/* The same byte in normal mode: 0 = no interrupt through _IRQ, */
+				/* 1 = entered, 2 = its H.TIMI was called (see TIME_IRQ) */
 
 #define DISKVECT	0xF323	/* BDOS_GO disk error vector */
 #define BREAKVECT	0xF325	/* BDOS_GO ctrl-stop vector */
@@ -294,6 +296,7 @@
 #define CH_TYPE		0xF41F	/* Type of character generator 0...3 */
 
 #define H_KEYI		0xFD9A	/* Interrupt hook address */
+#define SCNCNT		0xF3F6	/* Timer interrupts left until the BIOS scans the keyboard */
 #define H_TIMI		0xFD9F	/* Timer interrupt hook address */
 
 

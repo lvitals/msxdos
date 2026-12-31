@@ -129,6 +129,16 @@ kernel.
   kernel DOS 2 que está sendo substituído, rodaria código obsoleto, e a
   cadeia termina ali.
 
+### Interrupções aninhadas e o teclado
+
+A BIOS liga as interrupções depois do `H.TIMI` e só então varre o teclado. Uma
+interrupção atrasada por uma transferência de disco pode começar tão tarde que
+a seguinte corta essa varredura. Se as duas varrem, a segunda muda a linha
+escolhida na PPI, a primeira toma uma tecla apertada por solta, e a tecla entra
+duas vezes (um segundo `RETURN` dava um prompt a mais). O `_IRQ` marca a
+interrupção em `IRQ_STATE`, e o `TIME_IRQ`, quando já há uma no seu `H.TIMI`,
+põe 2 em `SCNCNT`: a BIOS deixa a varredura para a interrupção seguinte.
+
 ## A camada do modelo de memória
 
 Toda troca de memória passa por entradas com nome, para que a disposição da
@@ -235,6 +245,9 @@ usados e é lida do disco cada vez que um deles é digitado: `ALIAS /S` e `/L`,
 
 - Os aliases e o histórico (256 bytes cada) ficam na área de trabalho acima da
   TPA, e por isso continuam depois dos programas. Não continuam depois do `BASIC`.
+- **A linha digitada** (`askline` em `command/c/sh.c`) é editada pelo shell, e
+  não pela função `0Ah`: o histórico, e o `TAB` para os nomes, com o código de
+  diretórios do próprio shell. `CSTYLE` diz se o texto é inserido ou sobrescrito.
 - **Redirecionamento e pipes** (`command/c/redir.c`): um bloco abaixo do shell
   toma o lugar da entrada do DOS e leva as funções de console para um arquivo,
   ou as traz dele. Vale também para programas que escrevem por `0005h`. O

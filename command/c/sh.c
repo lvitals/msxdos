@@ -1125,17 +1125,6 @@ exec(char *line, u8 piped)
 	redir_end();
 }
 
-/* a key back to the buffer of the keyboard */
-static void
-unkey(u8 k)
-{
-	u8 *g = *(u8 **)0xF3FA;		/* GETPNT */
-
-	g = g == (u8 *)0xFBF0 ? (u8 *)0xFC17 : g - 1;
-	*g = k;
-	*(u8 **)0xF3FA = g;
-}
-
 static void
 remember(const char *s)
 {
@@ -1156,54 +1145,243 @@ remember(const char *s)
 	w->hist[used + n] = 0;
 }
 
-/* a line typed.  The cursor keys, first, bring the lines of the history: RETURN
- * takes the one shown, and any other key edits it with those of the kernel,
- * which has it as its template */
+/* The line being typed: its text, its length, where the cursor is, and the
+ * names found by TAB: where they start in the line (cycle: TAB was the last
+ * key), their drive and directory, the next entry and what to look for. */
+static char *ed;
+static u8 edlen, edpos, cycle, tabpos, tabdrv, tabpat[11];
+static u16 tabdir, tabidx;
+#define Cstyle	(*(u8 *)0xFCAA)		/* the cursor: 0 = block, 1 = underline */
+
+static void
+back(u8 n)
+{
+	while(n--)
+		putch(29);
+}
+
+/* `s` in place of the line from `at`, which is not after the cursor */
+static void
+put(u8 at, const char *s)
+{
+	u8 old = edlen, k;
+
+	back(edpos - at);
+	for(edlen = at; *s && edlen < LineMax; edlen++)
+		ed[edlen] = *s++;
+	ed[edlen] = 0;
+	edpos = edlen;
+	puts1(ed + at);
+	if(old <= edlen)
+		return;
+	old -= edlen;
+	for(k = old; k; k--)
+		putch(' ');
+	back(old);
+}
+
+static u8
+oneof(const char *set, char c)
+{
+	for(; *set; set++)
+		if(*set == c)
+			return 1;
+	return 0;
+}
+
+/* TAB, the first one: the directory and the name to look for, from the word
+ * that ends at the cursor; what follows it goes */
+static u8
+tabstart(void)
+{
+	char pre[64], np[64], *s, *last, *q;
+	u8 k;
+
+	put(edpos, "");
+	for(s = ed + edpos; s != ed && !oneof(" +^<>|['\"", s[-1]); s--)
+		;
+	tabdrv = w->drive;
+	last = s;
+	if(s[0] && s[1] == ':') {
+		tabdrv = (u8)((s[0] | 32) - 'a');
+		if(tabdrv > 7)
+			return 0;
+		last += 2;
+	}
+	for(q = last; *q; q++)
+		if(*q == '\\')
+			last = q + 1;
+	k = (u8)(last - s);
+	if(k >= sizeof pre)
+		return 0;
+	memcpy(pre, s, k);
+	pre[k] = 0;
+	fs_setdrive(tabdrv);		/* the disk may be another one */
+	if(fs_mount())
+		return 0;
+	tabdir = walk(pre, np);
+	if(tabdir == 0xFFFF)
+		return 0;
+	k = (u8)strlen(last);
+	if(k > 12)
+		return 0;
+	strcpy(pre, last);
+	strcpy(pre + k, oneof(last, '.') ? "*" : "*.*");
+	tabpos = (u8)(last - ed);
+	tabidx = 0;
+	return tofcb(pre, tabpat);
+}
+
+/* TAB: the next name, and round to the first one after the last */
+static void
+tab(void)
+{
+	char name[14];
+	u8 *p, k, n, round = 0;
+	u16 sec, off, have = 0;
+
+	if(cycle ? fs_use(tabdrv) : !tabstart())
+		goto none;
+	for(;;) {
+		p = 0;
+		if(fs_where(tabdir, tabidx, &sec, &off) == FsOk) {
+			if(sec != have && fs_readsec(sec, wb->sec))
+				goto none;
+			have = sec;
+			p = wb->sec + off;
+		}
+		if(p == 0 || p[0] == 0) {	/* the end */
+			if(round++ || tabidx == 0)
+				goto none;
+			tabidx = 0;
+			continue;
+		}
+		tabidx++;
+		if(p[0] == 0xE5 || p[0] == '.' || (p[11] & AttrVol))
+			continue;
+		for(k = 0; k < 11 && (tabpat[k] == '?' || tabpat[k] == p[k]); k++)
+			;
+		if(k == 11)
+			break;
+	}
+	for(k = n = 0; k < 11; k++) {
+		if(k == 8 && p[8] != ' ')
+			name[n++] = '.';
+		if(p[k] != ' ')
+			name[n++] = (char)p[k];
+	}
+	if(p[11] & AttrDir)
+		name[n++] = '\\';
+	name[n] = 0;
+	put(tabpos, name);
+	cycle = 1;
+	return;
+none:
+	putch(7);
+	cycle = 0;
+}
+
+/* A line typed.  The one of the kernel (BDOS 0Ah) knows neither the history
+ * nor the disk. */
 static void
 askline(char *line)
 {
-	char *p, *cur, *last = 0;
-	u8 k, n, shown = 0;
+	char *p, *cur;
+	u8 k, shown = 0;		/* a line of the history, as it is */
 
+	ed = line;
+	line[0] = 0;
+	edlen = edpos = cycle = 0;
 	for(p = w->hist; *p; p += strlen(p) + 1)
-		last = p;
+		;
 	cur = p;			/* past the newest */
 	for(;;) {
 		k = getkey();
-		if((k != 30 && k != 31) || last == 0)
+		if(k == 9) {
+			tab();
+			shown = 0;
+			continue;
+		}
+		cycle = 0;
+		if(k == 13)
 			break;
-		if(k == 30 && cur != w->hist) {
-			for(p = w->hist; p + strlen(p) + 1 != cur; p += strlen(p) + 1)
-				;
-			cur = p;
-		} else if(k == 31 && *cur)
-			cur += strlen(cur) + 1;
-		for(; shown; shown--)
-			puts1("\b \b");
-		puts1(cur);
-		shown = strlen(cur);
+		if(k == 30 || k == 31) {
+			if(k == 30) {
+				if(cur == w->hist)
+					continue;
+				for(p = w->hist; p + strlen(p) + 1 != cur; p += strlen(p) + 1)
+					;
+				cur = p;
+			} else if(*cur)
+				cur += strlen(cur) + 1;
+			put(0, cur);
+			shown = 1;
+			continue;
+		}
+		if(k == 28) {
+			if(edpos < edlen)
+				putch(ed[edpos++]);
+			continue;
+		}
+		if(k == 29) {
+			if(edpos) {
+				back(1);
+				edpos--;
+			}
+			continue;
+		}
+		if(k == 11) {
+			back(edpos);
+			edpos = 0;
+			continue;
+		}
+		if(k == 18) {
+			Cstyle = !Cstyle;
+			continue;
+		}
+		shown = 0;
+		if(k == 27 || k == 24 || k == 21) {
+			put(0, "");
+			continue;
+		}
+		if(k == 8) {
+			if(edpos == 0)
+				continue;
+			back(1);
+			edpos--;
+			k = 127;
+		}
+		if(k == 127) {
+			if(edpos == edlen)
+				continue;
+			memmove1(ed + edpos, ed + edpos + 1, edlen - edpos);
+			edlen--;
+			puts1(ed + edpos);
+			putch(' ');
+			back(edlen - edpos + 1);
+			continue;
+		}
+		if(k < ' ')
+			continue;
+		if(edpos == edlen || Cstyle) {
+			if(edlen == LineMax) {
+				putch(7);
+				continue;
+			}
+			memmove1(ed + edpos + 1, ed + edpos, edlen - edpos + 1);
+			edlen++;
+		}
+		ed[edpos] = (char)k;
+		puts1(ed + edpos);
+		edpos++;
+		back(edlen - edpos);
 	}
-	if(k == 13 && shown) {
-		strcpy(line, cur);
-		crlf();
-		return;
-	}
-	n = shown;
-	for(; shown; shown--)
-		puts1("\b \b");
-	p = n ? cur : last ? last : "";
-	LINE[0] = LineMax;
-	LINE[1] = strlen(p);
-	strcpy((char *)LINE + 2, p);
-	LINE[2 + LINE[1]] = 13;
-	unkey(k);
-	if(n)
-		unkey(31);
-	bdos(0x0A, (u16)LINE, 0);
+	Cstyle = 0;
+	puts1(ed + edpos);
 	crlf();
-	LINE[2 + LINE[1]] = 0;
-	strcpy(line, (char *)LINE + 2);
-	remember(line);
+	fs_setdrive(w->drive);
+	if(!shown)
+		remember(line);
 }
 
 /* ALIAS [name [=] value], /R, /S file, /L file */
