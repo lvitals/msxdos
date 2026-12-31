@@ -1,0 +1,25 @@
+mode 0
+
+  A:\>md xa xb xc
+  A:\>for %a in (xa xb xc) do rd %a
+  A:\>for %a in (help xa) do xdir %a ^e
+  cho end
+  Volume in drive A: is MSXDOS
+  X-Directory of A:\HELP
+
+  HELP.LIB             34K
+  34K in 1 file 108K free
+  Volume in drive A: is MSXDOS
+  X-Directory of A:\
+
+  \TOOLS
+  \HELP
+  0 bytes in 0 files 108K free
+  end
+  A:\>for %a in (1 2) do echo n%a>r.txt
+
+  A:\>type r.txt
+  n1
+  n2
+
+  A:\>.

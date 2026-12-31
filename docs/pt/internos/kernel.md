@@ -241,7 +241,8 @@ programa.
 depois de cada programa. A segunda (`command/c/sh2.c`) tem os comandos menos
 usados e é lida do disco cada vez que um deles é digitado: `ALIAS /S` e `/L`,
 `ASSIGN`, `ATDIR`, `ATTRIB`, `BOOT`, `BUFFERS`, `COLOR`, `DATE`, `DRVINFO`,
-`DSKCHK`, `FORMAT`, `FREE`, `HERTZ`, `HISTORY`, `LOCK`, `MEM`, `TIME`, `VER`,
+`DSKCHK`, `FORMAT`, `FREE`, `HERTZ`, `HISTORY`, `LOCK`, `MEM`, `MODE`, `MOVE`, `MVDIR`, `POPD`,
+`PUSHD`, `RD`, `TIME`, `VER`,
 `VERIFY`, `VOL` e `YENSLASH`.
 
 - Os aliases e o histórico (256 bytes cada) ficam na área de trabalho acima da

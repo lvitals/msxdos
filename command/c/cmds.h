@@ -1,4 +1,4 @@
-/* What the commands on files share: cmd0.c, for cmd1.c and cmd4.c */
+/* What the commands on files share: cmd0.c, for cmd1.c, cmd4.c and cmd5.c */
 #ifndef CMDS_H
 #define CMDS_H
 
@@ -52,5 +52,10 @@ u8 each(struct loc *l, u8 kind, visit f);
 void date(u16 d);
 void time1(u16 t);
 void volname(u8 d);
+u8 chdir1(const char *s);
+void setdrive(u8 d);
+u8 goto1(const char *d);
+void where(char *s);
+void moved(const char *old);
 
 #endif

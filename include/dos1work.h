@@ -68,6 +68,7 @@ struct work {
 	unsigned int d1len;		/* the length of the first part */
 	unsigned int d1kernel;		/* our kernel, 0: that of the Disk ROM */
 	unsigned int d1top;		/* the end of the shell */
+	char last[67];			/* CD -: "D:\PATH", the one before */
 	unsigned char nbufs;	/* BUFFERS: after this area */
 	/* hooks.c: the places of the kernel, and the code; it starts with the
 	 * drives of LOCK, DSKCHK OFF and the eight of ASSIGN */

@@ -1,0 +1,25 @@
+mode 0
+  Starting MSX-DOS..
+
+  A:\>cd help
+  A:\HELP>pushd b:\tools
+  B:\TOOLS>cd -
+  A:\HELP>cd -
+  B:\TOOLS>popd
+  A:\HELP>cd -
+  B:\TOOLS>xdir a:\help
+  Volume in drive A: is MSXDOS
+  X-Directory of A:\HELP
+
+  HELP.LIB             34K
+  34K in 1 file 108K free
+  B:\TOOLS>cd -
+  A:\HELP>cdd b:
+  B:\>cd -
+  A:\HELP>.
+
+
+
+
+
+

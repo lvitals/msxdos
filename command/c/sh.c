@@ -221,17 +221,16 @@ static const struct {
 } cmds[] = {
 	{ "DIR", c_dir }, { "DIRB", c_dirb }, { "CD", c_cd }, { "CHDIR", c_cd },
 	{ "CDD", c_cdd }, { "MD", c_md }, { "MKDIR", c_md },
-	{ "RD", c_rd }, { "RMDIR", c_rd }, { "REN", c_ren }, { "RENAME", c_ren },
+	{ "REN", c_ren }, { "RENAME", c_ren },
 	{ "RNDIR", c_rndir }, { "DEL", c_del }, { "ERASE", c_del },
 	{ "ERA", c_del }, { "TYPE", c_type }, { "COPY", c_copy },
-	{ "CONCAT", c_concat }, { "MOVE", c_move }, { "MVDIR", c_mvdir },
+	{ "CONCAT", c_concat },
 	{ "PATH", c_path }, { "CDPATH", c_cdpath },
-	{ "CLS", c_cls }, { "MODE", c_mode },
+	{ "CLS", c_cls },
 	{ "ECHO", c_echo }, { "ECHOS", c_echos }, { "REM", c_rem },
 	{ "PAUSE", c_pause }, { "BASIC", c_basic }, { "SET", c_set },
 	{ "BEEP", c_beep },
 	{ "SHIFT", c_shift }, { "END", c_end }, { "EXIT", c_end },
-	{ "PUSHD", c_pushd }, { "POPD", c_popd },
 	{ "RESET", c_reset }, { "ALIAS", c_alias },
 	{ "INPUT", c_input }, { "INKEY", c_inkey },
 };
@@ -455,7 +454,7 @@ program(void)
 static void run(char *line);
 static u8 batchline(char *out);
 static u8 eq1(const char *line, const char *word);
-static u8 chr1(const char *s, char c);
+char *chr(const char *s, char c);	/* cmd0.c */
 static void rest(char *out, u8 from);
 
 /* the quote at `s` has its pair: what follows that one, or `s` */
@@ -499,7 +498,7 @@ expand(char *out, const char *in, u8 inbatch)
 			continue;
 		}
 		if(*in == '%') {
-			for(q = in + 1, k = 0; *q > ' ' && *q != '%' && !chr1(",;=()<>|^\"", *q) && k < 31; )
+			for(q = in + 1, k = 0; *q > ' ' && *q != '%' && !chr(",;=()<>|^\"", *q) && k < 31; )
 				name[k++] = *q++;
 			name[k] = 0;
 			if(k && *q == '%' && (name[0] < '0' || name[0] > '9' || !inbatch)) {
@@ -827,68 +826,77 @@ c_return(void)
 
 /* FOR %x IN (a b c) DO command: the command once for each item, %x
  * (%%x in a batch file) being it */
+/* the words from `from` to the one before `to` as one text again, in place */
+static char *
+join(u8 from, u8 to)
+{
+	char *p = arg[from], *end = arg[to - 1] + strlen(arg[to - 1]);
+
+	for(; p != end; p++)
+		if(*p == 0)
+			*p = ' ';
+	return arg[from];
+}
+
+/* FOR %a IN (items) DO command.  Nothing big on the stack: the command may be
+ * a program, which needs it. */
 static void
 c_for(void)
 {
-	char var[4], set[LineMax + 1], cmd[LineMax + 1], one[LineMax + 1];
-	char *p, *q, *item;
+	char *const one = (char *)LINE;
+	char var[4], c, *p, *q, *item, *cmd, *name = arg[1];
 	u8 k, d;
 
-	if(nargs < 6 || !eq(arg[2], "IN")) {
+	for(k = 3; k < nargs && !eq(arg[k], "DO"); k++)
+		;
+	if(k < 4 || k + 1 >= nargs || !eq(arg[2], "IN") || arg[3][0] != '(') {
 		puts1("Syntax error");
 		crlf();
 		return;
 	}
-	strncpy1(var, arg[1][1] == '%' ? arg[1] + 1 : arg[1], sizeof var);
-	set[0] = 0;
-	for(k = 3; k < nargs && !eq(arg[k], "DO"); k++) {
-		if(set[0])
-			strcat(set, " ");
-		strcat(set, arg[k]);
-	}
-	if(k >= nargs - 1 || set[0] != '(') {
-		puts1("Syntax error");
-		crlf();
-		return;
-	}
-	d = k + 1;
-	rest(cmd, d);
-	for(p = set + 1; *p; ) {
-		while(*p == ' ' || *p == ',' || *p == ')')
-			p++;
-		if(*p == 0)
-			break;
+	strncpy1(var, name[1] == '%' ? name + 1 : name, sizeof var);
+	cmd = join(k + 1, nargs);
+	p = join(3, k) + 1;
+	while(chr(" ,)", *p))
+		p++;
+	while(*p) {
 		item = p;
-		while(*p && *p != ' ' && *p != ',' && *p != ')')
+		while(!chr(" ,)", *p) && *p)
 			p++;
-		if(*p)
+		while(chr(" ,)", *p))
 			*p++ = 0;
 		/* the command with the variable as the item */
-		one[0] = 0;
-		for(q = cmd; *q; ) {
-			if(q[0] == '%' && q[1] == '%' && q[2] == var[1] && var[0] == '%') {
-				strcat(one, item);
-				q += 3;
-			} else if(q[0] == var[0] && q[1] == var[1]) {
-				strcat(one, item);
-				q += 2;
-			} else {
-				char c[2] = { *q++, 0 };
-
-				strcat(one, c);
-			}
+		d = 0;
+		for(q = cmd; *q && d < LineMax; ) {
+			k = q[0] == '%' && q[1] == '%' && var[0] == '%' && q[2] == var[1];
+			if(k || (q[0] == var[0] && q[1] == var[1])) {
+				q += k + 2;
+				for(k = 0; item[k] && d < LineMax; k++)
+					one[d++] = item[k];
+			} else
+				one[d++] = *q++;
+		}
+		one[d] = 0;
+		/* The rest of the loop waits in w->next, as what follows ^: a
+		 * program, or a command of the second part, does not come back
+		 * here.  Not with < or >, whose files are for all of it. */
+		q = w->next;
+		d = (u8)(strlen(name) + strlen(p) + strlen(cmd) + 14);
+		if(*p && !*(char *)InName && !*(char *)OutName
+		    && d + strlen(q) < sizeof w->next) {
+			c = *q;
+			memmove1(q + d, q, strlen(q) + 1);
+			strcpy(q, "^FOR ");
+			strcat(q, name);
+			strcat(q, " IN (");
+			strcat(q, p);
+			strcat(q, " DO ");
+			strcat(q, cmd);
+			q[d] = c;
+			p = "";
 		}
 		run(one);
 	}
-}
-
-static u8
-chr1(const char *s, char c)
-{
-	for(; *s; s++)
-		if(*s == c)
-			return 1;
-	return 0;
 }
 
 /* A command that is not kept here (sh2.c): the warm start reads that part of
@@ -897,7 +905,8 @@ chr1(const char *s, char c)
 static const char *const others[] = {
 	"FORMAT", "HERTZ", "MEM", "MEMORY", "ASSIGN", "BOOT", "BUFFERS",
 	"DRVINFO", "DSKCHK", "HISTORY", "LOCK", "ATTRIB", "ATDIR", "VOL",
-	"DATE", "TIME", "VER", "COLOR", "FREE", "VERIFY", "YENSLASH"
+	"DATE", "TIME", "VER", "COLOR", "FREE", "VERIFY", "YENSLASH",
+	"RD", "RMDIR", "PUSHD", "POPD", "MODE", "MOVE", "MVDIR"
 };
 
 static void
@@ -961,7 +970,7 @@ cut(char *line, const char *set)
 			line = (char *)q;
 			continue;
 		}
-		if(chr1(set, *line))
+		if(chr(set, *line))
 			return line;
 		line++;
 	}
@@ -986,7 +995,7 @@ redirs(char *line, char *in, char *out, u8 *app)
 		}
 		while(*q == ' ')
 			q++;
-		for(k = 0; *q && !chr1(" <>|^", *q); q++)
+		for(k = 0; *q && !chr(" <>|^", *q); q++)
 			if(k < NameMax - 1)
 				to[k++] = *q;
 		to[k] = 0;
@@ -1180,15 +1189,6 @@ put(u8 at, const char *s)
 	back(old);
 }
 
-static u8
-oneof(const char *set, char c)
-{
-	for(; *set; set++)
-		if(*set == c)
-			return 1;
-	return 0;
-}
-
 /* TAB, the first one: the directory and the name to look for, from the word
  * that ends at the cursor; what follows it goes */
 static u8
@@ -1198,7 +1198,7 @@ tabstart(void)
 	u8 k;
 
 	put(edpos, "");
-	for(s = ed + edpos; s != ed && !oneof(" +^<>|['\"", s[-1]); s--)
+	for(s = ed + edpos; s != ed && !chr(" +^<>|['\"", s[-1]); s--)
 		;
 	tabdrv = w->drive;
 	last = s;
@@ -1226,7 +1226,7 @@ tabstart(void)
 	if(k > 12)
 		return 0;
 	strcpy(pre, last);
-	strcpy(pre + k, oneof(last, '.') ? "*" : "*.*");
+	strcpy(pre + k, chr(last, '.') ? "*" : "*.*");
 	tabpos = (u8)(last - ed);
 	tabidx = 0;
 	return tofcb(pre, tabpat);
@@ -1635,7 +1635,7 @@ shell(void)
 		w->env[0] = 0;
 		w->drive = bdos(0x19, 0, 0);
 		w->alias[0] = w->alias[1] = 0;
-		w->hist[0] = w->next[0] = 0;
+		w->hist[0] = w->next[0] = w->last[0] = 0;
 		w->pipe = w->yen = w->boot = 0;
 	}
 	redir_end();			/* those of a program that ended */

@@ -356,3 +356,86 @@ volname(u8 d)
 		}
 	msg("has no name");
 }
+
+/* CD, and PUSHD of the second part */
+/* the current drive and directory: "D:\PATH" */
+void
+where(char *s)
+{
+	s[0] = (char)('A' + w->drive);
+	s[1] = ':';
+	strcpy(s + 2, (char *)w->path);
+}
+
+/* after a change of directory: `old`, where() before it, is what CD - goes
+ * back to.  In the work area: PUSHD and POPD are in the other part */
+void
+moved(const char *old)
+{
+	char now[67];
+
+	where(now);
+	if(strcmp(old, now))
+		strcpy(w->last, old);
+}
+
+/* the directory `s` as the current one: from the current directory, or
+ * from one of the CDPATH list */
+u8
+chdir1(const char *s)
+{
+	char np[64], one[80], *pp;
+	u16 d;
+	u8 k;
+
+	d = walk(s, np);
+	if(d == 0xFFFF && s[0] != '\\' && s[1] != ':') {
+		for(pp = getenv1("CDPATH"); pp && *pp; ) {
+			for(k = 0; *pp && *pp != ';' && k < 60; )
+				one[k++] = *pp++;
+			if(*pp == ';')
+				pp++;
+			if(k == 0)
+				continue;
+			if(one[k - 1] != '\\')
+				one[k++] = '\\';
+			one[k] = 0;
+			strcat(one, s);
+			if(one[1] == ':' && (u8)((one[0] | 32) - 'a') != w->drive)
+				continue;
+			d = walk(one, np);
+			if(d != 0xFFFF)
+				break;
+		}
+	}
+	if(d == 0xFFFF) {
+		fail("Directory not found");
+		return 0;
+	}
+	w->cwd = d;
+	strcpy((char *)w->path, np);
+	return 1;
+}
+
+void
+setdrive(u8 d)
+{
+	if(fs_use(d)) {
+		fail("Invalid drive");
+		return;
+	}
+	w->drive = d;
+	w->cwd = 0;
+	strcpy((char *)w->path, "\\");
+}
+
+/* go to the drive and directory `d` ("D:\PATH") */
+u8
+goto1(const char *d)
+{
+	u8 dr = (u8)((d[0] | 32) - 'a');
+
+	if(dr != w->drive)
+		setdrive(dr);
+	return dr == w->drive && chdir1(d);
+}

@@ -52,6 +52,9 @@ static const struct {
 	{ "VOL", c_vol }, { "DATE", c_date }, { "TIME", c_time },
 	{ "VER", c_ver }, { "COLOR", c_color }, { "FREE", c_free },
 	{ "VERIFY", c_verify }, { "YENSLASH", c_yenslash },
+	{ "RD", c_rd }, { "RMDIR", c_rd }, { "PUSHD", c_pushd },
+	{ "POPD", c_popd }, { "MODE", c_mode }, { "MOVE", c_move },
+	{ "MVDIR", c_mvdir },
 };
 
 void

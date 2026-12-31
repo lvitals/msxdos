@@ -141,6 +141,8 @@ make -n test | grep -c '\.ok'
 | `help-dos1.msx1` | MSX1 64 KiB | `HELP` on the DOS 1 kernel: a topic of `A:\HELP`, and one that does not exist. |
 | `dos1-tab.msx1` | MSX1 64 KiB | `TAB` in the DOS 1 shell: the names in turn and round to the first, a path, no match, and the keys that edit the line. |
 | `dos1-undelfcb.msx1` | MSX1 64 KiB | `UNDEL` recovers files that a program deleted with an FCB. |
+| `dos1-for.msx1` | MSX1 64 KiB | `FOR` in the DOS 1 shell with a command read from the disk, a program, `^` and `>`. |
+| `dos1-cdback.msx1` | MSX1 64 KiB | `CD -` in the DOS 1 shell after `PUSHD`, `POPD` and a program, and back to the drive before. |
 | `mkdsk.msx2` | MSX2 256 KiB | `MKDSK` makes an image and does not write over it; `MAPDRV` mounts it, a file is copied and `CHKDSK` finds no error. |
 | `mapdrv-file.msx2` | MSX2 256 KiB | `MAPDRV /F`: the mappings of a text file, and one that stops at the line with an error. |
 | `fat32-image` | the PC only | `mkdsk -part32` and `dostool fatcheck`: a root of more than one cluster, clusters above `FFFFh`, a file of more than 2 GB and a volume of more than 8 GB. |

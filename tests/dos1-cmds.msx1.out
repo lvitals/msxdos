@@ -4,7 +4,7 @@ mode 0
   A:\>hertz 50
   A:\>mem
   Memory mapper: none
-  TPA end address: C360h
+  TPA end address: C320h
   TPA size: 48K
   A:\>b:
   B:\>a:\tools\chkdsk b:

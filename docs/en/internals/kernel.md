@@ -236,8 +236,8 @@ bytes at the end of the TPA, and about 17 KB in each program.
 each program. The second (`command/c/sh2.c`) has the commands that are seldom
 used, and is read from the disk each time one of them is typed: `ALIAS /S` and
 `/L`, `ASSIGN`, `ATDIR`, `ATTRIB`, `BOOT`, `BUFFERS`, `COLOR`, `DATE`,
-`DRVINFO`, `DSKCHK`, `FORMAT`, `FREE`, `HERTZ`, `HISTORY`, `LOCK`, `MEM`,
-`TIME`, `VER`, `VERIFY`, `VOL` and `YENSLASH`.
+`DRVINFO`, `DSKCHK`, `FORMAT`, `FREE`, `HERTZ`, `HISTORY`, `LOCK`, `MEM`, `MODE`, `MOVE`, `MVDIR`, `POPD`,
+`PUSHD`, `RD`, `TIME`, `VER`, `VERIFY`, `VOL` and `YENSLASH`.
 
 - The aliases and the history (256 bytes each) are in the work area above the
   TPA, so they survive the programs. They do not survive `BASIC`.

@@ -241,7 +241,7 @@ C1OBJS    = $(C1NAMES:%=$(CB)/c1_%.o) $(CB)/c1_libc.o
 D1COMMON  = $(CB)/c1_util.o $(CB)/c1_cmd0.o $(CB)/c1_fs.o $(CB)/c1_name.o $(CB)/c1_bdos.o $(CB)/c1_libc.o
 D1OBJS    = $(CB)/c1_sh.o $(CB)/c1_cmd1.o $(CB)/c1_redir.o $(D1COMMON)
 # the commands that are only read when typed (command/c/sh2.c)
-D1BOBJS   = $(CB)/c1_sh2.o $(CB)/c1_cmd2.o $(CB)/c1_cmd3.o $(CB)/c1_cmd4.o $(CB)/c1_hooks.o $(D1COMMON)
+D1BOBJS   = $(CB)/c1_sh2.o $(CB)/c1_cmd2.o $(CB)/c1_cmd3.o $(CB)/c1_cmd4.o $(CB)/c1_cmd5.o $(CB)/c1_hooks.o $(D1COMMON)
 C2OBJS    = $(CB)/c1_config.o $(CB)/c1_bdos.o
 
 command: $(CB)/COMMAND.COM
@@ -610,7 +610,7 @@ CORETESTS = $(TB)/stock.msx1.ok $(TB)/stock.msx2.ok $(TB)/prog.msx1.ok $(TB)/pro
       $(TB)/memory.msx1.ok $(TB)/memory.msx2.ok $(TB)/free510.msx1.ok $(TB)/free510.msx2.ok \
       $(TB)/full.msx1.ok $(TB)/disk-only-boot.msx2.ok $(TB)/kernel-driver.msx2.ok \
       $(TB)/basic-roundtrip.msx1.ok $(TB)/basic-roundtrip.msx2.ok \
-      $(TB)/dos1-tools.msx1.ok $(TB)/dos1-cmds.msx1.ok $(TB)/format-s.msx1.ok $(TB)/format-s.msx2.ok $(TB)/dos1-format.msx1.ok $(TB)/dos1-undel.msx1.ok $(TB)/dos1-undelfcb.msx1.ok $(TB)/dos1-copy.msx1.ok $(TB)/dos1-filetools.msx1.ok $(TB)/dos1-edlin.msx1.ok $(TB)/dos1-redir.msx1.ok $(TB)/dos1-alias.msx1.ok $(TB)/dos1-drives.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
+      $(TB)/dos1-tools.msx1.ok $(TB)/dos1-cmds.msx1.ok $(TB)/format-s.msx1.ok $(TB)/format-s.msx2.ok $(TB)/dos1-format.msx1.ok $(TB)/dos1-undel.msx1.ok $(TB)/dos1-undelfcb.msx1.ok $(TB)/dos1-for.msx1.ok $(TB)/dos1-cdback.msx1.ok $(TB)/dos1-copy.msx1.ok $(TB)/dos1-filetools.msx1.ok $(TB)/dos1-edlin.msx1.ok $(TB)/dos1-redir.msx1.ok $(TB)/dos1-alias.msx1.ok $(TB)/dos1-drives.msx1.ok $(TB)/disk-only-boot.msx1.ok $(TB)/basic-dsk.msx2.ok \
       $(TB)/basic-dsk.msx1.ok $(TB)/stage-free.msx2.ok $(TB)/fdisk.msx2.ok $(TB)/shell-call.msx2.ok $(TB)/help.msx1.ok $(TB)/help-dos1.msx1.ok $(TB)/dos1-tab.msx1.ok $(TB)/no-rtc.msx1.ok $(TB)/mkdsk.msx2.ok $(TB)/mapdrv-file.msx2.ok $(TB)/fat32-image.ok $(TB)/device.msx2.ok \
       $(TB)/dos1-fn.msx1.ok $(TB)/dos1-two.msx1.ok $(TB)/dos1-error.msx1.ok $(TB)/dos1-break-own.ok $(TB)/dos1-break-rom.ok $(TB)/dos1-basic.msx1.ok $(TB)/dos1-files.msx1.ok $(TB)/dos1-dirs.msx1.ok $(TB)/dos1-flow.msx1.ok \
       $(TB)/media-change.msx2.ok $(TB)/media-mount.msx2.ok $(TB)/shell-vars.msx2.ok $(TB)/shell-reboot.msx2.ok $(TB)/copy-many.msx2.ok $(TB)/open-file.msx2.ok
@@ -1804,6 +1804,10 @@ DOS1CMDSKEYS = 1800:v,1814:e,1828:r,1842:i,1856:f,1870:y,1884:SPACE,1898:o,1912:
 DOS1FORMATKEYS = 1800:f,1814:o,1828:r,1842:m,1856:a,1870:t,1884:SPACE,1898:b,1912:SHIFT*8,1914:;,1926:RETURN,2400:2,2700:y,3700:d,3714:i,3728:r,3742:SPACE,3756:b,3770:SHIFT*8,3772:;,3784:RETURN,4100:c,4114:h,4128:k,4142:d,4156:s,4170:k,4184:SPACE,4198:b,4212:SHIFT*8,4214:;,4226:RETURN
 DOS1UNDELKEYS = 1800:f,1814:i,1828:x,1842:d,1856:i,1870:s,1884:k,1898:SPACE,1912:b,1926:SHIFT*8,1928:;,1940:SPACE,1954:/,1968:s,1982:RETURN,2700:SPACE,3300:d,3314:e,3328:l,3342:SPACE,3356:b,3370:SHIFT*8,3372:;,3384:SHIFT*8,3386:8,3398:.,3412:SHIFT*8,3414:8,3426:RETURN,3650:y,3900:u,3914:n,3928:d,3942:e,3956:l,3970:SPACE,3984:b,3998:SHIFT*8,4000:;,4012:RETURN,5400:d,5414:i,5428:r,5442:SPACE,5456:b,5470:SHIFT*8,5472:;,5484:RETURN,5900:c,5914:h,5928:k,5942:d,5956:s,5970:k,5984:SPACE,5998:b,6012:SHIFT*8,6014:;,6026:RETURN
 DOS1UNDELFCBKEYS = 1800:f,1814:i,1828:x,1842:d,1856:i,1870:s,1884:k,1898:SPACE,1912:b,1926:SHIFT*8,1928:;,1940:SPACE,1954:/,1968:s,1982:RETURN,2796:SPACE,3410:b,3424:SHIFT*8,3426:;,3438:f,3452:c,3466:b,3480:d,3494:e,3508:l,3522:RETURN,4436:d,4450:i,4464:r,4478:SPACE,4492:b,4506:SHIFT*8,4508:;,4520:RETURN,4934:u,4948:n,4962:d,4976:e,4990:l,5004:SPACE,5018:b,5032:SHIFT*8,5034:;,5046:RETURN,6560:d,6574:i,6588:r,6602:SPACE,6616:b,6630:SHIFT*8,6632:;,6644:RETURN,7158:c,7172:h,7186:k,7200:d,7214:s,7228:k,7242:SPACE,7256:b,7270:SHIFT*8,7272:;,7284:RETURN
+# FOR with a command of the second part of the shell, a program, ^ and >
+DOS1FORKEYS = 1800:m,1814:d,1828:SPACE,1842:x,1856:a,1870:SPACE,1884:x,1898:b,1912:SPACE,1926:x,1940:c,1954:RETURN,2768:f,2782:o,2796:r,2810:SPACE,2824:SHIFT*8,2826:5,2838:a,2852:SPACE,2866:i,2880:n,2894:SPACE,2908:SHIFT*8,2910:9,2922:x,2936:a,2950:SPACE,2964:x,2978:b,2992:SPACE,3006:x,3020:c,3034:SHIFT*8,3036:0,3048:SPACE,3062:d,3076:o,3090:SPACE,3104:r,3118:d,3132:SPACE,3146:SHIFT*8,3148:5,3160:a,3174:RETURN,6188:f,6202:o,6216:r,6230:SPACE,6244:SHIFT*8,6246:5,6258:a,6272:SPACE,6286:i,6300:n,6314:SPACE,6328:SHIFT*8,6330:9,6342:h,6356:e,6370:l,6384:p,6398:SPACE,6412:x,6426:a,6440:SHIFT*8,6442:0,6454:SPACE,6468:d,6482:o,6496:SPACE,6510:x,6524:d,6538:i,6552:r,6566:SPACE,6580:SHIFT*8,6582:5,6594:a,6608:SPACE,6622:SHIFT*8,6624:6,6636:e,6650:c,6664:h,6678:o,6692:SPACE,6706:e,6720:n,6734:d,6748:RETURN,10362:f,10376:o,10390:r,10404:SPACE,10418:SHIFT*8,10420:5,10432:a,10446:SPACE,10460:i,10474:n,10488:SPACE,10502:SHIFT*8,10504:9,10516:1,10530:SPACE,10544:2,10558:SHIFT*8,10560:0,10572:SPACE,10586:d,10600:o,10614:SPACE,10628:e,10642:c,10656:h,10670:o,10684:SPACE,10698:n,10712:SHIFT*8,10714:5,10726:a,10740:SHIFT*8,10742:.,10754:r,10768:.,10782:t,10796:x,10810:t,10824:RETURN,11738:t,11752:y,11766:p,11780:e,11794:SPACE,11808:r,11822:.,11836:t,11850:x,11864:t,11878:RETURN
+# CD - after PUSHD, POPD and a program, and to the drive before
+DOS1CDBACKKEYS = 1800:c,1814:d,1828:SPACE,1842:h,1856:e,1870:l,1884:p,1898:RETURN,2212:p,2226:u,2240:s,2254:h,2268:d,2282:SPACE,2296:b,2310:SHIFT*8,2312:;,2324:\,2338:t,2352:o,2366:o,2380:l,2394:s,2408:RETURN,3722:c,3736:d,3750:SPACE,3764:-,3778:RETURN,4292:c,4306:d,4320:SPACE,4334:-,4348:RETURN,4862:p,4876:o,4890:p,4904:d,4918:RETURN,6032:c,6046:d,6060:SPACE,6074:-,6088:RETURN,6602:x,6616:d,6630:i,6644:r,6658:SPACE,6672:a,6686:SHIFT*8,6688:;,6700:\,6714:h,6728:e,6742:l,6756:p,6770:RETURN,8484:c,8498:d,8512:SPACE,8526:-,8540:RETURN,9054:c,9068:d,9082:d,9096:SPACE,9110:b,9124:SHIFT*8,9126:;,9138:RETURN,9752:c,9766:d,9780:SPACE,9794:-,9808:RETURN
 DOS1COPYKEYS = 1800:d,1814:i,1828:s,1842:k,1856:c,1870:o,1884:p,1898:y,1912:SPACE,1926:a,1940:SHIFT*8,1942:;,1954:SPACE,1968:b,1982:SHIFT*8,1984:;,1996:SPACE,2010:/,2024:x,2038:RETURN,5600:d,5614:e,5628:l,5642:a,5656:l,5670:l,5684:SPACE,5698:b,5712:SHIFT*8,5714:;,5726:RETURN,6300:n,6700:c,6714:h,6728:k,6742:d,6756:s,6770:k,6784:SPACE,6798:b,6812:SHIFT*8,6814:;,6826:RETURN
 $(TB)/dos1-b.dsk: tests/files/FLOW.BAT $(BIN)/mkdsk $(DOSTOOL)
 	$(DOSTOOL) mkdir $(TB)
@@ -1840,6 +1844,8 @@ $(eval $(call DOS1DISKRULE,cmds,8900,$(DOS1CMDSKEYS)))
 $(eval $(call DOS1DISKRULE,format,5600,$(DOS1FORMATKEYS)))
 $(eval $(call DOS1DISKRULE,undel,7400,$(DOS1UNDELKEYS)))
 $(eval $(call DOS1DISKRULE,undelfcb,8598,$(DOS1UNDELFCBKEYS),$(TB)/dos1-fcbdel.dsk))
+$(eval $(call DOS1DISKRULE,for,12492,$(DOS1FORKEYS)))
+$(eval $(call DOS1DISKRULE,cdback,10422,$(DOS1CDBACKKEYS),$(BUILD)/msxdos.dsk))
 $(eval $(call DOS1DISKRULE,copy,8200,$(DOS1COPYKEYS)))
 $(eval $(call DOS1DISKRULE,filetools,9200,$(DOS1FILETOOLSKEYS),$(TB)/dos1-io.dsk))
 $(eval $(call DOS1DISKRULE,edlin,7000,$(DOS1EDLINKEYS),$(TB)/dos1-io.dsk))

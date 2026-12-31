@@ -8,7 +8,7 @@ mode 0
   SUNRISE .DRV    NEXTOR  .DRV
   tools           help
   CONFIG  .SYS    AUTOEXEC.BAT
-   249K in 10 files       31888K free
+   252K in 10 files       31888K free
   C:\>type autoexec.bat
   @ECHO OFF
   PATH + %_BOOT%:\TOOLS

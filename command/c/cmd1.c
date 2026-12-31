@@ -1,7 +1,7 @@
 /* The commands on files and directories of the DOS 1 mode, with the
  * syntax and the options of the full COMMAND.COM (docs/en/internals/shell-commands.md):
- * DIR and DIRB, CD and CDD, MD, RD, REN and RNDIR, DEL, TYPE, COPY,
- * CONCAT, MOVE and MVDIR, FREE, PATH and CDPATH, and the small ones of the
+ * DIR and DIRB, CD and CDD, MD, REN and RNDIR, DEL, TYPE, COPY,
+ * CONCAT, FREE, PATH and CDPATH, and the small ones of the
  * console: ECHOS and BEEP.
  *
  * A name may have a drive and a path, and * and ? in its last part; a
@@ -230,67 +230,14 @@ void c_dirb(void) { dir1(1); }
 
 /* -------- CD, CDD, MD, RD */
 
-static char lastcwd[64];
-static u16 lastcd;
-
-/* the directory `s` as the current one: from the current directory, or
- * from one of the CDPATH list */
-static u8
-chdir1(const char *s)
-{
-	char np[64], one[80], *pp;
-	u16 d;
-	u8 k;
-
-	d = walk(s, np);
-	if(d == 0xFFFF && s[0] != '\\' && s[1] != ':') {
-		for(pp = getenv1("CDPATH"); pp && *pp; ) {
-			for(k = 0; *pp && *pp != ';' && k < 60; )
-				one[k++] = *pp++;
-			if(*pp == ';')
-				pp++;
-			if(k == 0)
-				continue;
-			if(one[k - 1] != '\\')
-				one[k++] = '\\';
-			one[k] = 0;
-			strcat(one, s);
-			if(one[1] == ':' && (u8)((one[0] | 32) - 'a') != w->drive)
-				continue;
-			d = walk(one, np);
-			if(d != 0xFFFF)
-				break;
-		}
-	}
-	if(d == 0xFFFF) {
-		fail("Directory not found");
-		return 0;
-	}
-	strcpy(lastcwd, (char *)w->path);
-	lastcd = w->cwd;
-	w->cwd = d;
-	strcpy((char *)w->path, np);
-	return 1;
-}
-
-static void
-setdrive(u8 d)
-{
-	if(fs_use(d)) {
-		fail("Invalid drive");
-		return;
-	}
-	w->drive = d;
-	w->cwd = 0;
-	strcpy((char *)w->path, "\\");
-}
-
-/* CD [d:][path], CD -: only the current drive keeps a directory, so a
- * path of another drive makes that drive the current one too */
+/* CD [d:][path]: only the current drive keeps a directory, so a path of
+ * another drive makes that drive the current one too, and CD - goes back to
+ * the drive before too */
 void
 c_cd(void)
 {
 	const char *p = nargs > 1 ? arg[1] : "";
+	char old[67];
 	u8 d = w->drive;
 
 	if(p[0] && p[1] == ':')
@@ -301,131 +248,21 @@ c_cd(void)
 		msg(d == w->drive ? (char *)w->path : "\\");
 		return;
 	}
+	where(old);
 	if(p[0] == '-' && p[1] == 0) {
-		char t[64];
-		u16 c = w->cwd;
+		char t[67];
 
-		if(lastcwd[0] == 0)
+		if(w->last[0] == 0)
 			return;
-		strcpy(t, (char *)w->path);
-		w->cwd = lastcd;
-		strcpy((char *)w->path, lastcwd);
-		lastcd = c;
-		strcpy(lastcwd, t);
-		return;
+		strcpy(t, w->last);
+		goto1(t);
+	} else {
+		if(d != w->drive)
+			setdrive(d);
+		if(d == w->drive)
+			chdir1(p);
 	}
-	if(d != w->drive)
-		setdrive(d);
-	if(d == w->drive)
-		chdir1(p);
-}
-
-/* PUSHD [d:][path]: the current drive and directory go on the stack of
- * w->pushd, and the current ones become those of the path (CDD); with no
- * path, they change places with the top of the stack.  POPD: back to the
- * top, which leaves the stack. */
-static u16
-pushdlen(void)
-{
-	char *p = (char *)w->pushd;
-
-	while(*p)
-		p += strlen(p) + 1;
-	return (u16)(p - (char *)w->pushd);
-}
-
-/* the top of the stack, NULL when it is empty */
-static char *
-pushdtop(void)
-{
-	char *p = (char *)w->pushd, *last = 0;
-
-	while(*p) {
-		last = p;
-		p += strlen(p) + 1;
-	}
-	return last;
-}
-
-static u8
-pushcur(void)
-{
-	u16 n = pushdlen();
-	char *p = (char *)w->pushd + n;
-
-	if(n + 3 + strlen((char *)w->path) + 1 >= sizeof w->pushd) {
-		fail("Directory stack full");
-		return 0;
-	}
-	p[0] = (char)('A' + w->drive);
-	p[1] = ':';
-	strcpy(p + 2, (char *)w->path);
-	p[strlen(p) + 1] = 0;
-	return 1;
-}
-
-/* go to the drive and directory `d` ("D:\PATH") */
-static u8
-goto1(const char *d)
-{
-	u8 dr = (u8)((d[0] | 32) - 'a');
-
-	if(dr != w->drive)
-		setdrive(dr);
-	return dr == w->drive && chdir1(d);
-}
-
-void
-c_pushd(void)
-{
-	char top[68], *t;
-	const char *p;
-	u8 dr;
-
-	if(nargs < 2) {
-		t = pushdtop();
-		if(t == 0) {
-			fail("Directory stack empty");
-			return;
-		}
-		strcpy(top, t);
-		*t = 0;			/* off the stack */
-		if(!pushcur())
-			return;
-		goto1(top);
-		return;
-	}
-	if(!pushcur())
-		return;
-	t = pushdtop();
-	p = arg[1];
-	if(p[0] && p[1] == ':') {	/* as CDD: the drive too */
-		dr = (u8)((p[0] | 32) - 'a');
-		if(dr != w->drive)
-			setdrive(dr);
-		if(dr != w->drive) {
-			*t = 0;		/* it failed: off the stack */
-			return;
-		}
-		if(p[2] == 0)
-			return;
-	}
-	if(!chdir1(p))
-		*t = 0;
-}
-
-void
-c_popd(void)
-{
-	char top[68], *t = pushdtop();
-
-	if(t == 0) {
-		fail("Directory stack empty");
-		return;
-	}
-	strcpy(top, t);
-	*t = 0;
-	goto1(top);
+	moved(old);
 }
 
 /* CDD [d:][path]: the drive becomes the current one too */
@@ -433,13 +270,17 @@ void
 c_cdd(void)
 {
 	const char *p = nargs > 1 ? arg[1] : "";
+	char old[67];
 
-	if(p[0] && p[1] == ':' && (u8)((p[0] | 32) - 'a') != w->drive) {
-		setdrive((u8)((p[0] | 32) - 'a'));
-		if(p[2] == 0)
-			return;
-	}
-	c_cd();
+	where(old);
+	if(p[0] && p[1] == ':' && p[2] == 0) {
+		if((u8)((p[0] | 32) - 'a') != w->drive)
+			setdrive((u8)((p[0] | 32) - 'a'));
+		else
+			c_cd();
+		moved(old);
+	} else
+		c_cd();
 }
 
 void
@@ -456,80 +297,6 @@ c_md(void)
 		r = fs_mkdir(l.dir, l.pat);
 		if(r)
 			failname(l.pat, fs_error(r));
-	}
-}
-
-/* everything in the directory `dir`, its subdirectories too */
-static u8
-wipe(u16 dir)
-{
-	struct dirent e;
-	u16 i = 0, s, o;
-	u8 r;
-
-	while(fs_next(dir, &i, &e)) {
-		if((e.attr & AttrVol) || isdots(&e))
-			continue;
-		if(leftout(&e))
-			return FsNotEmpty;
-		if(e.attr & AttrDir) {
-			r = wipe(e.cluster);
-			if(r)
-				return r;
-		}
-		fs_where(dir, i - 1, &s, &o);
-		fs_freechain(e.cluster);
-		fs_gone(&e);
-		if(fs_putent(s, o, &e))
-			return FsDisk;
-	}
-	return fs_flushfat();
-}
-
-static u8 rdtree;
-
-static u8
-rdone(struct loc *l, struct dirent *e, u16 index)
-{
-	u8 r;
-
-	(void)index;
-	if(!ask(e->name))
-		return 0;
-	if(rdtree) {
-		r = wipe(e->cluster);
-		if(r) {
-			failname(e->name, fs_error(r));
-			return 0;
-		}
-	}
-	r = fs_rmdir(l->dir, e->name);
-	if(r)
-		failname(e->name, fs_error(r));
-	return 0;
-}
-
-/* RD path... [/S] [/P] [/H] */
-void
-c_rd(void)
-{
-	struct loc l;
-	u8 k;
-	u16 s;
-
-	if(!options("SPH") || !need(1))
-		return;
-	s = opt;
-	for(k = 1; k < nargs; k++) {
-		if(!locate(arg[k], &l, 0))
-			return;
-		found = 0;
-		rdtree = (s & OptS) != 0;
-		opt = s & ~OptS;	/* /S: what is inside, not where */
-		each(&l, Dirs, rdone);
-		opt = s;
-		if(found == 0)
-			fail("Directory not found");
 	}
 }
 
@@ -639,95 +406,7 @@ ren1(u8 kind)
 void c_ren(void) { ren1(Files); }
 void c_rndir(void) { ren1(Dirs); }
 
-/* -------- MOVE, MVDIR */
-
-static struct loc to;
-
-static u8
-moveone(struct loc *l, struct dirent *e, u16 index)
-{
-	struct dirent x;
-	u16 s, o, ds, dof, c;
-
-	if(!ask(e->name))
-		return 0;
-	if(fs_find(to.dir, e->name, &x, &ds, &dof) == FsOk) {
-		failname(e->name, "File exists");
-		return 0;
-	}
-	if(e->attr & AttrDir)
-		/* not into itself or below it */
-		for(c = to.dir; c; ) {
-			u16 i = 0;
-			struct dirent p;
-
-			if(c == e->cluster) {
-				failname(e->name, "Invalid directory move");
-				return 0;
-			}
-			if(!fs_next(c, &i, &p) || !fs_next(c, &i, &p))
-				break;
-			c = p.cluster;	/* the second entry is ".." */
-		}
-	if(fs_create(to.dir, e->name, &x, &ds, &dof)) {
-		failname(e->name, "Disk full");
-		return 0;
-	}
-	if(fs_putent(ds, dof, e))
-		return FsDisk;
-	fs_where(l->dir, index, &s, &o);
-	memcpy(&x, e, sizeof x);
-	x.name[0] = 0xE5;
-	if(fs_putent(s, o, &x))
-		return FsDisk;
-	if(e->attr & AttrDir) {		/* its ".." */
-		if(fs_readsec(fs_secof(e->cluster), wb->sec))
-			return FsDisk;
-		*(u16 *)(wb->sec + 32 + 26) = to.dir;
-		if(fs_writesec(fs_secof(e->cluster), wb->sec))
-			return FsDisk;
-	}
-	return 0;
-}
-
-/* MOVE name... dir [/S] [/P] [/H] */
-static void
-move1(u8 kind)
-{
-	struct loc l;
-	u8 k, r;
-	const char *p;
-
-	if(!options("SPH") || !need(2))
-		return;
-	to.drive = drivepart(arg[nargs - 1], &p);
-	if(to.drive == 0xFF)
-		return;
-	to.dir = walk(arg[nargs - 1], to.path);
-	if(to.dir == 0xFFFF) {
-		fail("Directory not found");
-		return;
-	}
-	for(k = 1; k + 1 < nargs; k++) {
-		if(!locate(arg[k], &l, kind == Files))
-			return;
-		if(l.drive != to.drive) {
-			fail("Not the same disk");
-			return;
-		}
-		if(l.dir == to.dir && !(opt & OptS))
-			continue;
-		found = 0;
-		r = each(&l, kind, moveone);
-		if(r)
-			failfs(r);
-		else if(found == 0)
-			fail(kind == Dirs ? "Directory not found" : "File not found");
-	}
-}
-
-void c_move(void) { move1(Files); }
-void c_mvdir(void) { move1(Dirs); }
+static struct loc to;		/* of COPY */
 
 /* -------- TYPE */
 
@@ -1226,33 +905,6 @@ c_echos(void)
 void c_beep(void) { putch(7); }
 
 /* -------- the machine */
-
-/* MODE columns [rows]: 80 columns need the VDP of an MSX2 */
-void
-c_mode(void)
-{
-	u8 cols, rows = *(u8 *)0xF3B1;		/* CRTCNT */
-	u8 slot = *(u8 *)0xFCC1;
-
-	if(!need(1))
-		return;
-	cols = number(arg[1]);
-	if(nargs > 2)
-		rows = number(arg[2]);
-	if(cols == 0 || cols > 80 || rows == 0 || rows > 26
-	    || (cols > 40 && rdslt_bios(0x2D) == 0)) {
-		bad("Invalid parameter");
-		return;
-	}
-	*(u8 *)0xF3B1 = rows;
-	if(cols > 32) {
-		*(u8 *)0xF3AE = cols;		/* LINL40, INITXT */
-		slotcall(slot, 0x6C, 0, 0, 0, 0);
-	} else {
-		*(u8 *)0xF3AF = cols;		/* LINL32, INIT32 */
-		slotcall(slot, 0x6F, 0, 0, 0, 0);
-	}
-}
 
 /* void c_reset(void) */
 __asm

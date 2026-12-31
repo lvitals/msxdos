@@ -17,9 +17,9 @@ mode 0
   A:\>chkdsk c:
 
      64510.5K total disk space
-       127.5K in 2 user files
+       130K   in 2 user files
          0.5K in 1 directory
-     64382.5K available disk space
+     64380K   available disk space
 
 
   A:\>.
